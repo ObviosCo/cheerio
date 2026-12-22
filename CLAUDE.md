@@ -14,6 +14,12 @@ surfaces this framing implies — MCP server, transcript-ready callback, directi
 owner-attributed action items — are scoped in that stack; check `gh issue list` before assuming
 any of them exist yet, since docs describing the goal land ahead of the code that does it.
 
+## Optional server
+
+The independent Go module in server/ has its own [setup and verification](server/README.md).
+Keep public code independent of any private deployment. Preserve the Swift
+MeetingExport wire format. Never bundle provider credentials or sample data.
+
 ## State of the repo
 
 Builds and runs; the package test suite passes (`cd CheerioKit && swift test` — the count moves with every PR, so this file doesn't track it). Acoustic echo cancellation and `RecordingMode` are **removed** (#167): AEC silenced a real meeting's mic channel (#159) and its benefit was never verified, so there is one recording behavior and the mic runs without voice processing. The double-transcription problem AEC was meant to fix is addressed at the transcript level instead — cross-channel bleed dedup (#168), which is what now gates closing #5.

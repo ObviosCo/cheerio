@@ -2,6 +2,8 @@
 
 # Cheerio
 
+[Self-host the optional Cheerio Server](server/README.md) for cross-device meeting history, read-only assistant access and opt-in team voice references.
+
 [![CI](https://github.com/ObviosCo/cheerio/actions/workflows/ci.yml/badge.svg)](https://github.com/ObviosCo/cheerio/actions/workflows/ci.yml)
 
 Open-source meeting transcripts for macOS, built to be acted on by the agents already running

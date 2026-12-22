@@ -1,0 +1,212 @@
+// Command cheerio-server runs the Cheerio sync API and read-only MCP
+// server behind a TLS reverse proxy. It does not issue tokens or manage users.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/ObviosCo/cheerio/server/api"
+	"github.com/ObviosCo/cheerio/server/store"
+	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/go-jose/go-jose/v4"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+const (
+	base         = "/cheerio/"
+	metadataPath = "/.well-known/oauth-protected-resource/cheerio/mcp"
+)
+
+type config struct {
+	origin, issuer, client, team, teamClaim, syncScope, readScope string
+}
+
+func env(name, fallback string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func secureURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && !u.ForceQuery && u.RawQuery == "" && u.Fragment == "" && !strings.Contains(raw, "#")
+}
+
+func (c config) valid() bool {
+	u, err := url.Parse(c.origin)
+	if err != nil || !secureURL(c.origin) || u.Path != "" || !secureURL(c.issuer) || c.syncScope == c.readScope || strings.TrimSpace(c.team) == "" || c.teamClaim == "" {
+		return false
+	}
+	for _, v := range []string{c.client, c.syncScope, c.readScope} {
+		if v == "" || strings.ContainsAny(v, " \r\n\t\"\\") {
+			return false
+		}
+	}
+	return true
+}
+
+type caller struct {
+	actor store.Actor
+	name  string
+}
+type identityKey struct{}
+
+func identity(ctx context.Context) (store.Actor, string, error) {
+	user, ok := ctx.Value(identityKey{}).(caller)
+	if !ok {
+		return store.Actor{}, "", errors.New("sign in required")
+	}
+	return user.actor, user.name, nil
+}
+
+type grant struct {
+	config
+	audience, scope string
+	verifier        *oidc.IDTokenVerifier
+}
+
+func (g grant) authenticate(ctx context.Context, raw string) (caller, bool) {
+	token, err := g.verifier.Verify(ctx, raw)
+	if err != nil || len(token.Audience) != 1 || token.Audience[0] != g.audience || token.Subject == "" {
+		return caller{}, false
+	}
+	// The library verifies the signature, issuer, expiry and resource. An ID
+	// token must never substitute for an RFC 9068 bearer access token.
+	jws, err := jose.ParseSignedCompact(raw, []jose.SignatureAlgorithm{jose.RS256, jose.ES256, jose.EdDSA})
+	if err != nil || len(jws.Signatures) != 1 || jws.Signatures[0].Protected.ExtraHeaders[jose.HeaderType] != "at+jwt" {
+		return caller{}, false
+	}
+	var claims map[string]any
+	if token.Claims(&claims) != nil || claims[g.teamClaim] != g.team || claims["cnf"] != nil {
+		return caller{}, false
+	}
+	client, _ := claims["client_id"].(string)
+	scope, _ := claims["scope"].(string)
+	if client == "" || (g.scope == g.syncScope && client != g.client) || !slices.Contains(strings.Fields(scope), g.scope) {
+		return caller{}, false
+	}
+	name, _ := claims["name"].(string)
+	return caller{actor: store.Actor{Team: g.team, Subject: token.Subject}, name: name}, true
+}
+
+func (g grant) protect(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if ok && raw != "" && len(r.Header.Values("Authorization")) == 1 {
+			if user, valid := g.authenticate(r.Context(), raw); valid {
+				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, user)))
+				return
+			}
+		}
+		challenge := "Bearer"
+		if g.scope == g.readScope {
+			challenge += " resource_metadata=\"" + g.origin + metadataPath + "\""
+		}
+		w.Header().Set("WWW-Authenticate", challenge)
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+	})
+}
+
+func document(value any) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(value)
+	}
+}
+
+func routes(c config, provider *oidc.Provider, repo api.Repository) (http.Handler, error) {
+	endpoint := provider.Endpoint()
+	issuer, _ := url.Parse(c.issuer)
+	for _, v := range []string{endpoint.AuthURL, endpoint.TokenURL} {
+		u, err := url.Parse(v)
+		if err != nil || !secureURL(v) || !strings.EqualFold(u.Host, issuer.Host) {
+			return nil, errors.New("OAuth endpoints must match the HTTPS issuer origin")
+		}
+	}
+	newGrant := func(path, scope string) grant {
+		resource := c.origin + base + path
+		return grant{c, resource, scope, provider.Verifier(&oidc.Config{ClientID: resource, SupportedSigningAlgs: []string{"RS256", "ES256", "EdDSA"}})}
+	}
+	native, assistant := newGrant("api", c.syncScope), newGrant("mcp", c.readScope)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+base+"api/config", document(map[string]string{
+		"issuer": c.issuer, "clientId": c.client, "resource": native.audience, "scope": "openid profile email offline_access " + native.scope,
+		"authorizationEndpoint": endpoint.AuthURL, "tokenEndpoint": endpoint.TokenURL,
+	}))
+	mux.HandleFunc("GET "+metadataPath, document(map[string]any{
+		"resource": assistant.audience, "authorization_servers": []string{c.issuer},
+		"scopes_supported": []string{assistant.scope}, "bearer_methods_supported": []string{"header"},
+	}))
+	app := api.New(repo, identity, slog.Default())
+	app.Routes(mux, base, native.protect)
+	server := mcp.NewServer(&mcp.Implementation{Name: "cheerio", Version: "1"}, &mcp.ServerOptions{Instructions: api.Instructions})
+	app.MCPTools(server, nil)
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	mux.Handle(base+"mcp", assistant.protect(http.MaxBytesHandler(handler, 1<<20)))
+	return mux, nil
+}
+
+func run(ctx context.Context) error {
+	c := config{strings.TrimSuffix(os.Getenv("PUBLIC_URL"), "/"), os.Getenv("OIDC_ISSUER"), env("OIDC_CLIENT_ID", "cheerio-mac"),
+		os.Getenv("TEAM_ID"), env("TEAM_CLAIM", "team"), env("SYNC_SCOPE", "cheerio:sync"), env("MCP_SCOPE", "cheerio:mcp")}
+	if !c.valid() || os.Getenv("DATABASE_URL") == "" {
+		return errors.New("check PUBLIC_URL, OIDC_ISSUER, TEAM_ID, DATABASE_URL and client scopes")
+	}
+	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	provider, err := oidc.NewProvider(startup, c.issuer)
+	if err != nil {
+		return errors.New("could not discover OAuth provider")
+	}
+	pool, err := pgxpool.New(startup, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		return errors.New("invalid database configuration")
+	}
+	defer pool.Close()
+	handler, err := routes(c, provider, store.NewPostgres(pool))
+	if err != nil {
+		return err
+	}
+	if store.Migrate(startup, pool) != nil {
+		return errors.New("could not initialize Cheerio database")
+	}
+	srv := http.Server{Addr: env("LISTEN_ADDR", "127.0.0.1:8080"), Handler: handler,
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 90 * time.Second,
+		// Avoid echoing malformed request data or panic details to shared logs.
+		ErrorLog: log.New(io.Discard, "", 0)}
+	stopped := make(chan error, 1)
+	go func() { stopped <- srv.ListenAndServe() }()
+	select {
+	case <-ctx.Done():
+		shutdown, stop := context.WithTimeout(context.Background(), 15*time.Second)
+		defer stop()
+		return srv.Shutdown(shutdown)
+	case <-stopped:
+		return errors.New("could not serve Cheerio")
+	}
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx); err != nil {
+		slog.Error(err.Error())
+		os.Exit(1)
+	}
+}
