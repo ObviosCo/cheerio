@@ -1,3 +1,10 @@
+CREATE TABLE cheerio_identity (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+    issuer text NOT NULL CHECK (issuer <> ''),
+    team_claim text NOT NULL CHECK (team_claim <> ''),
+    team text NOT NULL CHECK (team <> '')
+);
+
 CREATE TABLE cheerio_meetings (
     team text NOT NULL CHECK (team <> ''),
     owner_subject text NOT NULL CHECK (owner_subject <> ''),

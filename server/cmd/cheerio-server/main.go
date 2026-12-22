@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -131,6 +133,12 @@ func document(value any) http.HandlerFunc {
 }
 
 func routes(c config, provider *oidc.Provider, repo api.Repository) (http.Handler, error) {
+	var discovery struct {
+		JWKS string `json:"jwks_uri"`
+	}
+	if err := provider.Claims(&discovery); err != nil || !secureURL(discovery.JWKS) {
+		return nil, errors.New("the issuer must publish an HTTPS key set")
+	}
 	endpoint := provider.Endpoint()
 	issuer, _ := url.Parse(c.issuer)
 	for _, v := range []string{endpoint.AuthURL, endpoint.TokenURL} {
@@ -162,6 +170,28 @@ func routes(c config, provider *oidc.Provider, repo api.Repository) (http.Handle
 	return mux, nil
 }
 
+// pgx may try alternative hosts or retry without TLS. Validate every route
+// before opening the pool. A local Unix socket needs no network transport.
+func poolConfig(raw string) (*pgxpool.Config, error) {
+	cfg, err := pgxpool.ParseConfig(raw)
+	if err != nil {
+		return nil, errors.New("invalid database configuration")
+	}
+	secure := func(host string, c *tls.Config) bool {
+		return filepath.IsAbs(host) || (c != nil && !c.InsecureSkipVerify && c.ServerName != "")
+	}
+	conn := cfg.ConnConfig
+	if !secure(conn.Host, conn.TLSConfig) {
+		return nil, errors.New("use a local socket or sslmode=verify-full")
+	}
+	for _, alt := range conn.Fallbacks {
+		if !secure(alt.Host, alt.TLSConfig) {
+			return nil, errors.New("insecure database fallback")
+		}
+	}
+	return cfg, nil
+}
+
 func run(ctx context.Context) error {
 	c := config{strings.TrimSuffix(os.Getenv("PUBLIC_URL"), "/"), os.Getenv("OIDC_ISSUER"), env("OIDC_CLIENT_ID", "cheerio-mac"),
 		os.Getenv("TEAM_ID"), env("TEAM_CLAIM", "team"), env("SYNC_SCOPE", "cheerio:sync"), env("MCP_SCOPE", "cheerio:mcp")}
@@ -170,11 +200,16 @@ func run(ctx context.Context) error {
 	}
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	provider, err := oidc.NewProvider(startup, c.issuer)
+	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	provider, err := oidc.NewProvider(oidc.ClientContext(startup, client), c.issuer)
 	if err != nil {
 		return errors.New("could not discover OAuth provider")
 	}
-	pool, err := pgxpool.New(startup, os.Getenv("DATABASE_URL"))
+	db, err := poolConfig(os.Getenv("DATABASE_URL"))
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.NewWithConfig(startup, db)
 	if err != nil {
 		return errors.New("invalid database configuration")
 	}
@@ -185,6 +220,9 @@ func run(ctx context.Context) error {
 	}
 	if store.Migrate(startup, pool) != nil {
 		return errors.New("could not initialize Cheerio database")
+	}
+	if err := store.BindIdentity(startup, pool, c.issuer, c.teamClaim, c.team); err != nil {
+		return errors.New("could not verify database issuer and team binding")
 	}
 	srv := http.Server{Addr: env("LISTEN_ADDR", "127.0.0.1:8080"), Handler: handler,
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 90 * time.Second,

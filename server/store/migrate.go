@@ -48,3 +48,22 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 		return nil
 	})
 }
+
+// BindIdentity pins the meaning of subject and team IDs across restarts.
+// Hosts must call this after migration and before accepting requests.
+func BindIdentity(ctx context.Context, pool *pgxpool.Pool, issuer, claim, team string) error {
+	return pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO cheerio_identity (issuer,team_claim,team)
+			VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, issuer, claim, team); err != nil {
+			return err
+		}
+		var matches bool
+		if err := tx.QueryRow(ctx, `SELECT issuer=$1 AND team_claim=$2 AND team=$3 FROM cheerio_identity WHERE singleton`, issuer, claim, team).Scan(&matches); err != nil {
+			return err
+		}
+		if !matches {
+			return fmt.Errorf("identity namespace changed")
+		}
+		return nil
+	})
+}

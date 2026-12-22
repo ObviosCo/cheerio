@@ -1,19 +1,23 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
-	"github.com/ObviosCo/cheerio/server/store"
-	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/go-jose/go-jose/v4"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ObviosCo/cheerio/server/store"
+	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/go-jose/go-jose/v4"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Use a disposable local OIDC issuer and real JWT verification. No hosted
@@ -44,13 +48,44 @@ func TestServer(t *testing.T) {
 	}
 	var repo *store.Postgres
 	if url := os.Getenv("TEST_DATABASE_URL"); url != "" {
-		pool, err := pgxpool.New(ctx, url)
+		admin, err := pgxpool.New(t.Context(), url)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer pool.Close()
+		t.Cleanup(admin.Close)
+		name := fmt.Sprintf("cheerio_oidc_test_%d", time.Now().UnixNano())
+		schema := pgx.Identifier{name}.Sanitize()
+		if _, err := admin.Exec(t.Context(), "CREATE SCHEMA "+schema); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+				t.Error(err)
+			}
+		})
+		cfg, err := pgxpool.ParseConfig(url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.ConnConfig.RuntimeParams["search_path"] = name
+		pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(pool.Close)
+
 		if err := store.Migrate(ctx, pool); err != nil {
 			t.Fatal(err)
+		}
+		for range 2 {
+			if err := store.BindIdentity(ctx, pool, c.issuer, c.teamClaim, c.team); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, values := range [][3]string{{"https://other.test", c.teamClaim, c.team}, {c.issuer, "tenant", c.team}, {c.issuer, c.teamClaim, "other"}} {
+			if store.BindIdentity(ctx, pool, values[0], values[1], values[2]) == nil {
+				t.Error("accepted a change of identity namespace")
+			}
 		}
 		repo = store.NewPostgres(pool)
 	}
@@ -139,5 +174,35 @@ func TestInvalidOptions(t *testing.T) {
 	c.readScope = c.syncScope
 	if c.valid() {
 		t.Error("accepted shared read/write scope")
+	}
+}
+
+func TestDatabaseTransport(t *testing.T) {
+	for uri, valid := range map[string]bool{
+		"postgres:///db?host=/tmp&sslmode=disable":                true,
+		"postgres://db.example.org/db?sslmode=verify-full":        true,
+		"postgres://db.example.org/db?sslmode=prefer":             false,
+		"postgres://db.example.org/db?sslmode=disable":            false,
+		"postgres:///db?host=/tmp,db.example.org&sslmode=disable": false,
+	} {
+		if _, err := poolConfig(uri); (err == nil) != valid {
+			t.Errorf("unexpected result for %s: %v", uri, err)
+		}
+	}
+}
+
+func TestRejectInsecureKeyLocation(t *testing.T) {
+	issuer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := "https://" + r.Host
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"issuer": host, "authorization_endpoint": host + "/authorize", "token_endpoint": host + "/token", "jwks_uri": "http://issuer.test/keys"})
+	}))
+	defer issuer.Close()
+	provider, err := oidc.NewProvider(oidc.ClientContext(t.Context(), issuer.Client()), issuer.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := routes(config{issuer: issuer.URL}, provider, nil); err == nil {
+		t.Error("accepted insecure signing key endpoint")
 	}
 }

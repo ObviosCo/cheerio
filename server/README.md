@@ -10,7 +10,8 @@ meeting recordings, a desktop process or a particular hosting platform.
 
 Use Go 1.26, PostgreSQL 15 or newer, a TLS reverse proxy and an OpenID Connect
 issuer. Give the service a dedicated empty database with table creation rights.
-Supply DATABASE_URL through your secret manager. The service applies its own
+Supply DATABASE_URL through your secret manager. Use a private Unix socket
+or TCP with sslmode=verify-full and the trusted server CA. The service applies its own
 numbered migrations under a transaction lock when it starts.
 
 ```sh
@@ -28,7 +29,8 @@ unchanged. Allow request bodies up to 8 MiB. Disable query-string, body
 and Authorization header logging and private response caching at the proxy.
 Use encrypted disks and backups, restrict database access and set a retention
 policy for private meeting data and withdrawn samples. Protect the public
-listener with TLS and rate limits. Run one issuer and one team per database.
+listener with TLS and rate limits. The first startup binds the database to the issuer, team claim and team ID.
+Changing any of them requires a new database or an explicit data migration.
 
 ## Identity
 
@@ -47,7 +49,8 @@ assistant separately for the read-only resource. Require user consent for
 each connection. The provider must restrict each grant to team members,
 including on refresh, and support the resource parameter. It controls
 assistant client registration. OAuth authorization and token endpoints must
-share the issuer's HTTPS origin. Use the same stable subject for each person
+share the issuer's HTTPS origin. Discovery and signing keys must be served
+directly over HTTPS without redirects. Use the same stable subject for each person
 across the two clients.
 
 Issue short-lived signed JWT access tokens with typ at+jwt, one exact
@@ -87,7 +90,8 @@ Use the api and store packages directly for a hosted integration. The host
 must authenticate every REST and MCP request, enforce membership and CSRF
 for browser writes, and supply a verified identity function. For MCP Apps
 the host can add inline views with the optional view callback. Use one
-migration runner per database.
+migration runner per database. Call store.BindIdentity at startup with the
+stable identity namespace before serving requests.
 
 Run `go test -race ./...` and `go vet ./...`. Set TEST_DATABASE_URL only
 to a disposable test database to exercise migrations, concurrent writes,
