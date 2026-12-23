@@ -352,13 +352,35 @@ final class ScreenshotCaptureTests: XCTestCase {
             ] + extraArguments
         )
         let settings = window(of: app, titled: title)
+        capture(settings, named: name)
         if title == "Sync" {
             let signIn = settings.buttons["Sign in"]
             XCTAssertTrue(signIn.waitForExistence(timeout: 5))
             XCTAssertFalse(signIn.isEnabled, "A blank server address must not start sign-in.")
             XCTAssertFalse(settings.buttons["Disconnect…"].exists)
+
+            // Exercise the real Settings button and local address validation.
+            // Preview mode keeps discovery, browser and Keychain access off.
+            let field = settings.textFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.click()
+            field.typeText("http://server.example")
+            XCTAssertTrue(signIn.isEnabled)
+            signIn.click()
+            let error = settings.staticTexts.matching(
+                NSPredicate(
+                    format: "value CONTAINS %@ OR label CONTAINS %@", "Enter the HTTPS address of your", "Enter the HTTPS address of your")
+            ).firstMatch
+            XCTAssertTrue(error.waitForExistence(timeout: 5))
+            field.click()
+            app.typeKey("a", modifierFlags: .command)
+            app.typeKey(.delete, modifierFlags: [])
+            XCTAssertFalse(signIn.isEnabled)
+            field.typeText("https://server.example/cheerio/")
+            XCTAssertTrue(error.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(signIn.isEnabled)
+            XCTAssertFalse(settings.buttons["Disconnect…"].exists)
         }
-        capture(settings, named: name)
     }
 
     /// Attaches the element's picture under a deterministic name.

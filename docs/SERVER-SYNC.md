@@ -1,7 +1,8 @@
 # Optional Cheerio server connection
 
-**Development preview.** Requires a compatible deployment of [Cheerio Server](https://github.com/ObviosCo/cheerio/pull/193).
-The 26.11.1 download still uses the old integrations.
+Recording and notes work without an account. Sync requires a separately deployed
+[Cheerio Server](../server/README.md) and an account from its operator.
+The desktop download includes no hosted service or default server address.
 
 ## Moving from 26.11.1
 

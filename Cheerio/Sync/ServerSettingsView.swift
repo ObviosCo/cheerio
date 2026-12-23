@@ -7,6 +7,7 @@ struct ServerSettingsView: View {
     @Query(sort: \Meeting.startedAt, order: .reverse) private var meetings: [Meeting]
     @Query private var speakers: [EnrolledSpeaker]
     @State private var address = ""
+    @State private var invalidAddress = false
     @State private var selected = Set<UUID>()
     @State private var showingRecording = false
     @State private var consent = false
@@ -65,8 +66,15 @@ struct ServerSettingsView: View {
                                 .textFieldStyle(.roundedBorder)
                                 .labelsHidden()
                                 .accessibilityLabel("Server address")
-                            Button("Sign in") { Task { await sync.signIn(address: address) } }
-                                .disabled(address.isEmpty || !ready)
+                                .onChange(of: address) { invalidAddress = false }
+                            Button("Sign in") {
+                                guard (try? ServerConfiguration.api(for: address)) != nil else {
+                                    invalidAddress = true
+                                    return
+                                }
+                                Task { await sync.signIn(address: address) }
+                            }
+                            .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !ready)
                         }
                     }
                     .padding(.vertical, Theme.Space.x2)
@@ -83,7 +91,10 @@ struct ServerSettingsView: View {
                 if sync.busy {
                     ProgressView().controlSize(.small)
                 }
-                if !sync.status.isEmpty {
+                if invalidAddress {
+                    Text("Enter the HTTPS address of your server. Use the site root or its /cheerio/ path.")
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if !sync.status.isEmpty {
                     Text(sync.status).textSelection(.enabled)
                 }
                 if !sync.idle {

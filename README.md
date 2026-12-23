@@ -14,10 +14,10 @@ you typed during the call into structured enhanced notes. No bot joins your call
 third-party service sits between the recording and the output — the transcript and notes stay
 in your library, ready to hand to whatever comes next.
 
-> **Development preview.** The download for 26.11.1 still has local callbacks and
-> a bundled MCP helper. This branch replaces both with an optional authenticated
-> connection to a compatible Cheerio server. See [setup and migration](docs/SERVER-SYNC.md)
-> before upgrading.
+> **Upgrading from 26.11.1?** The Mac app replaces local callbacks and the bundled
+> MCP helper with optional server sync. Recording and notes still work without an
+> account. Sync requires a separately deployed server. No hosted account or server
+> is included. See [setup and migration](docs/SERVER-SYNC.md) before upgrading.
 
 ## Why
 
