@@ -188,6 +188,8 @@ enum ScreenshotMode {
         switch UserDefaults.standard.string(forKey: "screenshotAppearance") {
         case "light": NSAppearance(named: .aqua)
         case "dark": NSAppearance(named: .darkAqua)
+        case "contrast": NSAppearance(named: .accessibilityHighContrastAqua)
+        case "contrastDark": NSAppearance(named: .accessibilityHighContrastDarkAqua)
         default: nil
         }
     }

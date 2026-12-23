@@ -24,6 +24,7 @@ import XCTest
 /// which is read-only and dies with the process) rather than left to whatever
 /// `cfprefsd` is holding, because preferences resolve by uid and so ignore the
 /// scratch home entirely.
+@MainActor
 final class ScreenshotCaptureTests: XCTestCase {
     /// Where the workflow seeded the demo store, as a home directory — i.e. the
     /// parent of `Library/Application Support/co.obvios.cheerio.mac`.
@@ -70,7 +71,9 @@ final class ScreenshotCaptureTests: XCTestCase {
         "-SUEnableAutomaticChecks", "NO",
         "-SUAutomaticallyUpdate", "NO",
         "-onboardingHasCompleted", "YES",
-        "-screenshotWindowSize", "1440x900",
+        // Fit the runner's 1024 × 768 display. Retina release imagery uses
+        // the separate local capture script at its original size.
+        "-screenshotWindowSize", "980x680",
         "-screenshotActivityStats", "3,62,8",
         "-screenshotDashboardTip", "0",
     ]
@@ -81,9 +84,11 @@ final class ScreenshotCaptureTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    override func tearDown() {
-        app?.terminate()
-        app = nil
+    override func tearDown() async throws {
+        await MainActor.run {
+            app?.terminate()
+            app = nil
+        }
     }
 
     // MARK: - Library
@@ -101,7 +106,10 @@ final class ScreenshotCaptureTests: XCTestCase {
         let app = try launchSeeded(
             Self.libraryArguments + ["-screenshotSelectMeeting", "2", "-screenshotExpandTranscript", "YES"]
         )
-        capture(soleWindow(of: app), named: "library-transcript")
+        let window = soleWindow(of: app)
+        window.scroll(byDeltaX: 0, deltaY: -1400)
+        Thread.sleep(forTimeInterval: 0.8)
+        capture(window, named: "library-transcript")
     }
 
     /// The empty-state dashboard (#124): no `-screenshotSelectMeeting` argument, so
@@ -121,6 +129,55 @@ final class ScreenshotCaptureTests: XCTestCase {
     func testLibraryEmptyStateNoEnrollment() throws {
         let app = try launchNoEnrollment(Self.libraryArguments)
         capture(soleWindow(of: app), named: "library-empty-state-no-enrollment")
+    }
+
+    // MARK: - Library interactions and appearances
+
+    func testSelectedNoteDark() throws {
+        let app = try launchSeeded(Self.libraryArguments + ["-screenshotSelectMeeting", "1", "-screenshotAppearance", "dark"])
+        capture(soleWindow(of: app), named: "library-dark")
+    }
+
+    func testCompactNoteHighContrast() throws {
+        let compact = Self.libraryArguments.map { $0 == "980x680" ? "820x580" : $0 }
+        let app = try launchSeeded(compact + ["-screenshotSelectMeeting", "2", "-screenshotAppearance", "contrast"])
+        capture(soleWindow(of: app), named: "library-compact-contrast")
+    }
+
+    func testRenameAndCancel() throws {
+        let app = try launchSeeded(Self.libraryArguments + ["-screenshotSelectMeeting", "1"])
+        let window = soleWindow(of: app)
+        let rename = window.buttons["Rename meeting"]
+        XCTAssertTrue(rename.waitForExistence(timeout: 5))
+        rename.click()
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        capture(window, named: "rename-meeting")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+    }
+
+    func testEmptySearch() throws {
+        let app = try launchSeeded(Self.libraryArguments)
+        let window = soleWindow(of: app)
+        let field = window.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.click()
+        field.typeText("quasar")
+        let empty = window.staticTexts.matching(
+            NSPredicate(format: "value CONTAINS[c] %@ OR label CONTAINS[c] %@", "No meetings match", "No meetings match")
+        ).firstMatch
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+        capture(window, named: "search-empty")
+        app.typeKey("a", modifierFlags: .command)
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssertTrue(empty.waitForNonExistence(timeout: 5))
+    }
+
+    func testRecordingDarkHighContrast() throws {
+        let app = try launchSeeded(
+            Self.libraryArguments + ["-screenshotRecordingPreview", "recording", "-screenshotAppearance", "contrastDark"])
+        capture(soleWindow(of: app), named: "recording-contrast-dark")
     }
 
     // MARK: - Recording
