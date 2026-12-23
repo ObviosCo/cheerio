@@ -6,69 +6,236 @@ A second device can retrieve the same export, and a compatible assistant can
 search or read it after a separate authorization. The server never needs
 meeting recordings, a desktop process or a particular hosting platform.
 
-## Run it
+**Just recording?** Leave Settings → Sync empty. Capture and local notes work
+without a Cheerio account. If someone else operates the service, ask them for
+the HTTPS address and use the [Mac guide](https://obviosco.github.io/cheerio/server.html#setup).
+This guide is for the person responsible for storage, access and backups.
 
-Use Go 1.26, PostgreSQL 15 or newer, a TLS reverse proxy and an OpenID Connect
-issuer. Give the service a dedicated empty database with table creation rights.
-Supply DATABASE_URL through your secret manager. Use a private Unix socket
-or TCP with sslmode=verify-full and the trusted server CA. The service applies its own
-numbered migrations under a transaction lock when it starts.
+## Choose a deployment
+
+Use an external PostgreSQL 15+ database, a TLS reverse proxy and an OpenID
+Connect provider that supports OAuth resource indicators and signed JWT
+access tokens. The server supplies no accounts, login page, database or
+browser UI. You can run it without a Mac or any other application service.
+For a first deployment, use a test domain, an empty database, a test member
+and a synthetic meeting. Verify both clients before inviting anyone.
+
+### Docker Compose
+
+From a reviewed checkout, build the local image. The version below is an
+example local label. This guide assumes no public registry image exists.
 
 ```sh
 cd server
-go build -o /tmp/cheerio-server ./cmd/cheerio-server
-export PUBLIC_URL=https://meetings.example.org
-export OIDC_ISSUER=https://login.example.org
-export TEAM_ID=example-team
-/tmp/cheerio-server
+docker build --build-arg VERSION=0.1.0-local -t cheerio-server:0.1.0-local .
+docker run --rm --network none --read-only cheerio-server:0.1.0-local --version
+cp .env.example .env
+mkdir -m 700 secrets
 ```
 
-The default listener is 127.0.0.1:8080. Set LISTEN_ADDR to change it.
-Forward /cheerio/ and /.well-known/oauth-protected-resource/cheerio/mcp
-unchanged. Preserve the public Host header for MCP, including the port if
-specified in PUBLIC_URL. The server checks it even on loopback.
-Allow request bodies up to 8 MiB. Disable query-string, body
-and Authorization header logging and private response caching at the proxy.
-Use encrypted disks and backups, restrict database access and set a retention
-policy for private meeting data and withdrawn samples. Protect the public
-listener with TLS and rate limits. The first startup binds the database to the issuer, team claim and team ID.
-Changing any of them requires a new database or an explicit data migration.
+Set the public values in `.env`. Have your secret manager write one connection
+string to `secrets/database_url`. Keep the parent directory private. Give
+UID 65532 read access to the file inside the container. For example, on
+rootful Linux use a host-owned directory with mode 0700 and a file owned
+by 65532 with mode 0400. Adjust for user namespaces or Docker Desktop.
+[Compose file secrets](https://docs.docker.com/compose/how-tos/use-secrets/)
+are mounted files. Check permissions on the host too. Never put the URL in
+the image, Git, build arguments, shell history or service logs.
+
+Once [identity](#identity) and [TLS](#postgresql-and-tls) are configured,
+run these commands in `server/`.
+
+```sh
+docker compose config --quiet
+docker compose up -d
+docker compose ps
+docker compose exec -T cheerio /cheerio-server healthcheck
+```
+
+The [example](compose.yaml) runs as 65532:65532 with a read-only root,
+no Linux capabilities and no privilege escalation. Only the host's IPv4
+loopback port is published. Run the TLS proxy on that host. A proxy in
+another container needs a shared private network instead of a host loopback
+address. Keep the plain HTTP listener off the public network. The image has
+a CA bundle and no shell. It contains neither persistent state nor credentials.
+
+### Native process
+
+With Go 1.26, from `server/`, run
+`go build -trimpath -o cheerio-server ./cmd/cheerio-server`. Supply the
+environment below through your process manager, then run `./cheerio-server`
+as an unprivileged service account. The executable does not read `.env`.
+Send SIGTERM and allow at least 20 seconds for shutdown.
+
+## Configuration
+
+| Variable | Required or default | Meaning |
+| --- | --- | --- |
+| `PUBLIC_URL` | Required | External HTTPS origin, e.g. `https://meetings.example.org`. Include a nonstandard port. No path, query, credentials or fragment. |
+| `OIDC_ISSUER` | Required | Exact HTTPS issuer, including any issuer path and significant trailing slash. |
+| `TEAM_ID` | Required | Stable team identifier from your directory, matched exactly. |
+| `TEAM_CLAIM` | `team` | Name of a trusted, top-level string claim. |
+| `DATABASE_URL_FILE` | Choose one database setting | Path to a single-line connection string, up to 64 KiB. Compose uses `/run/secrets/database_url`. |
+| `DATABASE_URL` | Alternative to file | Connection string supplied by the host's secret manager. Setting both fails startup. |
+| `LISTEN_ADDR` | `127.0.0.1:8080` native, `0.0.0.0:8080` in image | Plain HTTP behind the proxy. Keep the image on the wildcard listener for port forwarding and the loopback health probe. |
+| `OIDC_CLIENT_ID` | `cheerio-mac` | Public native client ID. |
+| `SYNC_SCOPE` | `cheerio:sync` | Single Mac API scope. |
+| `MCP_SCOPE` | `cheerio:mcp` | Separate single read-only assistant scope. Must differ from the sync scope. |
+| `CHEERIO_IMAGE` | Compose only, required | Prebuilt local tag or a pre-pulled verified digest. Compose never pulls implicitly. |
+| `CHEERIO_PORT` | Compose only, `8080` | Host loopback port for the proxy. |
+
+## PostgreSQL and TLS
+
+1. Create an empty, dedicated database and an unprivileged login with schema
+   creation and table ownership rights there. Restrict network access to the
+   service and backup jobs. Encrypt the disks and backups.
+2. For TCP use `sslmode=verify-full` and a hostname covered by the database
+   certificate. A URL might look like
+   `postgres://cheerio:REDACTED@db.example.org:5432/cheerio?sslmode=verify-full&sslrootcert=/trust/db-ca.pem`.
+   Percent-encode credentials. The hostname must resolve from the container.
+   The example CA path requires a read-only mount. A native private Unix
+   socket is also supported. Insecure TCP fallbacks fail startup.
+3. If needed, put the following in `compose.override.yaml`. Supply your own
+   public CA certificates, never the database or issuer private key.
+   `SSL_CERT_FILE` is optional for a privately issued provider certificate.
+   Macs must trust the public proxy and provider through their own trust stores.
+
+```yaml
+services:
+  cheerio:
+    volumes:
+      - ./db-ca.pem:/trust/db-ca.pem:ro
+      - ./issuer-ca.pem:/trust/issuer-ca.pem:ro
+    environment:
+      SSL_CERT_FILE: /trust/issuer-ca.pem
+```
+
+Terminate HTTPS at the proxy. Forward the paths below without rewriting.
+Preserve the original Host (including port), Authorization, WWW-Authenticate
+and both X-Cheerio-Subject and X-Cheerio-Team request preconditions. Never
+synthesize identity headers. Set an 8 MiB body limit, rate limits and
+appropriate timeouts. Disable response caching and logging of queries,
+credentials, headers and bodies, including in error logs. For example, inside
+an existing Nginx HTTPS virtual host bound to the public name:
+
+```nginx
+access_log off;
+client_max_body_size 8m;
+proxy_set_header Host $http_host;
+proxy_read_timeout 95s;
+location /cheerio/ { proxy_pass http://127.0.0.1:8080; }
+location = /.well-known/oauth-protected-resource/cheerio/mcp {
+    proxy_pass http://127.0.0.1:8080;
+}
+location = /readyz { return 404; }
+```
 
 ## Identity
 
-Register two distinct resources at your provider.
+Use a provider with [resource indicators](https://www.rfc-editor.org/rfc/rfc8707.html)
+and [JWT access tokens](https://www.rfc-editor.org/rfc/rfc9068.html).
+Register two resources. The examples assume the public origin above.
 
-| Client | Resource under PUBLIC_URL | Scope | Access |
-|---|---|---|---|
-| Mac | /cheerio/api | cheerio:sync | Own meeting sync and team voice references |
-| Assistant | /cheerio/mcp | cheerio:mcp | Read and search own meetings |
+| Client | Exact resource and sole audience | Requested scopes |
+| --- | --- | --- |
+| Public native `cheerio-mac` | `https://meetings.example.org/cheerio/api` | `openid profile email offline_access cheerio:sync` |
+| Separate assistant | `https://meetings.example.org/cheerio/mcp` | `cheerio:mcp`, plus `openid` if required by the provider |
 
-The Mac is a public OAuth client. Register cheerio-mac with the exact callback
-`co.obvios.cheerio:/oauth/callback`, authorization code with PKCE S256, and
-refresh tokens. Grant openid, profile, email, offline_access and the sync
-scope. Only this client should be granted sync access. Configure your
-assistant separately for the read-only resource. Require user consent for
-each connection. The provider must restrict each grant to team members,
-including on refresh, and support the resource parameter. It controls
-assistant client registration. OAuth authorization and token endpoints must
-share the issuer's HTTPS origin. Discovery and signing keys must be served
-directly over HTTPS without redirects. Use the same stable subject for each person
-across the two clients.
+1. Register the Mac with no client secret, authorization code, PKCE S256,
+   refresh grant and the exact callback `co.obvios.cheerio:/oauth/callback`
+   (single slash). Require user consent for offline access. Give only this
+   client the sync grant. Register the assistant with its own approved
+   callback and read-only grant. Use stable, identical subject IDs for a
+   person across both clients. Email addresses are unsuitable identifiers.
+2. Restrict each client to its own resource and check current membership
+   during login, grant and refresh. Require explicit consent for each client.
+   Support the exact `resource` parameter at authorization, code exchange and
+   refresh. The Mac sends a fresh state and S256 challenge, then the verifier
+   when exchanging the code. Clients without `prompt=consent` may need to
+   sign in again if the provider omits the refresh token.
+3. Serve discovery and signing keys directly over HTTPS without redirects.
+   Authorization and token endpoints must share the issuer's HTTPS origin.
+   Use short-lived access tokens signed with RS256, ES256 or EdDSA. Include
+   header `typ: at+jwt` and claims `iss`, one `aud`, `exp`, stable `sub`,
+   `client_id`, a space-separated `scope` and the trusted string team claim.
+   An optional `name` is displayed. ID tokens, opaque tokens, sender-bound
+   tokens and tokens for a different resource cannot be used here.
 
-Issue short-lived signed JWT access tokens with typ at+jwt, one exact
-audience, issuer, expiry, subject, client_id, a space-separated scope and a
-trusted string team claim. The optional name is for display. Use RS256,
-ES256 or EdDSA signing keys advertised by the provider. Configure TEAM_CLAIM
-(default team), OIDC_CLIENT_ID (default cheerio-mac), SYNC_SCOPE and MCP_SCOPE
-to match your provider. A provider that only issues opaque tokens needs an
-adapter. There is no built-in sign-in bypass.
+### Tested provider example
 
-The server runs independently. Mac sync requires a compatible desktop build.
-This module does not add sync settings to existing Mac installations. A sync
-client starts with GET /cheerio/api/config at PUBLIC_URL. Connect
-an assistant to PUBLIC_URL/cheerio/mcp with its own authorization. The
-standalone service is an API and MCP endpoint. Hosts can supply their own
-browser UI using the same API.
+The [configuration fragment](examples/oidc-provider.mjs) uses
+[oidc-provider](https://github.com/panva/node-oidc-provider) 9.16.3. We
+exercised both grants with a synthetic user, the Swift client and a separate
+MCP client. Integrate `cheerio(publicOrigin, teamFor)` into your provider's
+configuration. Merge its clients and resource indicators with your own
+settings, grant the requested resource scopes during consent and advertise
+the OIDC scopes above. Replace the demo assistant ID and loopback callback.
+`teamFor(subject)` must consult a trusted directory and return the authorized
+team ID or no value. Do not let users edit the claim. Keep production login,
+consent, account lookup, persistence, cookie keys and signing keys under your
+control. Disable development interactions. This fragment alone is not an
+identity service.
+
+## Verify and troubleshoot
+
+- The process discovers the issuer, runs migrations and checks identity
+  binding before serving. On the private listener, `GET /readyz` returns
+  204 if PostgreSQL responds and 503 if the ping fails. No error details are
+  returned. This probe does not verify the proxy, login or current issuer
+  availability. Keep it private. If startup fails, check the secret mount,
+  issuer discovery, database grants, CA paths and identity binding.
+- From a Mac use `curl -fsS https://meetings.example.org/cheerio/api/config`
+  and check the issuer, client, scopes and API resource. An unauthenticated
+  `GET /cheerio/api/me` must give 401. Verify the public MCP metadata at
+  `/.well-known/oauth-protected-resource/cheerio/mcp`. A public 200 from a
+  login page in place of either JSON document indicates a proxy problem.
+- Enter the origin in **Settings → Sync**, check the sign-in domain, approve
+  access, then check the returned account and team. Choose one synthetic
+  finished meeting under **This Mac**, confirm **Upload selected**, then
+  check **Server history**. Automatic uploads and team voice sharing remain
+  separate choices. Authorize the assistant separately at the MCP resource
+  above and read the same meeting. Verify a second account cannot see it.
+- For a 401 check issuer, audience, team, token type, client and scope.
+  Reauthorize an expired session. On an account conflict check the original
+  subject and team before reconnecting. Never log tokens or paste them into
+  a third-party debugger. For a version conflict, download a separate copy
+  before comparing changes.
+
+## Upgrades, backups and recovery
+
+1. Schedule encrypted [PostgreSQL backups](https://www.postgresql.org/docs/current/backup-dump.html)
+   and restore drills. Include schema, data, migration ledger and identity
+   binding. Set retention for private notes and withdrawn voice samples,
+   including backups. Local deletion does not delete a server copy.
+2. Before upgrading, record the current image digest, issuer, claim and team.
+   Stop writes, take a fresh backup and restore it into an isolated empty
+   database. For example, use a private libpq service file and protected
+   password file with these commands on a trusted backup host.
+
+```sh
+umask 077
+pg_dump -Fc --no-owner --dbname=service=cheerio --file=cheerio.dump
+pg_restore --exit-on-error --no-owner --no-privileges --dbname=service=cheerio_restore cheerio.dump
+```
+
+3. Validate the new version against the isolated restore. At startup,
+   embedded numbered SQL files run once under a PostgreSQL advisory lock
+   in one transaction with `cheerio_schema_migrations`. Do not edit the
+   ledger. The first start binds issuer, team claim and team ID. Changes
+   require a separate database or a deliberate identity migration.
+4. Build or pull the verified image, change `CHEERIO_IMAGE`, start one
+   instance with `docker compose up -d` and check readiness, discovery,
+   authenticated history and MCP before resuming writes. If the upgrade
+   fails, stop the new service. Restore the backup into a fresh database
+   and reconnect the previous image and configuration. Do not assume an
+   older binary understands a newer schema. Reconcile any intervening writes.
+
+**Maintainers.** The [image workflow](../.github/workflows/server-image.yml)
+only tests pull requests. Publication requires a manual dispatch from main
+with a version such as `0.1.0` and a matching `server/v0.1.0` tag on that
+commit. It targets Linux amd64 and arm64, records a digest for deployment
+and leaves desktop release tags alone. Verify the published digest and
+package access before sharing a pull command.
 
 ## Behavior
 

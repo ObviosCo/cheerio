@@ -83,7 +83,7 @@ public struct ServerAuthorization: Sendable {
         guard var parts = URLComponents(url: config.authorizationEndpoint, resolvingAgainstBaseURL: false) else {
             throw SyncError.invalidServer
         }
-        let fields = [
+        var fields = [
             "response_type": "code",
             "client_id": config.clientId,
             "redirect_uri": Self.callback,
@@ -93,6 +93,10 @@ public struct ServerAuthorization: Sendable {
             "code_challenge": Self.base64URL(Data(SHA256.hash(data: Data(verifier.utf8)))),
             "state": state,
         ]
+        // Some providers discard offline_access without explicit user consent.
+        if config.scope.split(separator: " ").contains("offline_access") {
+            fields["prompt"] = "consent"
+        }
         parts.percentEncodedQuery = String(decoding: Self.form(fields), as: UTF8.self)
         guard let url = parts.url else { throw SyncError.invalidServer }
         return url
