@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -183,6 +184,42 @@ func TestServer(t *testing.T) {
 			t.Fatal("disclosed export")
 		}
 	})
+}
+
+func TestShutdownCancelsOutstandingRequest(t *testing.T) {
+	entered, finished := make(chan struct{}), make(chan struct{})
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(entered)
+		select {
+		case <-r.Context().Done():
+			close(finished)
+		case <-release:
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+	go func() {
+		resp, err := srv.Client().Get(srv.URL)
+		if err == nil {
+			resp.Body.Close()
+		}
+	}()
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("request did not start")
+	}
+	deadline, cancel := context.WithTimeout(t.Context(), time.Millisecond)
+	defer cancel()
+	if err := shutdownHTTP(deadline, srv.Config); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected grace period to expire: %v", err)
+	}
+	select {
+	case <-finished:
+	case <-time.After(3 * time.Second):
+		t.Fatal("request context remained active")
+	}
 }
 
 func TestInvalidOptions(t *testing.T) {

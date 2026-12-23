@@ -94,7 +94,9 @@ Use the api and store packages directly for a hosted integration. The host
 must authenticate every REST and MCP request, enforce membership and CSRF
 for browser writes, and supply a verified identity function. For MCP Apps
 the host can add inline views with the optional view callback. Use one
-migration runner per database. Call store.BindIdentity at startup with the
+migration runner per database. Hosts tracking MCP service failures can use
+WithToolFailureWrapper to mark sanitized internal errors for middleware.
+Validation and missing records remain caller errors. Call store.BindIdentity at startup with the
 stable identity namespace before serving requests.
 
 Run `go test -race ./...` and `go vet ./...`. Set TEST_DATABASE_URL only

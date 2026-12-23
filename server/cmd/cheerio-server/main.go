@@ -10,6 +10,7 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -240,7 +241,12 @@ func run(ctx context.Context) error {
 	if err := store.BindIdentity(startup, pool, c.issuer, c.teamClaim, c.team); err != nil {
 		return errors.New("could not verify database issuer and team binding")
 	}
+	// Allow requests to finish during the grace period. On every exit,
+	// cancel remaining database work before the deferred pool.Close.
+	requests, cancelRequests := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelRequests()
 	srv := http.Server{Addr: env("LISTEN_ADDR", "127.0.0.1:8080"), Handler: handler,
+		BaseContext:       func(net.Listener) context.Context { return requests },
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 90 * time.Second,
 		// Avoid echoing malformed request data or panic details to shared logs.
 		ErrorLog: log.New(io.Discard, "", 0)}
@@ -250,10 +256,19 @@ func run(ctx context.Context) error {
 	case <-ctx.Done():
 		shutdown, stop := context.WithTimeout(context.Background(), 15*time.Second)
 		defer stop()
-		return srv.Shutdown(shutdown)
+		return shutdownHTTP(shutdown, &srv)
 	case <-stopped:
 		return errors.New("could not serve Cheerio")
 	}
+}
+
+func shutdownHTTP(ctx context.Context, srv *http.Server) error {
+	if err := srv.Shutdown(ctx); err != nil {
+		// Shutdown leaves active connections open when its deadline expires.
+		_ = srv.Close()
+		return err
+	}
+	return nil
 }
 
 func main() {

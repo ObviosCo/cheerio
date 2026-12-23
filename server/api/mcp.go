@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/ObviosCo/cheerio/server/store"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -18,6 +19,14 @@ type meetingInput struct {
 // View can attach inline resources for clients supporting MCP Apps.
 // Pass nil for the standard text and structured responses.
 type View func(*mcp.Server, string, *mcp.Tool) *mcp.Tool
+
+// WithToolFailureWrapper returns a copy whose MCP tools mark internal
+// failures for host middleware. The wrapper receives only the sanitized
+// error. Validation and missing records keep their original classification.
+func (a API) WithToolFailureWrapper(wrap func(error) error) *API {
+	a.wrapToolFailure = wrap
+	return &a
+}
 
 func (a *API) MCPTools(s *mcp.Server, views View) {
 	// The local app endpoint also guards discovery and view resources.
@@ -55,7 +64,12 @@ func readTool[In, Out any](a *API, s *mcp.Server, views View, name, view, title,
 		if err == nil {
 			return nil, out, nil
 		}
-		_, public := a.public(ctx, err)
+		status, public := a.public(ctx, err)
+		if status == http.StatusInternalServerError && a.wrapToolFailure != nil {
+			if wrapped := a.wrapToolFailure(public); wrapped != nil {
+				public = wrapped
+			}
+		}
 		return nil, empty, public
 	})
 }

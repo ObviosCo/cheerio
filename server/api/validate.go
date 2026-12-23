@@ -63,8 +63,13 @@ func uniqueKeys(decoder *json.Decoder) bool {
 		for decoder.More() {
 			field, err := decoder.Token()
 			key, ok := field.(string)
+			// The schema has ASCII property names. Limit case folding to
+			// that alphabet, independent of the decoder's Unicode rules.
+			if err != nil || !ok || key == "" || !asciiField(key) {
+				return false
+			}
 			key = strings.ToLower(key)
-			if err != nil || !ok || seen[key] || !uniqueKeys(decoder) {
+			if seen[key] || !uniqueKeys(decoder) {
 				return false
 			}
 			seen[key] = true
@@ -80,6 +85,15 @@ func uniqueKeys(decoder *json.Decoder) bool {
 	}
 	_, err = decoder.Token()
 	return err == nil
+}
+
+func asciiField(key string) bool {
+	for i := range len(key) {
+		if key[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 func validateMeeting(m *store.Meeting) error {

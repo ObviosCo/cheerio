@@ -21,7 +21,13 @@ func connectMCP(t *testing.T, repo Repository, identity Identity) *mcp.ClientSes
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)
 	server := mcp.NewServer(&mcp.Implementation{Name: "cheerio", Version: "test"}, &mcp.ServerOptions{Instructions: Instructions})
-	New(repo, identity, slog.New(slog.DiscardHandler)).MCPTools(server, nil)
+	app := New(repo, identity, slog.New(slog.DiscardHandler))
+	app.WithToolFailureWrapper(func(err error) error {
+		if strings.Contains(err.Error(), "private database detail") {
+			t.Error("database detail reached host error wrapper")
+		}
+		return errors.New("host service unavailable")
+	}).MCPTools(server, nil)
 	serverSide, clientSide := mcp.NewInMemoryTransports()
 	s, err := server.Connect(ctx, serverSide, nil)
 	if err != nil {
@@ -52,6 +58,30 @@ func callMCP(t *testing.T, c *mcp.ClientSession, name string, args map[string]an
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+type unavailableMeetings struct{ Repository }
+
+func (unavailableMeetings) ListMeetings(context.Context, store.Actor, string, int64, int64) (store.MeetingList, error) {
+	return store.MeetingList{}, errors.New("private database detail")
+}
+func (unavailableMeetings) GetMeeting(context.Context, store.Actor, string) (store.MeetingRecord, error) {
+	return store.MeetingRecord{}, errors.New("private database detail")
+}
+
+func TestToolFailureWrapper(t *testing.T) {
+	c := connectMCP(t, unavailableMeetings{}, func(context.Context) (store.Actor, string, error) { return owner, "", nil })
+	for name, input := range map[string]map[string]any{
+		"list_cheerio_meetings": {},
+		"get_cheerio_meeting":   {"uuid": testUUID},
+	} {
+		if !strings.Contains(callMCP(t, c, name, input, true), "host service unavailable") {
+			t.Errorf("%s: missing host error", name)
+		}
+	}
+	if strings.Contains(callMCP(t, c, "list_cheerio_meetings", map[string]any{"limit": 101}, true), "host service unavailable") {
+		t.Error("validation counted as storage failure")
+	}
 }
 
 func TestMCPReadOnlyOwnerIsolation(t *testing.T) {

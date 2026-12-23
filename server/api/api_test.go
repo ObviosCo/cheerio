@@ -16,6 +16,17 @@ import (
 	"github.com/ObviosCo/cheerio/server/store"
 )
 
+func TestPropertyNamesAreASCIIAndValuesSupportUnicode(t *testing.T) {
+	for data, want := range map[string]bool{
+		`{"meeting":{"title":"Café ☕"}}`: true,
+		`{"meeting":{"café":"Title"}}`:   false,
+	} {
+		if uniqueKeys(json.NewDecoder(strings.NewReader(data))) != want {
+			t.Errorf("unexpected property validation for %s", data)
+		}
+	}
+}
+
 const meetingJSON = `{"version":0,"meeting":{
 	"uuid":"01234567-89ab-cdef-0123-456789abcdef","title":"Test meeting","kind":"meeting",
 	"startedAt":"2026-01-02T03:04:05Z","endedAt":"2026-01-02T03:09:05Z",

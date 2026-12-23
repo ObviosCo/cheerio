@@ -25,9 +25,10 @@ type Repository interface {
 }
 
 type API struct {
-	store    Repository
-	identity Identity
-	log      *slog.Logger
+	store           Repository
+	identity        Identity
+	log             *slog.Logger
+	wrapToolFailure func(error) error
 }
 
 func New(repo Repository, identity Identity, log *slog.Logger) *API {
