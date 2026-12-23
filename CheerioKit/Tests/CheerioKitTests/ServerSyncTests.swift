@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import SwiftData
 import Testing
@@ -102,6 +103,63 @@ import Testing
                 clientId: id, scope: scope)
             #expect(throws: SyncError.invalidServer) { try invalid.validate(api: config.resource) }
         }
+    }
+
+    private static func submitSyntheticAudio(to recorder: MeetingAudioRecorder) throws {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
+        for channel in [SpeakerChannel.me, .them] {
+            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 512))
+            buffer.frameLength = 512
+            let samples = try #require(buffer.floatChannelData?[0])
+            for index in 0..<512 { samples[index] = sin(Float(index) * 0.05) * 0.4 }
+            recorder.submit(buffer, channel: channel)
+        }
+    }
+
+    @MainActor
+    @Test func disconnectedRecordingStaysLocalAfterOptIn() async throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let container = try ModelContainer(
+            for: Meeting.self, TranscriptSegment.self, EnrolledSpeaker.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = container.mainContext
+        var ledger = MeetingSyncLedger()
+        let entry = Meeting(title: "Synthetic", calendarEventID: "private-event-id")
+        entry.audioDirectory = directory.lastPathComponent
+        let id = entry.stableID
+        context.insert(entry)
+        let recorder = MeetingAudioRecorder(directory: directory)
+        await recorder.start()
+        try Self.submitSyntheticAudio(to: recorder)
+        await recorder.finish()
+        entry.endedAt = .now
+        entry.segments = [TranscriptSegment(channel: .me, text: "Fixture text", startTime: 0, endTime: 0.03)]
+        try context.save()
+        ledger.finished(entry)
+        #expect(ledger.pending.isEmpty)
+        ledger.enable(at: entry.startedAt.addingTimeInterval(1))
+        let reader = ModelContext(container)
+        defer { withExtendedLifetime(reader) {} }
+        let rows = try reader.fetch(FetchDescriptor<Meeting>())
+        let saved = try #require(rows.first)
+        ledger.finished(saved)
+        #expect(ledger.pending.isEmpty)
+        #expect(saved.uuid == id)
+        #expect(saved.calendarEventID == "private-event-id")
+        #expect(saved.audioDirectory == directory.lastPathComponent)
+        for channel in [SpeakerChannel.me, .them] {
+            let file = try AVAudioFile(forReading: directory.appending(path: channel.rawValue + ".caf"))
+            #expect(file.length == 512)
+        }
+        let export = try #require(saved.readOnlyExport(ownerNames: []))
+        let wire = String(decoding: try MeetingExport.makeJSONEncoder().encode(export), as: UTF8.self)
+        #expect(wire.contains("Fixture text"))
+        #expect(!wire.contains("private-event-id"))
+        #expect(!wire.contains(directory.lastPathComponent))
+        #expect(!wire.contains("callbackPrompt"))
+        #expect(!ProcessingPlan().runCallback)
     }
 
     @Test func completionQueueDoesNotBackfillOrOverwrite() throws {

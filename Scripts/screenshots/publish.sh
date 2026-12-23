@@ -5,7 +5,7 @@
 #
 #     ./Scripts/screenshots/capture.sh && ./Scripts/screenshots/publish.sh
 #
-# Only the four the page actually references are published; the rest of what
+# Only the figures the page actually references are published; the rest of what
 # capture.sh produces is for looking at in a pull request. If you add a figure to
 # site/index.html, add its name here.
 #

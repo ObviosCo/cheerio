@@ -248,7 +248,14 @@ final class ScreenshotCaptureTests: XCTestCase {
                 "-com_apple_SwiftUI_Settings_selectedTabIndex", String(tab),
             ] + extraArguments
         )
-        capture(window(of: app, titled: title), named: name)
+        let settings = window(of: app, titled: title)
+        if title == "Sync" {
+            let signIn = settings.buttons["Sign in"]
+            XCTAssertTrue(signIn.waitForExistence(timeout: 5))
+            XCTAssertFalse(signIn.isEnabled, "A blank server address must not start sign-in.")
+            XCTAssertFalse(settings.buttons["Disconnect…"].exists)
+        }
+        capture(settings, named: name)
     }
 
     /// Attaches the element's picture under a deterministic name.
@@ -321,7 +328,8 @@ final class ScreenshotCaptureTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["CFFIXED_USER_HOME"] = home.path
         app.launchEnvironment["HOME"] = home.path
-        app.launchArguments = arguments
+        // The Keychain is shared even when the fixture home is isolated.
+        app.launchArguments = arguments + ["-CheerioServer.connected", "NO", "-CheerioServer.disconnectCleanupPending", "NO"]
         app.launch()
         self.app = app
         return app

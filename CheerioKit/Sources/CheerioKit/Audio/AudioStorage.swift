@@ -12,22 +12,14 @@ public enum AudioStorage {
     /// The app's bundle identifier, which is also the name of its Application
     /// Support container.
     ///
-    /// A constant, not `Bundle.main.bundleIdentifier`, for anything that isn't the
-    /// app process: the MCP helper is a bare executable *inside* `Cheerio.app`, so
-    /// its `Bundle.main` is the helper's own directory and its identifier is either
-    /// nil or the helper's — never Cheerio's. The app still prefers its live value
-    /// (see ``applicationSupport()``) and falls back to this.
+    /// The app prefers its live identifier and falls back to this value
+    /// when no bundle identifier is available.
     public static let appBundleIdentifier = "co.obvios.cheerio.mac"
 
     /// Cheerio's bundle identifier before the `co.obvios` rename (see the tracking
     /// epic, #22, and `BundleIdentifierMigration`).
     ///
-    /// Kept as a named constant, not folded away once the migration ships, because
-    /// three things still read it after every existing install has moved forward:
-    /// ``BundleIdentifierMigration`` (to find the directory to move), the one-time
-    /// `UserDefaultsMigration` (to find the preferences domain to copy), and the
-    /// bundled MCP helper's ``containerURL(bundleIdentifier:)`` fallback for a user
-    /// who runs the helper before ever launching the new app.
+    /// Used to locate the old library and preferences domain on upgrade.
     public static let legacyBundleIdentifier = "app.cheerio.mac"
 
     /// The identifier Cheerio's own releases ship under — always
@@ -36,8 +28,7 @@ public enum AudioStorage {
     ///
     /// A fork is instructed (README.md's "Building your own fork" section) to
     /// change ``appBundleIdentifier``'s value to its own identifier — that's the
-    /// constant the MCP helper and every container-path lookup are supposed to
-    /// follow. If ``isRunningAsOfficialBuild(_:)`` also compared against
+    /// constant used for container-path lookups. If ``isRunningAsOfficialBuild(_:)`` also compared against
     /// ``appBundleIdentifier``, a *correctly configured* fork would set its own
     /// identifier there, its runtime identifier would then equal
     /// ``appBundleIdentifier`` by construction, and the check would come back
@@ -154,10 +145,7 @@ public enum AudioStorage {
 
     /// Where Cheerio's container *would* be, creating nothing along the way.
     ///
-    /// The read-only counterpart to ``applicationSupport()``, for consumers where a
-    /// missing directory is the answer rather than something to fix — the MCP helper
-    /// has to be able to say "the app has never run" instead of quietly conjuring an
-    /// empty container next to the one it was looking for.
+    /// Migrations use this to check for an existing directory without creating one.
     public static func containerURL(bundleIdentifier: String = appBundleIdentifier) throws -> URL {
         try FileManager.default.url(
             for: .applicationSupportDirectory,

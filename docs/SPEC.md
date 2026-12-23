@@ -22,12 +22,12 @@ Meeting transcripts are already used as instructions for AI agents — record a 
 ## Non-goals (v1)
 
 - Requiring a hosted service for local recording or transcription
-- Public meeting links, meeting audio uploads, sharing another person’s voice or automatic backfill
-- Local command execution, a bundled MCP helper or built-in remote automation
 - Real-time speaker naming *during* a recording — diarization is a post-pass over the CAF files, so the live transcript shows Me/Them and names appear once the meeting stops
 - More than four distinct speakers resolved per channel (Sortformer's hard limit)
 - Meeting bots or calendar-service integrations beyond local EventKit
 - Windows/Linux
+- Public meeting links, meeting audio uploads, sharing another person’s voice or automatic backfill
+- Local command execution, a bundled MCP helper or built-in remote automation
 - iOS (v2 — core logic lives in a shared package to make this cheap)
 
 ## Requirements

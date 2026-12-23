@@ -231,8 +231,7 @@ public final class Meeting {
         // Bleed lines don't count: their words exist on the Them line they duplicate
         // — searchably — except where the mic *misheard* them, and a hit on text that
         // exists only in a hidden copy opens a meeting whose visible transcript
-        // doesn't contain it. This is the app's own search and MCP's
-        // `search_meetings` alike.
+        // doesn't contain it.
         return segments.contains {
             !$0.isBleed
                 && ($0.text.localizedCaseInsensitiveContains(query)

@@ -720,9 +720,7 @@ struct MeetingDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: Theme.Space.x2) {
-                // One channel on disk gets a plain button, several get a menu — the
-                // same shape `runTriggerSection` uses, for the same reason: naming
-                // the one thing that can happen beats a menu of one.
+                // Only show a menu when there are multiple channels to choose from.
                 if repairProbes.count == 1, let only = repairProbes.first {
                     Button {
                         retranscribe(only.channel)

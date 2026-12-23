@@ -21,8 +21,7 @@ public struct SpeakerTalkTime: Identifiable, Sendable, Equatable {
 ///
 /// Carries ``speakerKey`` rather than a resolved colour: colour only exists once
 /// `SpeakerSlot` meets an actual `Color`, which happens in the app target (see
-/// `Cheerio/Design/SpeakerIdentity.swift`), so this type stays free of SwiftUI and
-/// buildable for the MCP helper and package tests like everything else here.
+/// `Cheerio/Design/SpeakerIdentity.swift`), so this type stays free of SwiftUI.
 /// Carries plain values rather than a `TranscriptSegment` reference for the same
 /// reason `SpeakerSummary` does: a SwiftData model isn't `Sendable`, and a render
 /// pass over a meeting's whole transcript has no business holding one open.

@@ -12,8 +12,7 @@ import Foundation
 ///
 /// The colour itself (`Speaker/Slot1`, etc.) lives in the app target's asset
 /// catalog, not here — `CheerioKit` stays free of SwiftUI so it can persist
-/// this alongside ``Meeting`` and still build for a context with no UI (the
-/// MCP helper, package tests). `Cheerio/Design/SpeakerIdentity.swift` extends
+/// this alongside ``Meeting``. `Cheerio/Design/SpeakerIdentity.swift` extends
 /// this type with the `Color` those slots resolve to.
 public enum SpeakerSlot: Hashable, Codable, Sendable {
     /// You. Navy, pinned, never enters rotation — you are not one of the categories.

@@ -238,6 +238,9 @@ final class MeetingSyncController {
                     persist()
                     continue
                 }
+                // Backfill or autosave may have left an ID only in memory.
+                // Never create a remote copy until this snapshot is durable.
+                do { try context.save() } catch { throw SyncError.storage }
                 do {
                     let version = try await client.upload(snapshot, version: ledger.versions[id] ?? 0)
                     ledger.accepted(id, version: version)
