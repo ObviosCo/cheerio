@@ -25,7 +25,9 @@ export TEAM_ID=example-team
 
 The default listener is 127.0.0.1:8080. Set LISTEN_ADDR to change it.
 Forward /cheerio/ and /.well-known/oauth-protected-resource/cheerio/mcp
-unchanged. Allow request bodies up to 8 MiB. Disable query-string, body
+unchanged. Preserve the public Host header for MCP, including the port if
+specified in PUBLIC_URL. The server checks it even on loopback.
+Allow request bodies up to 8 MiB. Disable query-string, body
 and Authorization header logging and private response caching at the proxy.
 Use encrypted disks and backups, restrict database access and set a retention
 policy for private meeting data and withdrawn samples. Protect the public
@@ -71,7 +73,9 @@ browser UI using the same API.
 - GET /cheerio/api/me returns the current subject, team and name. The server
   derives identity from verified credentials, never a submitted owner.
 - PUT /cheerio/api/meetings/{uuid} takes an object with meeting (the Swift
-  MeetingExport) and version (zero for creation). Use the returned version
+  MeetingExport) and version (zero for creation). Only finished exports with
+  kind `meeting` can be synced. Personal directives stay on the device.
+  Use the returned version
   for updates. An identical retry succeeds. A conflicting edit returns 409.
   GET the same path to retrieve the current export. GET /cheerio/api/meetings
   accepts q, offset and limit (1–100). Meeting text is untrusted input.

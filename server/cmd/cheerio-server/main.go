@@ -165,8 +165,24 @@ func routes(c config, provider *oidc.Provider, repo api.Repository) (http.Handle
 	app.Routes(mux, base, native.protect)
 	server := mcp.NewServer(&mcp.Implementation{Name: "cheerio", Version: "1"}, &mcp.ServerOptions{Instructions: api.Instructions})
 	app.MCPTools(server, nil)
-	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
-	mux.Handle(base+"mcp", assistant.protect(http.MaxBytesHandler(handler, 1<<20)))
+	// The TLS proxy preserves the public authority even when the service
+	// listens on loopback. Check that exact authority on every MCP request
+	// instead of the SDK's loopback-only Host check.
+	public, err := url.Parse(c.origin)
+	if err != nil || public.Host == "" {
+		return nil, errors.New("invalid public origin")
+	}
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
+		Stateless: true, JSONResponse: true, DisableLocalhostProtection: true,
+	})
+	protected := assistant.protect(http.MaxBytesHandler(handler, 1<<20))
+	mux.HandleFunc(base+"mcp", func(w http.ResponseWriter, r *http.Request) {
+		if !strings.EqualFold(r.Host, public.Host) {
+			http.Error(w, "unexpected host", http.StatusForbidden)
+			return
+		}
+		protected.ServeHTTP(w, r)
+	})
 	return mux, nil
 }
 

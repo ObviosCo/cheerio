@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -140,6 +141,31 @@ func TestServer(t *testing.T) {
 	if !strings.Contains(tools, "list_cheerio_meetings") || !strings.Contains(tools, "get_cheerio_meeting") || strings.Contains(tools, "voices") {
 		t.Fatalf("unexpected MCP tools: %s", tools)
 	}
+	t.Run("PublicHostOnLoopback", func(t *testing.T) {
+		srv := httptest.NewServer(handler)
+		defer srv.Close()
+		for host, want := range map[string]int{"meetings.example.org": 200, "other.example.org": 403} {
+			req, err := http.NewRequestWithContext(ctx, "POST", srv.URL+base+"mcp",
+				strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Host = host
+			req.Header.Set("Authorization", "Bearer "+reader)
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept", "application/json, text/event-stream")
+			req.Header.Set("MCP-Protocol-Version", "2025-11-25")
+			res, err := srv.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(res.Body)
+			res.Body.Close()
+			if err != nil || res.StatusCode != want || (want == 200 && !strings.Contains(string(body), "list_cheerio_meetings")) {
+				t.Fatalf("host %s: got %d, want %d and expected MCP response", host, res.StatusCode, want)
+			}
+		}
+	})
 	if repo == nil {
 		return
 	}

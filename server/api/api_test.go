@@ -135,6 +135,7 @@ func TestMeetingValidation(t *testing.T) {
 		{"Test meeting", title + "x"}, {"Test meeting", "   "}, {"Test meeting", `bad\u0000text`},
 		{"01234567", "11234567"}, {`"version":0,`, ""}, {`"version":0`, `"version":0,"Version":1`},
 		{`"version":0`, `"version":-1`}, {`"kind":"meeting"`, `"kind":"note"`},
+		{`"kind":"meeting"`, `"kind":"directive"`},
 		{`"endedAt"`, `"audio"`}, {"03:09:05Z", "03:03:05Z"}, {"03:09:05Z", "03:09:05.000Z"},
 		{`"roughNotes"`, `"rawAudio"`}, {`"isOwner":true`, `"isOwner":false`},
 		{`"channel":"me"`, `"channel":"unknown"`}, {`"startTime":0`, `"startTime":3`},
