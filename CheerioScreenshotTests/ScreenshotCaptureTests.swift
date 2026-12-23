@@ -99,8 +99,16 @@ final class ScreenshotCaptureTests: XCTestCase {
     }
 
     func testLibraryTranscript() throws {
-        let app = try launchSeeded(Self.libraryArguments + ["-screenshotSelectMeeting", "2"])
+        let app = try launchSeeded(Self.libraryArguments)
         let window = soleWindow(of: app)
+        // Start in the unselected library. The seeded title is unique there,
+        // so opening the conversation also proves sidebar selection works.
+        let title = "Call with Dana about the pilot"
+        let row = window.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@ OR value == %@ OR title == %@", title, title, title)
+        ).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.click()
         let transcript = window.buttons["Show transcript"]
         XCTAssertTrue(transcript.waitForExistence(timeout: 5))
         transcript.click()
@@ -137,10 +145,7 @@ final class ScreenshotCaptureTests: XCTestCase {
 
     func testSelectedNoteDark() throws {
         let app = try launchSeeded(Self.libraryArguments + ["-screenshotSelectMeeting", "1", "-screenshotAppearance", "dark"])
-        let window = soleWindow(of: app)
-        // The preceding rename interaction can leave the pointer over the pencil.
-        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).hover()
-        capture(window, named: "library-dark")
+        capture(soleWindow(of: app), named: "library-dark")
     }
 
     func testCompactNoteHighContrast() throws {
@@ -443,7 +448,12 @@ final class ScreenshotCaptureTests: XCTestCase {
     private func soleWindow(of app: XCUIApplication) -> XCUIElement {
         let window = app.windows.firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: Self.windowTimeout), "The app never opened a window.")
+        // A previous test can leave the pointer over a row or rename button.
+        // Park it over empty title-bar space after the resize, then allow
+        // enough time for AppKit to dismiss the previous native tooltip.
         Thread.sleep(forTimeInterval: Self.settle)
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.47, dy: 0.04)).hover()
+        Thread.sleep(forTimeInterval: 0.8)
         return window
     }
 
