@@ -48,18 +48,19 @@ struct MarkdownNotesView: View {
         case .listItem(let marker, let text):
             // Render Markdown task syntax without suggesting that the generated
             // summary edits the underlying action items. Export stays verbatim.
-            let task = marker == "•" ? Self.taskPrefix(in: text) : nil
-            let body = Self.inline(task == nil ? text : String(text.dropFirst(4)))
+            let item = Self.listItem(marker: marker, text: text)
+            let body = Self.inline(item.text)
             let bodyHasLinks = body.runs.contains { $0.link != nil }
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x2) {
-                if let checked = task {
-                    Image(systemName: checked ? "checkmark.square" : "square")
-                        .foregroundStyle(Theme.Colors.textSecondary)
-                        .accessibilityLabel(checked ? "Checked" : "Unchecked")
-                } else {
+                if let marker = item.marker {
                     Text(marker)
                         .foregroundStyle(Theme.Colors.textSecondary)
                         .monospacedDigit()
+                }
+                if let checked = item.checked {
+                    Image(systemName: checked ? "checkmark.square" : "square")
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .accessibilityLabel(checked ? "Checked" : "Unchecked")
                 }
                 Text(body)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -84,10 +85,16 @@ struct MarkdownNotesView: View {
         }
     }
 
-    private static func taskPrefix(in text: String) -> Bool? {
-        if text.hasPrefix("[ ] ") { return false }
-        if text.hasPrefix("[x] ") || text.hasPrefix("[X] ") { return true }
-        return nil
+    /// Replace a bullet with the task state, but preserve the author's numbering.
+    /// Leave ordinary brackets and inline links untouched.
+    static func listItem(marker: String, text: String) -> (marker: String?, checked: Bool?, text: String) {
+        let checked: Bool
+        switch text.prefix(4) {
+        case "[ ] ": checked = false
+        case "[x] ", "[X] ": checked = true
+        default: return (marker, nil, text)
+        }
+        return (marker == "•" ? nil : marker, checked, String(text.dropFirst(4)))
     }
 
     private static func font(forHeadingLevel level: Int) -> Font {
