@@ -14,10 +14,11 @@ you typed during the call into structured enhanced notes. No bot joins your call
 third-party service sits between the recording and the output — the transcript and notes stay
 in your library, ready to hand to whatever comes next.
 
-> **Upgrading from 26.11.1?** The Mac app replaces local callbacks and the bundled
-> MCP helper with optional server sync. Recording and notes still work without an
-> account. Sync requires a separately deployed server. No hosted account or server
-> is included. See [setup and migration](docs/SERVER-SYNC.md) before upgrading.
+> **Check your version first.** The 26.11.1 download has local callbacks and
+> a bundled MCP helper. It has no **Settings → Sync**. Until 26.12.1 ships,
+> sync requires a development build. In 26.12.1, optional server sync replaces
+> both local integrations. Recording and notes still work without an account.
+> See [setup and migration](docs/SERVER-SYNC.md) before upgrading.
 
 ## Why
 

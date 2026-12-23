@@ -48,16 +48,16 @@ struct MarkdownNotesView: View {
         case .listItem(let marker, let text):
             // Render Markdown task syntax without suggesting that the generated
             // summary edits the underlying action items. Export stays verbatim.
-            let item = Self.listItem(marker: marker, text: text)
-            let body = Self.inline(item.text)
+            let task = block.task
+            let body = Self.inline(task?.text ?? text)
             let bodyHasLinks = body.runs.contains { $0.link != nil }
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x2) {
-                if let marker = item.marker {
+                if task == nil || marker != "•" {
                     Text(marker)
                         .foregroundStyle(Theme.Colors.textSecondary)
                         .monospacedDigit()
                 }
-                if let checked = item.checked {
+                if let checked = task?.checked {
                     Image(systemName: checked ? "checkmark.square" : "square")
                         .foregroundStyle(Theme.Colors.textSecondary)
                         .accessibilityLabel(checked ? "Checked" : "Unchecked")
@@ -83,18 +83,6 @@ struct MarkdownNotesView: View {
             Text(Self.inline(text))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    /// Replace a bullet with the task state, but preserve the author's numbering.
-    /// Leave ordinary brackets and inline links untouched.
-    static func listItem(marker: String, text: String) -> (marker: String?, checked: Bool?, text: String) {
-        let checked: Bool
-        switch text.prefix(4) {
-        case "[ ] ": checked = false
-        case "[x] ", "[X] ": checked = true
-        default: return (marker, nil, text)
-        }
-        return (marker == "•" ? nil : marker, checked, String(text.dropFirst(4)))
     }
 
     private static func font(forHeadingLevel level: Int) -> Font {
