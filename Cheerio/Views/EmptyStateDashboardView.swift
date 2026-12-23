@@ -44,7 +44,7 @@ struct EmptyStateDashboardView: View {
                     Text("Your meeting notes").chText(.documentTitle)
                     Text(
                         meetings.isEmpty
-                            ? "Record your first meeting to get started." : "Select a meeting in the sidebar or start a new recording."
+                            ? "Record your first meeting to get started." : "Open a saved meeting or start a new recording."
                     )
                     .foregroundStyle(Theme.Colors.textSecondary)
                 }

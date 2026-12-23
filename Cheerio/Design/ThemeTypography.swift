@@ -65,8 +65,8 @@ private struct CheerioTextRole: ViewModifier {
             content.font(.body)
                 .foregroundStyle(Theme.Colors.textPrimary)
         case .transcriptLine:
-            content.font(.callout)
-                .foregroundStyle(Theme.Colors.textPrimary)
+            content.font(.body)
+                .lineSpacing(Theme.Layout.notesLeading)
                 .textSelection(.enabled)
         case .speakerLabel:
             content.font(.caption).fontWeight(.semibold).monospacedDigit()

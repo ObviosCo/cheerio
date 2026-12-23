@@ -130,7 +130,7 @@ struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: Theme.Layout.settingsWidth)
+        .frame(width: Theme.Layout.settingsWidth, height: 424)
         .task {
             // A read, never a request: opening Settings must not be a way to trigger
             // the permission prompt out of context.

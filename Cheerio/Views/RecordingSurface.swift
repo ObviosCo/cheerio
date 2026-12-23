@@ -138,7 +138,7 @@ struct RecordingSurface: View {
 
             recordingPanes
         }
-        .defaultFocus($notesFocused, true)
+        .defaultFocus($notesFocused, true, priority: .userInitiated)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if state == .holding {
@@ -240,6 +240,12 @@ struct RecordingSurface: View {
                     .scrollContentBackground(.hidden)
                     .focused($notesFocused)
                     .accessibilityLabel("Rough notes")
+                    .task {
+                        // The split view registers the editor after the title field.
+                        // Give it the initial insertion point once, never on every line.
+                        await Task.yield()
+                        if !Task.isCancelled { notesFocused = true }
+                    }
                     .overlay(alignment: .topLeading) {
                         if roughNotes.isEmpty {
                             Text("Jot down what matters. Cheerio will use it in the summary.")
@@ -342,7 +348,7 @@ struct RecordingSurface: View {
     private func jumpToLatestButton(proxy: ScrollViewProxy) -> some View {
         Button {
             isPinnedToBottom = true
-            withAnimation(reduceMotion ? nil : Theme.Motion.animation()) {
+            withAnimation(Theme.Motion.animation(reduceMotion: reduceMotion)) {
                 proxy.scrollTo(Self.transcriptBottomAnchorID, anchor: .bottom)
             }
         } label: {
@@ -375,8 +381,7 @@ struct RecordingSurface: View {
                     .foregroundStyle(Theme.Colors.textSecondary)
                     .frame(width: 44, alignment: .trailing)
                 Text(line.text)
-                    .lineSpacing(Theme.Layout.notesLeading)
-                    .textSelection(.enabled)
+                    .chText(.transcriptLine)
             }
         }
     }

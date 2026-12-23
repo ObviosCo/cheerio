@@ -542,9 +542,7 @@ struct MeetingDetailView: View {
                                 HStack(alignment: .top, spacing: 8) {
                                     speakerMenu(for: segment)
                                     Text(segment.text)
-                                        .font(.body)
-                                        .lineSpacing(Theme.Layout.notesLeading)
-                                        .textSelection(.enabled)
+                                        .chText(.transcriptLine)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         // VoiceOver's route to tap-to-seek: it
                                         // can't hover, and the button below is

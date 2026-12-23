@@ -49,6 +49,11 @@ public enum Theme {
             .timingCurve(curve, duration: duration)
         }
 
+        /// A nil animation keeps programmatic scrolls and state changes immediate.
+        public static func animation(_ duration: Double = standard, reduceMotion: Bool) -> Animation? {
+            reduceMotion ? nil : animation(duration)
+        }
+
         /// The only moment in the app worth animating: chips arriving when
         /// identification finishes. A settling, not a reveal.
         public static let chipsArriving = animation(standard)
@@ -96,6 +101,6 @@ private struct CheerioAnimation<V: Equatable>: ViewModifier {
     let value: V
 
     func body(content: Content) -> some View {
-        content.animation(reduceMotion ? nil : Theme.Motion.animation(duration), value: value)
+        content.animation(Theme.Motion.animation(duration, reduceMotion: reduceMotion), value: value)
     }
 }

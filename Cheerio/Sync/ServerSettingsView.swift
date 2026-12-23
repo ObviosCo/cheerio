@@ -61,7 +61,7 @@ struct ServerSettingsView: View {
                         )
                         .fixedSize(horizontal: false, vertical: true)
                         HStack {
-                            TextField("Server", text: $address, prompt: Text("https://server.example/cheerio/"))
+                            TextField("Server", text: $address, prompt: Text(verbatim: "https://server.example/cheerio/"))
                                 .textFieldStyle(.roundedBorder)
                                 .labelsHidden()
                                 .accessibilityLabel("Server address")
@@ -108,7 +108,7 @@ struct ServerSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 550, height: 520)
+        .frame(width: sync.account == nil ? Theme.Layout.settingsWidth : 550, height: sync.account == nil ? 360 : 520)
         .confirmationDialog("Upload \(selected.count) selected meeting(s) to \(sync.server)?", isPresented: $confirmingUpload) {
             Button("Upload selected") {
                 let ids = Array(selected)

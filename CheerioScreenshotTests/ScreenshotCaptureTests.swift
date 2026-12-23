@@ -137,7 +137,10 @@ final class ScreenshotCaptureTests: XCTestCase {
 
     func testSelectedNoteDark() throws {
         let app = try launchSeeded(Self.libraryArguments + ["-screenshotSelectMeeting", "1", "-screenshotAppearance", "dark"])
-        capture(soleWindow(of: app), named: "library-dark")
+        let window = soleWindow(of: app)
+        // The preceding rename interaction can leave the pointer over the pencil.
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).hover()
+        capture(window, named: "library-dark")
     }
 
     func testCompactNoteHighContrast() throws {
@@ -154,9 +157,23 @@ final class ScreenshotCaptureTests: XCTestCase {
         rename.click()
         let cancel = app.buttons["Cancel"].firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        let field = app.textFields["Meeting name"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
         capture(window, named: "rename-meeting")
+        // No click on the field. The sheet should already have focus, and
+        // cancelling this draft must leave the stored title unchanged.
+        let original = try XCTUnwrap(field.value as? String)
+        app.typeKey("a", modifierFlags: .command)
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssertFalse(app.buttons["Save"].firstMatch.isEnabled)
+        app.typeText("Discard this draft")
+        XCTAssertEqual(field.value as? String, "Discard this draft")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+        rename.click()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, original)
+        app.typeKey(.escape, modifierFlags: [])
     }
 
     func testEmptySearch() throws {
@@ -173,6 +190,11 @@ final class ScreenshotCaptureTests: XCTestCase {
         capture(window, named: "search-empty")
         app.typeKey("a", modifierFlags: .command)
         app.typeKey(.delete, modifierFlags: [])
+        XCTAssertTrue(empty.waitForNonExistence(timeout: 5))
+        field.typeText("quasar")
+        let clear = window.buttons["Clear search"].firstMatch
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        clear.click()
         XCTAssertTrue(empty.waitForNonExistence(timeout: 5))
     }
 
@@ -191,7 +213,24 @@ final class ScreenshotCaptureTests: XCTestCase {
     /// fed fixture values by `RecordingSurfacePreview`, with the session `.idle`.
     func testRecording() throws {
         let app = try launchSeeded(Self.libraryArguments + ["-screenshotRecordingPreview", "recording"])
-        capture(soleWindow(of: app), named: "recording")
+        let window = soleWindow(of: app)
+        capture(window, named: "recording")
+        XCTAssertFalse(window.buttons["Start recording"].exists)
+        XCTAssertTrue(window.buttons["Dismiss voice reminder"].exists)
+        // RecordingIndicator combines its three signals into a single
+        // accessible label, including a changing elapsed time.
+        let status = window.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "label BEGINSWITH %@ OR value BEGINSWITH %@ OR title BEGINSWITH %@", "Recording, ", "Recording, ", "Recording, ")
+        ).firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        // No field click. Typing as the recording opens must go to notes
+        // without replacing the meeting name or the existing scratchpad.
+        app.typeText("fixture input")
+        let editor = window.descendants(matching: .any).matching(
+            NSPredicate(format: "value CONTAINS %@ AND value CONTAINS %@", "fixture input", "importer regression")
+        ).firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
     }
 
     func testRecordingHolding() throws {

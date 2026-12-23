@@ -23,12 +23,10 @@ public struct RecordingIndicator: View {
         HStack(spacing: Theme.Space.x2) {
             RecordingRing(isFilled: isRecording, diameter: 10)
             Text(isRecording ? "Recording" : "Idle")
-                .font(.caption)
-                .fontWeight(.semibold)
+                .font(.body.weight(.semibold))
             if isRecording {
                 Text(elapsed.formatted(.time(pattern: .minuteSecond)))
                     .chText(.elapsedTimer)
-                    .font(.caption)
             }
         }
         .foregroundStyle(isRecording ? Theme.Colors.recording : Theme.Colors.textSecondary)
