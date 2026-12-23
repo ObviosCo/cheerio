@@ -38,12 +38,7 @@ final class MeetingSyncController {
         self.preview = preview
         // Scratch homes still share the real preferences and login Keychain.
         guard !preview else { return }
-        capture.onMeetingFinished = { [weak self] meeting in
-            guard let self, self.enabled else { return }
-            self.ledger.finished(meeting)
-            self.persist()
-            Task { await self.retry() }
-        }
+        capture.onMeetingFinished = { [weak self] meeting in self?.finished(meeting) }
         needsCleanup = UserDefaults.standard.bool(forKey: Self.cleanupKey)
         if needsCleanup {
             status = "Sync is off. Finish disconnecting to remove saved connection data."
@@ -59,15 +54,35 @@ final class MeetingSyncController {
         }
     }
 
-    private struct Saved: Codable {
-        let sessionID: UUID
-        let ledger: MeetingSyncLedger
+    private func finished(_ meeting: Meeting) {
+        if needsUnlock {
+            // Record only the eligible ID. Do not restore a connection, prompt
+            // for the Keychain or start a request from a locked completion.
+            guard !needsCleanup, UserDefaults.standard.bool(forKey: Self.connectedKey),
+                var saved = savedLedger(), saved.recordWhileLocked(meeting)
+            else { return }
+            persist(saved)
+            return
+        }
+        guard enabled else { return }
+        ledger.finished(meeting)
+        persist()
+        Task { await retry() }
+    }
+
+    private func savedLedger() -> MeetingSyncLedger.Saved? {
+        guard let data = UserDefaults.standard.data(forKey: Self.ledgerKey) else { return nil }
+        return try? JSONDecoder().decode(MeetingSyncLedger.Saved.self, from: data)
     }
 
     private func persist() {
         guard let connection else { return }
+        persist(.init(sessionID: connection.sessionID, ledger: ledger))
+    }
+
+    private func persist(_ saved: MeetingSyncLedger.Saved) {
         do {
-            let data = try JSONEncoder().encode(Saved(sessionID: connection.sessionID, ledger: ledger))
+            let data = try JSONEncoder().encode(saved)
             UserDefaults.standard.set(data, forKey: Self.ledgerKey)
         } catch {
             status = "Couldn’t save the sync queue. Your meetings remain on this Mac."
@@ -80,21 +95,17 @@ final class MeetingSyncController {
             let saved = try ServerKeychain.load()
             connection = saved
             needsUnlock = false
-            if let data = UserDefaults.standard.data(forKey: Self.ledgerKey),
-                let prior = try? JSONDecoder().decode(Saved.self, from: data), prior.sessionID == saved.sessionID
-            {
-                ledger = prior.ledger
-            }
+            ledger = savedLedger()?.restore(for: saved.sessionID) ?? MeetingSyncLedger()
             status = ""
             Task { await retry() }
         } catch {
             needsUnlock = true
-            status = "Unlock your Keychain to reconnect, or disconnect this Mac."
+            status = "Unlock your Keychain to reconnect. Disconnecting clears pending uploads."
         }
     }
 
     func signIn(address: String) async {
-        guard !preview, !busy, !needsCleanup, connection == nil, idle else { return }
+        guard !preview, !busy, !needsCleanup, !needsUnlock, connection == nil, idle else { return }
         busy = true
         defer { busy = false }
         do {

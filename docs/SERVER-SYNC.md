@@ -51,7 +51,10 @@ disabled. Tokens and the connection identity live in the local macOS Keychain,
 typically the login keychain, with item synchronization disabled. The item
 inherits that keychain's access, backup and migration policies. A separate
 session-bound ledger stores meeting IDs, versions, conflicts and the time
-automatic uploads were enabled. Disconnect clears the queue and stops sync
+automatic uploads were enabled. If the Keychain is locked at launch, eligible
+completions still queue locally under the original opt-in. Reconnect restores
+that queue only for its original session. Uploads wait for identity verification.
+Disconnect clears the queue and stops sync
 before removing local credentials. This does not revoke separate assistant grants or delete server data. If cleanup fails, finish disconnecting to
 remove any remaining connection data. Sign in with the same account on another
 Mac to see private server history.

@@ -184,6 +184,57 @@ import Testing
         #expect(ledger.pending.isEmpty)
     }
 
+    @Test func lockedCompletionsStayWithTheOriginalSessionAcrossRestart() throws {
+        // The Mac used this on-disk schema before locked completions were supported.
+        struct Previous: Codable {
+            let sessionID: UUID
+            let ledger: MeetingSyncLedger
+        }
+        let session = UUID()
+        let entry = Meeting(title: "During lock")
+        let id = UUID()
+        entry.uuid = id
+        entry.endedAt = .now
+        var ledger = MeetingSyncLedger()
+        ledger.enable(at: entry.startedAt)
+        let prior = try JSONEncoder().encode(Previous(sessionID: session, ledger: ledger))
+        var saved = try JSONDecoder().decode(MeetingSyncLedger.Saved.self, from: prior)
+        let added = saved.recordWhileLocked(entry)
+        let duplicate = saved.recordWhileLocked(entry)
+        #expect(added)
+        #expect(!duplicate)
+        let encoded = try JSONEncoder().encode(saved)
+        let restarted = try JSONDecoder().decode(MeetingSyncLedger.Saved.self, from: encoded)
+        #expect(restarted.restore(for: UUID()) == nil)
+        #expect(restarted.restore(for: session)?.pending == [id])
+        #expect(!String(decoding: encoded, as: UTF8.self).contains(entry.title))
+    }
+
+    @Test func lockedCompletionsHonorOptInAndEligibility() {
+        let entry = Meeting(title: "Local only")
+        entry.uuid = UUID()
+        entry.endedAt = .now
+        var ledger = MeetingSyncLedger()
+        let session = UUID()
+        var off = MeetingSyncLedger.Saved(sessionID: session, ledger: ledger)
+        let disabled = off.recordWhileLocked(entry)
+        #expect(!disabled)
+        ledger.enable(at: entry.startedAt.addingTimeInterval(1))
+        var late = MeetingSyncLedger.Saved(sessionID: session, ledger: ledger)
+        let tooEarly = late.recordWhileLocked(entry)
+        #expect(!tooEarly)
+        ledger.enable(at: entry.startedAt)
+        var saved = MeetingSyncLedger.Saved(sessionID: session, ledger: ledger)
+        entry.kind = .directive
+        let directive = saved.recordWhileLocked(entry)
+        #expect(!directive)
+        entry.kind = .meeting
+        entry.wasAbandoned = true
+        let abandoned = saved.recordWhileLocked(entry)
+        #expect(!abandoned)
+        #expect(saved.restore(for: session)?.pending.isEmpty == true)
+    }
+
     @Test func rejectedMeetingDoesNotBlockQueueAndCanBeReselected() throws {
         let rejected = UUID()
         let next = UUID()
