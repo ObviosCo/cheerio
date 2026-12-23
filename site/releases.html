@@ -19,7 +19,7 @@
       <ul>
         <li><a href="./">Overview</a></li>
         <li><a href="download.html">Download</a></li>
-        <li><a href="server.html">Server preview</a></li>
+        <li><a href="server.html">Server sync</a></li>
         <li><a href="faq.html">FAQ</a></li>
         <li><a href="releases.html" aria-current="page">Release notes</a></li>
         <li><a href="https://github.com/ObviosCo/cheerio">GitHub</a></li>
@@ -100,6 +100,56 @@
      - No release with nothing user-visible in it. If it's only refactoring,
        it doesn't get an entry.
      ========================================================================== -->
+
+    <article class="release" id="v26-12-1">
+      <div class="stack stack--4">
+        <header class="stack stack--2">
+          <h2 class="release-version"><a href="#v26-12-1">26.12.1</a></h2>
+          <p class="release-meta">
+            <time datetime="2026-12-23">23 December 2026</time>
+            <span aria-hidden="true">·</span>
+            <a href="https://github.com/ObviosCo/cheerio/releases/tag/v26.12.1">Download</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://github.com/ObviosCo/cheerio/compare/v26.11.1...v26.12.1">Changes since 26.11.1</a>
+          </p>
+        </header>
+        <p class="release-summary">Read your notes in one column, jump to the transcript to check a quote and optionally sync finished meetings to your own server.</p>
+        <section class="stack stack--2">
+          <h3>Breaking</h3>
+          <ul>
+            <li>Cheerio no longer runs local callback commands or bundles the MCP helper. Quit the old helper and remove its entry from your assistant. The <a href="server.html#upgrade">upgrade guide</a> covers remote access and downgrades.</li>
+          </ul>
+        </section>
+        <section class="stack stack--2">
+          <h3>Added</h3>
+          <ul>
+            <li>Settings → Sync connects to a <a href="server.html">separately operated Cheerio Server</a>. No hosted service is included. Recording and notes work without an account.</li>
+            <li>Send selected meeting text or opt into uploads for future meetings. Meeting audio stays local. Team voice sharing requires a separate recording and consent.</li>
+          </ul>
+        </section>
+        <section class="stack stack--2">
+          <h3>Changed</h3>
+          <ul>
+            <li>Choose Transcript by the meeting date to check a line. Back to notes returns to the title. Export stays visible.</li>
+            <li>Type into rough notes as recording starts. The timer and recording label stay together when the roster grows.</li>
+          </ul>
+        </section>
+        <section class="stack stack--2">
+          <h3>Fixed</h3>
+          <ul>
+            <li>Numbered checklists preserve their numbering and checked state. Recording text is easier to read in light and dark mode.</li>
+          </ul>
+        </section>
+        <section class="stack stack--2">
+          <h3>Known issues</h3>
+          <ul>
+            <li>Some identity providers require you to sign in again when a session expires. Recording and local notes still work while you’re signed out.</li>
+            <li>Speaker names appear after recording ends. More than four voices on one channel may share a label. Playing a call through speakers can duplicate lines until processing finishes. A live video call remains unverified end to end.</li>
+            <li>Re-transcription needs retained audio and does not regenerate summaries or actions.</li>
+          </ul>
+        </section>
+      </div>
+    </article>
 
     <article class="release" id="v26-11-1">
       <div class="stack stack--4">
@@ -551,7 +601,7 @@
       <ul>
         <li><a href="./">Overview</a></li>
         <li><a href="download.html">Download</a></li>
-        <li><a href="server.html">Server preview</a></li>
+        <li><a href="server.html">Server sync</a></li>
         <li><a href="faq.html">FAQ</a></li>
         <li><a href="https://github.com/ObviosCo/cheerio">GitHub</a></li>
         <li><a href="https://github.com/ObviosCo/cheerio/issues">Report a problem</a></li>

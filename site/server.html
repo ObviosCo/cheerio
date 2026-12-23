@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cheerio Server preview and upgrade guide</title>
-<meta name="description" content="Preview optional meeting sync, authenticated server setup, and the move from local commands to remote read-only MCP.">
+<title>Cheerio Server setup and upgrade guide</title>
+<meta name="description" content="Set up optional meeting sync, authenticated server setup, and the move from local commands to remote read-only MCP.">
 <link rel="icon" href="logo/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="site.css">
 </head>
@@ -19,7 +19,7 @@
       <ul>
         <li><a href="./">Overview</a></li>
         <li><a href="download.html">Download</a></li>
-        <li><a href="server.html" aria-current="page">Server preview</a></li>
+        <li><a href="server.html" aria-current="page">Server sync</a></li>
         <li><a href="faq.html">FAQ</a></li>
         <li><a href="releases.html">Release notes</a></li>
         <li><a href="https://github.com/ObviosCo/cheerio">GitHub</a></li>
@@ -33,11 +33,11 @@
   <section class="section">
     <div class="wrap stack stack--6">
       <div class="stack stack--3">
-        <p class="label">Development preview</p>
+        <p class="label">Optional sync</p>
         <h1 class="claim">Cheerio Server</h1>
         <p class="lede">Look up a decision from another Mac, even when the Mac that recorded it is asleep.</p>
       </div>
-      <p class="notice small">This connection is in development. The <a href="download.html">26.11.1 download</a> still uses local callbacks and a bundled MCP helper.</p>
+      <p class="notice small">The <a href="download.html">Mac download</a> includes no hosted service. Use a server your organization runs or <a href="#operate">set up your own</a>. You can keep using Cheerio without signing in.</p>
       <div class="server-roles">
         <div>
           <h2 class="sub-title">Your Mac records</h2>
@@ -61,7 +61,7 @@
     <div class="wrap wrap--narrow stack stack--6">
       <h2 class="section-title">Connect a Mac</h2>
       <p>You can record, transcribe and write notes without an account. Leave the address blank if you only use this Mac.</p>
-      <p>A Cheerio server stores copies of finished meetings you choose to upload. You can read them on another Mac signed in to the same account. Ask the person who runs your server for its HTTPS address and an invitation, or <a href="#operate">set up your own</a>.</p>
+      <p>A Cheerio server stores copies of finished meetings you choose to upload. You can read them on another Mac signed in to the same account. Ask the person who runs your server for its HTTPS address and an invitation. If you’re setting one up, start with the <a href="#operate">operator guide</a>.</p>
       <p class="notice small">Use an address you trust. Your operator manages storage and backups. Check who can administer the database and how long copies are kept before uploading.</p>
       <ol class="stack stack--4 server-steps">
         <li>Open <strong>Settings&nbsp;→ Sync</strong>. Enter the server address, for example <code>https://meetings.example.org</code>. The same address ending in <code>/cheerio/</code> works too.</li>
@@ -88,7 +88,7 @@
   <section class="section" id="upgrade">
     <div class="wrap wrap--narrow stack stack--4">
       <h2 class="section-title">Moving from local tools</h2>
-      <p>The preview keeps your library, enrollments and settings. It leaves saved commands inactive, including commands attached to unfinished processing. Older builds may still run them if you switch back. Markdown export remains available.</p>
+      <p>The upgrade keeps your library, enrollments and settings. It leaves saved commands inactive, including commands attached to unfinished processing. Older builds may still run them if you switch back. Markdown export remains available.</p>
       <p class="muted">Quit the old helper and remove the <code>cheerio-mcp</code> command from your assistant. The Mac stops maintaining <code>~/Library/Application Support/Cheerio/mcp-server.json</code>. Ignore or remove that stale file.</p>
       <h3 class="sub-title">Connect an assistant separately</h3>
       <p class="muted">In an MCP client that supports remote OAuth, enter the address shown under <strong>Assistant access</strong>, such as <code>https://meetings.example.org/cheerio/mcp</code> and authorize that client separately. Keep your Mac sign-in credentials private.</p>
@@ -111,7 +111,7 @@
       <p>Register <code>cheerio-mac</code> as a public native client with the exact callback <code>co.obvios.cheerio:/oauth/callback</code>. Enable authorization code, PKCE S256, consent and refresh. Allow <code>openid profile email offline_access cheerio:sync</code>. The resource is your public origin followed by <code>/cheerio/api</code>.</p>
       <p>Give the assistant a separate client, the scope <code>cheerio:mcp</code> and the resource ending in <code>/cheerio/mcp</code>. Use the same stable subject for each person across clients. Issue signed JWT access tokens with exactly one audience matching the requested resource and a verified team claim. See the <a href="https://github.com/ObviosCo/cheerio/blob/main/server/README.md#tested-provider-example">tested provider example</a>.</p>
       <h3 class="sub-title">Verify before inviting anyone</h3>
-      <p>Forward <code>/cheerio/</code> and <code>/.well-known/oauth-protected-resource/cheerio/mcp</code> unchanged. Preserve the public Host, authorization and account-check headers. Keep tokens, queries and meeting text out of logs.</p>
+      <p>Forward <code>/cheerio/</code> and <code>/.well-known/oauth-protected-resource/cheerio/mcp</code> unchanged. Preserve the public Host and Authorization headers, along with <code>X-Cheerio-Subject</code> and <code>X-Cheerio-Team</code>. Keep tokens, queries and meeting text out of logs.</p>
       <p>Check that private <code>/readyz</code> returns 204, public <code>/cheerio/api/config</code> names the right issuer, and <code>/cheerio/api/me</code> returns 401 when signed out. <a href="#setup">Connect a test Mac</a>, upload a synthetic meeting and read it with a separately authorized assistant. Confirm that a different account cannot see it.</p>
       <p class="muted">Startup applies numbered migrations. Before each upgrade, stop writes, back up the database and test restoring it separately. Keep the previous image and configuration for recovery. Follow the <a href="https://github.com/ObviosCo/cheerio/blob/main/server/README.md#upgrades-backups-and-recovery">backup and recovery instructions</a>.</p>
     </div>

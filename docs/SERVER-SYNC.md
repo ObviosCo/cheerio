@@ -1,8 +1,8 @@
 # Optional Cheerio server connection
 
-**Version requirement.** The 26.11.1 download has local callbacks and a bundled
-MCP helper. It has no **Settings → Sync**. Use a development build until 26.12.1
-is available, then install 26.12.1 or later to follow these steps.
+**Version requirement.** Install [Cheerio 26.12.1](https://obviosco.github.io/cheerio/download.html)
+or later to use **Settings → Sync**. Version 26.11.1 has local callbacks and a
+bundled MCP helper.
 
 Recording and notes work without an account. Sync requires a separately deployed
 [Cheerio Server](../server/README.md) and an account from its operator.
