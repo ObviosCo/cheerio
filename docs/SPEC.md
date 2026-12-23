@@ -19,6 +19,14 @@ Meeting transcripts are already used as instructions for AI agents — record a 
 9. **Local review** — correct names and notes, export Markdown, or capture a directive for personal use.
 10. **Optional server** — Sign in to a compatible Cheerio server and separately opt into private meeting uploads or team voice enrollment. Upload selected existing meetings and new completed meetings. Download without replacing local work. Treat remote action items as follow-ups. Never send meeting audio or directive sessions. Team enrollment uses a fresh recording with explicit consent, and withdrawal stops future downloads. See [Server sync](SERVER-SYNC.md).
 
+## Optional server
+
+The [open-source server](../server/README.md) provides private, versioned
+meeting exports across devices and a read-only assistant connection. The
+operator supplies PostgreSQL, a trusted identity provider and team membership.
+Sharing a short voice reference is voluntary and separate from meeting sync.
+Local recording and processing work without any server.
+
 ## Non-goals (v1)
 
 - Requiring a hosted service for local recording or transcription
