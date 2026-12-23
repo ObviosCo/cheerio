@@ -124,7 +124,7 @@ swiftc -O -o "${SCRATCH}/capture-window" "${HERE}/capture-window.swift"
 launch() {
     env CFFIXED_USER_HOME="$SCRATCH" HOME="$SCRATCH" \
         "${APP}/Contents/MacOS/Cheerio" \
-        -SUEnableAutomaticChecks NO -SUAutomaticallyUpdate NO \
+        -SUEnableAutomaticChecks NO -SUAutomaticallyUpdate NO -screenshotDisableSync YES \
         "$@" >/dev/null 2>&1 &
     APP_PID=$!
 }

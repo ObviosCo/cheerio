@@ -40,21 +40,27 @@ struct ServerConnection: Codable, Sendable {
     let access: String
     let refresh: String?
 
-    static func signIn(config: ServerConfiguration, code: String, verifier: String) async throws -> Self {
-        try await authenticate(
-            config: config, previous: nil,
+    private struct Token: Decodable, Sendable {
+        let accessToken: String
+        let refreshToken: String?
+        let tokenType: String
+    }
+
+    @MainActor
+    static func signIn(config: ServerConfiguration, code: String, verifier: String, whileIdle: () -> Bool) async throws -> Self {
+        guard whileIdle() else { throw SyncError.busy }
+        let token = try await exchange(
+            config: config,
             fields: [
                 "grant_type": "authorization_code", "code": code,
                 "redirect_uri": ServerAuthorization.callback, "code_verifier": verifier,
             ])
+        guard whileIdle() else { throw SyncError.busy }
+        let account = try await identity(api: config.resource, access: token.accessToken)
+        return Self(config: config, account: account, sessionID: UUID(), access: token.accessToken, refresh: token.refreshToken)
     }
 
-    private static func authenticate(config: ServerConfiguration, previous: Self?, fields: [String: String]) async throws -> Self {
-        struct Token: Decodable {
-            let accessToken: String
-            let refreshToken: String?
-            let tokenType: String
-        }
+    private static func exchange(config: ServerConfiguration, fields: [String: String]) async throws -> Token {
         var values = fields
         values["client_id"] = config.clientId
         values["resource"] = config.resource.absoluteString
@@ -74,16 +80,7 @@ struct ServerConnection: Codable, Sendable {
         guard token.tokenType.lowercased() == "bearer", !token.accessToken.isEmpty,
             token.accessToken.utf8.allSatisfy({ (33...126).contains($0) })
         else { throw SyncError.signIn }
-        let account = try await identity(api: config.resource, access: token.accessToken)
-        if let previous {
-            guard previous.account.subject == account.subject, previous.account.team == account.team else {
-                throw SyncError.identityChanged
-            }
-        }
-        let connection = Self(
-            config: config, account: account, sessionID: previous?.sessionID ?? UUID(), access: token.accessToken,
-            refresh: token.refreshToken ?? previous?.refresh)
-        return connection
+        return token
     }
 
     private static func identity(api: URL, access: String) async throws -> Account {
@@ -95,17 +92,33 @@ struct ServerConnection: Codable, Sendable {
         return account
     }
 
-    /// Recheck before each batch. Only refresh on a definitive rejection, never
-    /// replay an uncertain write (particularly a consent or withdrawal).
-    func verified() async throws -> Self {
+    private func checkIdentity() async throws {
+        let current = try await Self.identity(api: config.resource, access: access)
+        guard current.subject == account.subject, current.team == account.team else { throw SyncError.identityChanged }
+    }
+
+    /// The stored account is always the expected identity. Every batch, even
+    /// after restart, must verify it before using a credential for data access.
+    @MainActor
+    func verified(whileIdle: () -> Bool, saveRotation: (Self) throws -> Void) async throws -> Self {
+        guard whileIdle() else { throw SyncError.busy }
         do {
-            let current = try await Self.identity(api: config.resource, access: access)
-            guard current.subject == account.subject, current.team == account.team else { throw SyncError.identityChanged }
+            try await checkIdentity()
             return self
         } catch SyncError.signIn {
             guard let refresh, !refresh.isEmpty else { throw SyncError.signIn }
-            return try await Self.authenticate(
-                config: config, previous: self, fields: ["grant_type": "refresh_token", "refresh_token": refresh])
+            guard whileIdle() else { throw SyncError.busy }
+            let token = try await Self.exchange(config: config, fields: ["grant_type": "refresh_token", "refresh_token": refresh])
+            // A provider can revoke the old refresh token immediately. Save
+            // its replacement before another suspension, even if capture began
+            // or the identity service just went offline. Never adopt a new user.
+            let rotated = Self(
+                config: config, account: account, sessionID: sessionID, access: token.accessToken,
+                refresh: token.refreshToken ?? refresh)
+            try saveRotation(rotated)
+            guard whileIdle() else { throw SyncError.busy }
+            try await rotated.checkIdentity()
+            return rotated
         }
     }
 
@@ -268,10 +281,12 @@ final class ServerLogin: NSObject, ASWebAuthenticationPresentationContextProvidi
         window ?? ASPresentationAnchor()
     }
 
-    func connect(_ address: String) async throws -> ServerConnection {
+    func connect(_ address: String, whileIdle: () -> Bool) async throws -> ServerConnection {
+        guard whileIdle() else { throw SyncError.busy }
         window = NSApp.keyWindow
         let api = try ServerConfiguration.api(for: address)
         let config = try await ServerHTTP.discover(api)
+        guard whileIdle() else { throw SyncError.busy }
         let flow = ServerAuthorization()
         let start = try flow.start(config)
         let result: URL = try await withCheckedThrowingContinuation { continuation in
@@ -287,7 +302,7 @@ final class ServerLogin: NSObject, ASWebAuthenticationPresentationContextProvidi
             if !session.start() { complete(nil, state: flow.state) }
         }
         let code = try flow.code(from: result, issuer: config.issuer)
-        return try await ServerConnection.signIn(config: config, code: code, verifier: flow.verifier)
+        return try await ServerConnection.signIn(config: config, code: code, verifier: flow.verifier, whileIdle: whileIdle)
     }
 }
 

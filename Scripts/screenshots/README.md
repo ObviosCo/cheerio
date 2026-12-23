@@ -174,6 +174,10 @@ by uid and writes to your real preferences whatever the environment says. So
 afterwards, and everything it needs the app to *read* is passed as a launch argument
 — the argument domain, which is read-only and dies with the process.
 
+The login Keychain also remains shared. Both capture harnesses and the accessibility
+audit pass `-screenshotDisableSync YES` so the app skips credential restoration,
+connection cleanup, completion events and retries for the entire demo launch.
+
 Windows are found by the pid of the process the script started, so a real Cheerio
 running at the same time is never captured and never killed.
 

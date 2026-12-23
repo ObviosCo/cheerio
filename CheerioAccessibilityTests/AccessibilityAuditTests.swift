@@ -898,7 +898,7 @@ final class AccessibilityAuditTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["CFFIXED_USER_HOME"] = home.path
         app.launchEnvironment["HOME"] = home.path
-        app.launchArguments = arguments
+        app.launchArguments = arguments + ["-screenshotDisableSync", "YES"]
         app.launch()
         self.app = app
         return app

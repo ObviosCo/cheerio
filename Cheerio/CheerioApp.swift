@@ -125,7 +125,9 @@ struct CheerioApp: App {
         // `init` must not capture the still-mutating `self` that reading
         // `container` directly would.
         let launchContext = container.mainContext
-        _meetingSync = State(initialValue: MeetingSyncController(context: launchContext, capture: session))
+        _meetingSync = State(
+            initialValue: MeetingSyncController(
+                context: launchContext, capture: session, preview: UserDefaults.standard.bool(forKey: "screenshotDisableSync")))
         Task { await session.resumeInterruptedProcessing(context: launchContext) }
     }
 

@@ -11,6 +11,7 @@ final class MeetingSyncController {
     private let context: ModelContext
     private let capture: CaptureSession
     private let login = ServerLogin()
+    private let preview: Bool
     private var connection: ServerConnection?
     private static let connectedKey = "CheerioServer.connected"
     private static let ledgerKey = "CheerioServer.ledger"
@@ -30,9 +31,12 @@ final class MeetingSyncController {
     var enabled: Bool { ledger.enabledSince != nil }
     var idle: Bool { capture.state == .idle && !capture.isProcessingInBackground }
 
-    init(context: ModelContext, capture: CaptureSession) {
+    init(context: ModelContext, capture: CaptureSession, preview: Bool = false) {
         self.context = context
         self.capture = capture
+        self.preview = preview
+        // Scratch homes still share the real preferences and login Keychain.
+        guard !preview else { return }
         capture.onMeetingFinished = { [weak self] meeting in
             guard let self, self.enabled else { return }
             self.ledger.finished(meeting)
@@ -70,7 +74,7 @@ final class MeetingSyncController {
     }
 
     func restore() {
-        guard !needsCleanup, UserDefaults.standard.bool(forKey: Self.connectedKey) else { return }
+        guard !preview, !needsCleanup, UserDefaults.standard.bool(forKey: Self.connectedKey) else { return }
         do {
             let saved = try ServerKeychain.load()
             connection = saved
@@ -89,11 +93,11 @@ final class MeetingSyncController {
     }
 
     func signIn(address: String) async {
-        guard !busy, !needsCleanup, connection == nil, idle else { return }
+        guard !preview, !busy, !needsCleanup, connection == nil, idle else { return }
         busy = true
         defer { busy = false }
         do {
-            let client = try await login.connect(address)
+            let client = try await login.connect(address, whileIdle: { self.idle })
             try ServerKeychain.save(client)
             connection = client
             needsSignIn = false
@@ -113,7 +117,7 @@ final class MeetingSyncController {
         busy = true
         defer { busy = false }
         do {
-            let fresh = try await login.connect(server)
+            let fresh = try await login.connect(server, whileIdle: { self.idle })
             let renewed = try previous.renewing(with: fresh)
             try ServerKeychain.save(renewed)
             connection = renewed
@@ -124,7 +128,7 @@ final class MeetingSyncController {
     }
 
     func disconnect() {
-        guard !busy else { return }
+        guard !preview, !busy else { return }
         // Shut down automatic work even if the Keychain is locked or a file
         // cannot be removed. A restart during cleanup must never restore it.
         let defaults = UserDefaults.standard
@@ -174,10 +178,11 @@ final class MeetingSyncController {
         busy = true
         defer { busy = false }
         do {
-            let client = try await connection.verified()
-            if client.access != connection.access || client.refresh != connection.refresh {
-                try ServerKeychain.save(client)
-                self.connection = client
+            let client = try await connection.verified(whileIdle: { self.idle }) { rotated in
+                // Keep the pending credential bound to the original account.
+                // Only verified() can release it to the requested operation.
+                self.connection = rotated
+                try ServerKeychain.save(rotated)
             }
             guard idle else { throw SyncError.busy }
             status = try await action(client)

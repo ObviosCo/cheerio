@@ -64,7 +64,10 @@ session and rechecks the signed-in subject and team before each batch. An
 already started transfer can finish while a new meeting is recording. A pending
 automatic upload retries every two minutes while idle and on relaunch, using the latest
 local export. A meeting rejected by server validation leaves the queue for
-manual correction and selection while other pending meetings continue. A 401 on the identity check permits a refresh. A denied grant or changed identity pauses requests. Sign in again with the same server, issuer, client, account and team to resume the queue, or disconnect to clear it. The
+manual correction and selection while other pending meetings continue. A 401 on the identity check permits a refresh.
+A rotated token is saved against the original account before checking identity
+again. If recording starts or the check fails, no data request starts until
+identity verification succeeds while idle. A denied grant or changed identity pauses requests. Sign in again with the same server, issuer, client, account and team to resume the queue, or disconnect to clear it. The
 server accepts identical retries. A different stale update
 stops with a conflict. Refreshing history never advances the local write version.
 

@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import SwiftData
 import Testing
 
 @testable import CheerioKit
@@ -65,6 +66,56 @@ private func makeBuffer(format: AVAudioFormat, frames: AVAudioFrameCount, seed: 
 }
 
 @Suite struct MeetingAudioRecorderTests {
+    @MainActor
+    @Test func disconnectedRecordingStaysLocalAfterOptIn() async throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let container = try ModelContainer(
+            for: Meeting.self, TranscriptSegment.self, EnrolledSpeaker.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = container.mainContext
+        var ledger = MeetingSyncLedger()
+        let entry = Meeting(title: "Synthetic", calendarEventID: "private-event-id")
+        entry.audioDirectory = directory.lastPathComponent
+        let id = entry.stableID
+        context.insert(entry)
+        let recorder = MeetingAudioRecorder(directory: directory)
+        await recorder.start()
+        let format = try makeTapFormat()
+        for channel in [SpeakerChannel.me, .them] {
+            let buffer = try makeBuffer(format: format, frames: 512, seed: 0.4)
+            recorder.submit(buffer, channel: channel)
+        }
+        await recorder.finish()
+        entry.endedAt = .now
+        entry.segments = [TranscriptSegment(channel: .me, text: "Fixture text", startTime: 0, endTime: 0.03)]
+        try context.save()
+        ledger.finished(entry)
+        #expect(ledger.pending.isEmpty)
+        ledger.enable(at: entry.startedAt.addingTimeInterval(1))
+        let reader = ModelContext(container)
+        defer { withExtendedLifetime(reader) {} }
+        let rows = try reader.fetch(FetchDescriptor<Meeting>())
+        let saved = try #require(rows.first)
+        ledger.finished(saved)
+        #expect(ledger.pending.isEmpty)
+        #expect(saved.uuid == id)
+        #expect(saved.calendarEventID == "private-event-id")
+        #expect(saved.audioDirectory == directory.lastPathComponent)
+        for channel in [SpeakerChannel.me, .them] {
+            let file = try AVAudioFile(forReading: directory.appending(path: channel.rawValue + ".caf"))
+            #expect(file.length == 512)
+        }
+        let export = try #require(saved.readOnlyExport(ownerNames: []))
+        let wire = String(decoding: try MeetingExport.makeJSONEncoder().encode(export), as: UTF8.self)
+        #expect(wire.contains("Fixture text"))
+        #expect(!wire.contains("private-event-id"))
+        #expect(!wire.contains(directory.lastPathComponent))
+        #expect(!wire.contains("callbackPrompt"))
+        #expect(!ProcessingPlan().runCallback)
+    }
+
     @Test func writesReadableCAFPerChannel() async throws {
         let directory = URL.temporaryDirectory.appending(path: "cheerio-rec-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
