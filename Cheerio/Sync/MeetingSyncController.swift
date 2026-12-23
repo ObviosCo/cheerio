@@ -129,6 +129,12 @@ final class MeetingSyncController {
 
     func disconnect() {
         guard !preview, !busy else { return }
+        // A confirmation can outlive the idle state. Attribution may still need
+        // the downloaded references, including while the Keychain is locked.
+        guard idle else {
+            report(SyncError.busy)
+            return
+        }
         // Shut down automatic work even if the Keychain is locked or a file
         // cannot be removed. A restart during cleanup must never restore it.
         let defaults = UserDefaults.standard

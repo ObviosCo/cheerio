@@ -50,7 +50,9 @@ struct ServerSettingsView: View {
                         .disabled(!ready)
                 } else if sync.needsUnlock {
                     Button("Reconnect") { sync.restore() }
+                        .disabled(!ready)
                     Button("Disconnect…") { confirmingDisconnect = true }
+                        .disabled(!ready)
                 } else {
                     Text("Connect to a Cheerio server").font(.headline)
                     Text(
