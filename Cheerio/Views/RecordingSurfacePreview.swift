@@ -56,7 +56,7 @@ struct RecordingSurfacePreview: View {
             startedAt: startedAt,
             liveLines: RecordingPreviewFixture.lines,
             // Capture is over in `.holding`, so nothing is still forming — the
-            // half-opacity volatile line belongs to the recording state only.
+            // italicized partial line belongs to the recording state only.
             volatileLine: variant == .holding ? nil : RecordingPreviewFixture.volatileLine,
             holdDeadline: variant == .holding ? holdDeadline : nil,
             // On in the recording variant because the banner is otherwise audited
@@ -150,7 +150,7 @@ private enum RecordingPreviewFixture {
         line(.them, 187, "Northgate's plan has the importer in it, so their pilot timeline changes either way."),
     ]
 
-    /// The line still forming, drawn at half opacity by the surface.
+    /// The line still forming, shown in italics while the speaker talks.
     static let volatileLine = TranscriptionUpdate(
         channel: .me, text: "Can you redo the timeline without it and send it to them",
         isFinal: false, startTime: 201, endTime: 205
