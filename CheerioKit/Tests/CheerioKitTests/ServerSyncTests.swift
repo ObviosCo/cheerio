@@ -104,6 +104,41 @@ import Testing
         }
     }
 
+    private func connection(subject: String, team: String) -> ServerConnection {
+        ServerConnection(
+            config: config, account: ServerAccount(subject: subject, team: team, name: "Example"),
+            sessionID: UUID(), access: "synthetic", refresh: nil)
+    }
+
+    @Test func meetingAndVoiceRequestsRequireBothIdentityHeaders() throws {
+        let client = connection(subject: "user+one %2F", team: "test/group café")
+        for (method, path) in [
+            ("GET", "meetings"), ("GET", "meetings/id"), ("PUT", "meetings/id"),
+            ("GET", "voices"), ("GET", "voices/id"), ("PUT", "voices/me"), ("DELETE", "voices/me"),
+        ] {
+            let request = try client.dataRequest(path, method: method)
+            #expect(request.value(forHTTPHeaderField: "X-Cheerio-Subject") == "user%2Bone%20%252F")
+            #expect(request.value(forHTTPHeaderField: "X-Cheerio-Team") == "test%2Fgroup%20caf%C3%A9")
+        }
+        for invalid in [connection(subject: "", team: "team"), connection(subject: "user", team: "")] {
+            #expect(throws: SyncError.identityChanged) { try invalid.dataRequest("voices/me", method: "DELETE") }
+        }
+        #expect(ServerHTTP.Purpose.data.failure(for: 403) == .forbidden)
+        #expect(ServerHTTP.Purpose.voiceSample.failure(for: 403) == .forbidden)
+    }
+
+    @Test func renewalMatchesOpaqueIdentifiersByteForByte() throws {
+        let original = connection(subject: "café", team: "résumé")
+        for changed in [
+            connection(subject: "cafe\u{301}", team: "résumé"),
+            connection(subject: "café", team: "résume\u{301}"),
+        ] {
+            #expect(throws: SyncError.identityChanged) { try original.renewing(with: changed) }
+        }
+        let renewed = try original.renewing(with: connection(subject: "café", team: "résumé"))
+        #expect(renewed.sessionID == original.sessionID)
+    }
+
     @Test func completionQueueDoesNotBackfillOrOverwrite() throws {
         let meeting = Meeting(title: "Fixture")
         let id = UUID()

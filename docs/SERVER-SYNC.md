@@ -76,7 +76,11 @@ identity verification succeeds while idle. A denied grant or changed identity pa
 server accepts identical retries. A different stale update
 stops with a conflict. Refreshing history never advances the local write version.
 
-Use `GET /cheerio/api/me` to verify subject and team. PUT to
+Use `GET /cheerio/api/me` to verify subject and team. The Mac sends the
+verified identifiers as percent-encoded UTF-8 in `X-Cheerio-Subject` and
+`X-Cheerio-Team` on every meeting and voice request. Forward both headers
+through any proxy. The server checks them against the authenticated account
+before accessing data. A mismatch returns 403 and pauses sync. PUT to
 `/cheerio/api/meetings/{uuid}` with `meeting` and `version` (zero on create,
 then the confirmed version). GET the same path to retrieve it. List the caller’s
 history at `GET /cheerio/api/meetings` with offset and limit. There is no

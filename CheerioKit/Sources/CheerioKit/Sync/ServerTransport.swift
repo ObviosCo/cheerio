@@ -4,6 +4,12 @@ public struct ServerAccount: Codable, Sendable {
     public let subject: String
     public let team: String
     public let name: String
+
+    // Identifiers are opaque. Match the server's byte comparison even when
+    // two spellings would compare equal as normalized Swift strings.
+    func matches(_ other: Self) -> Bool {
+        subject.utf8.elementsEqual(other.subject.utf8) && team.utf8.elementsEqual(other.team.utf8)
+    }
 }
 
 public struct ServerMeeting: Decodable, Sendable {
@@ -97,7 +103,7 @@ public struct ServerConnection: Codable, Sendable {
 
     private func checkIdentity() async throws {
         let current = try await Self.identity(api: config.resource, access: access)
-        guard current.subject == account.subject, current.team == account.team else { throw SyncError.identityChanged }
+        guard current.matches(account) else { throw SyncError.identityChanged }
     }
 
     /// The stored account is always the expected identity. Every batch, even
@@ -127,14 +133,22 @@ public struct ServerConnection: Codable, Sendable {
 
     public func renewing(with fresh: Self) throws -> Self {
         guard config.resource == fresh.config.resource, config.issuer == fresh.config.issuer,
-            config.clientId == fresh.config.clientId, account.subject == fresh.account.subject, account.team == fresh.account.team
+            config.clientId == fresh.config.clientId, account.matches(fresh.account)
         else { throw SyncError.identityChanged }
         return Self(config: fresh.config, account: fresh.account, sessionID: sessionID, access: fresh.access, refresh: fresh.refresh)
     }
 
-    private func request(_ path: String, method: String = "GET", body: Data? = nil) -> URLRequest {
+    func dataRequest(_ path: String, method: String = "GET", body: Data? = nil) throws -> URLRequest {
+        // The active team can change after /me or between requests in a batch.
+        // Check the expected account at the server before each read or write.
+        guard let subject = account.subject.addingPercentEncoding(withAllowedCharacters: ServerAuthorization.unreserved),
+            let team = account.team.addingPercentEncoding(withAllowedCharacters: ServerAuthorization.unreserved),
+            !subject.isEmpty, !team.isEmpty
+        else { throw SyncError.identityChanged }
         var request = URLRequest(url: config.resource.appending(path: path))
         request.setValue("Bearer " + access, forHTTPHeaderField: "Authorization")
+        request.setValue(subject, forHTTPHeaderField: "X-Cheerio-Subject")
+        request.setValue(team, forHTTPHeaderField: "X-Cheerio-Team")
         request.httpMethod = method
         if let body {
             request.httpBody = body
@@ -151,13 +165,13 @@ public struct ServerConnection: Codable, Sendable {
     }
 
     public func meetings(offset: Int) async throws -> MeetingPage {
-        var page = request("meetings")
+        var page = try dataRequest("meetings")
         page.url?.append(queryItems: [URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "limit", value: "30")])
         return try await json(page)
     }
 
     public func meeting(_ id: UUID) async throws -> ServerMeeting {
-        let result: ServerMeeting = try await json(request("meetings/" + id.uuidString))
+        let result: ServerMeeting = try await json(dataRequest("meetings/" + id.uuidString))
         guard result.meeting.uuid == id, result.version > 0, result.meeting.kind == .meeting, result.meeting.endedAt != nil else {
             throw SyncError.invalidResponse
         }
@@ -173,7 +187,7 @@ public struct ServerConnection: Codable, Sendable {
         let encoder = MeetingExport.makeJSONEncoder()
         let body = try encoder.encode(Upload(meeting: meeting, version: version))
         guard body.count <= 8 * 1024 * 1024 else { throw SyncError.tooLarge }
-        let result: ServerMeeting = try await json(request("meetings/" + meeting.uuid.uuidString, method: "PUT", body: body))
+        let result: ServerMeeting = try await json(dataRequest("meetings/" + meeting.uuid.uuidString, method: "PUT", body: body))
         guard result.version > 0, result.version >= version,
             try encoder.encode(result.meeting) == encoder.encode(meeting)
         else { throw SyncError.invalidResponse }
@@ -182,13 +196,14 @@ public struct ServerConnection: Codable, Sendable {
 
     public func voices() async throws -> [TeamVoice] {
         struct Roster: Decodable { let voices: [TeamVoice] }
-        let roster: Roster = try await json(request("voices"))
+        let roster: Roster = try await json(dataRequest("voices"))
         return roster.voices
     }
 
     public func downloadVoice(_ id: UUID) async throws -> Data {
         let bytes = try await ServerHTTP.send(
-            request("voices/" + id.uuidString), for: .voiceSample, maximum: TeamSample.maximumBytes, contentType: "application/octet-stream"
+            dataRequest("voices/" + id.uuidString), for: .voiceSample, maximum: TeamSample.maximumBytes,
+            contentType: "application/octet-stream"
         )
         try TeamSample.validate(bytes)
         return bytes
@@ -202,13 +217,13 @@ public struct ServerConnection: Codable, Sendable {
         }
         try TeamSample.validate(pcm)
         let body = try JSONEncoder().encode(Enrollment(name: name, pcm: pcm))
-        let result: TeamVoice = try await json(request("voices/me", method: "PUT", body: body))
+        let result: TeamVoice = try await json(dataRequest("voices/me", method: "PUT", body: body))
         guard result.mine else { throw SyncError.invalidResponse }
         return result
     }
 
     public func withdraw() async throws {
-        _ = try await ServerHTTP.send(request("voices/me", method: "DELETE"), for: .data, maximum: 0)
+        _ = try await ServerHTTP.send(dataRequest("voices/me", method: "DELETE"), for: .data, maximum: 0)
     }
 }
 

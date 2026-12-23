@@ -111,11 +111,12 @@ public struct ServerAuthorization: Sendable {
         return code
     }
 
+    static let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+
     /// RFC 6749 form body. In particular a literal + in a code is not a space.
     public static func form(_ fields: [String: String]) -> Data {
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
         let pairs = fields.sorted { $0.key < $1.key }.map { key, value in
-            key + "=" + (value.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
+            key + "=" + (value.addingPercentEncoding(withAllowedCharacters: unreserved) ?? "")
         }
         return Data(pairs.joined(separator: "&").utf8)
     }
