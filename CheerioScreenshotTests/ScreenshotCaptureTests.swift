@@ -99,17 +99,19 @@ final class ScreenshotCaptureTests: XCTestCase {
     }
 
     func testLibraryTranscript() throws {
-        // The transcript disclosure collapses by default (#104); this capture's
-        // whole point is showing transcript lines, so it opts back in via the same
-        // kind of launch-argument hook the other `ScreenshotMode` states use,
-        // rather than simulating a click on the disclosure triangle.
-        let app = try launchSeeded(
-            Self.libraryArguments + ["-screenshotSelectMeeting", "2", "-screenshotExpandTranscript", "YES"]
-        )
+        let app = try launchSeeded(Self.libraryArguments + ["-screenshotSelectMeeting", "2"])
         let window = soleWindow(of: app)
-        window.scroll(byDeltaX: 0, deltaY: -1400)
+        let transcript = window.buttons["Show transcript"]
+        XCTAssertTrue(transcript.waitForExistence(timeout: 5))
+        transcript.click()
+        let back = window.buttons["Back to notes"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertTrue(back.isHittable)
         capture(window, named: "library-transcript")
+        back.click()
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertTrue(transcript.isHittable)
     }
 
     /// The empty-state dashboard (#124): no `-screenshotSelectMeeting` argument, so

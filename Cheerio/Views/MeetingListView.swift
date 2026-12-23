@@ -76,15 +76,26 @@ struct MeetingListView: View {
             Section { recordingControls }
 
             if visibleMeetings.isEmpty, !searchText.isEmpty {
-                Section("Meetings") {
+                VStack(alignment: .leading, spacing: Theme.Space.x2) {
                     Text("No meetings match “\(searchText)”.")
-                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .font(.body.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        directivesOnly
+                            ? "Try another search or turn off Directives only." : "Try a title, a note or a phrase from the transcript."
+                    )
+                    .chText(.caption)
+                    Button("Clear search") { searchText = "" }
+                        .buttonStyle(.borderless)
                 }
+                .padding(.vertical, Theme.Space.x3)
             } else if visibleMeetings.isEmpty, directivesOnly {
-                Section("Meetings") {
-                    Text("No directives yet.")
-                        .foregroundStyle(Theme.Colors.textSecondary)
+                VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                    Text("No directives yet.").foregroundStyle(Theme.Colors.textSecondary)
+                    Button("Show all meetings") { directivesOnly = false }
+                        .buttonStyle(.borderless)
                 }
+                .padding(.vertical, Theme.Space.x3)
             } else {
                 // One `Section` per date bucket instead of a single flat "Meetings"
                 // section — empty buckets never appear because grouping only ever
@@ -199,9 +210,12 @@ struct MeetingListView: View {
     /// static and a click away in the detail view; which stage a pipeline is in is
     /// true for a minute and then gone.
     @ViewBuilder private func row(for meeting: Meeting) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
-                Text(meeting.title).chText(.meetingTitle)
+        VStack(alignment: .leading, spacing: Theme.Space.x1) {
+            HStack(spacing: Theme.Space.x2) {
+                Text(meeting.title)
+                    .chText(.meetingTitle)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 // Set via "Give Direction…" in the menu bar (see MenuBarView); also
                 // what the toolbar's "Directives only" toggle filters `visibleMeetings`
                 // on above.
@@ -222,6 +236,8 @@ struct MeetingListView: View {
                     .truncationMode(.tail)
             }
         }
+        .padding(.vertical, Theme.Space.x1)
+        .help(meeting.title)
         // Without this the clickable area is only as wide as the title.
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
@@ -291,8 +307,12 @@ struct MeetingListView: View {
                 startRecording(event: nil, kind: .meeting)
             } label: {
                 Label("Start recording", systemImage: "record.circle")
-                    .font(.body.weight(.medium))
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, Theme.Space.x1)
             }
+            .buttonStyle(.borderless)
+            .tint(Theme.Colors.accent)
 
             // A separate button, not a mode toggle on the one above: this mirrors
             // the menu bar's "Give Direction…" (issue #107 — directive capture
@@ -304,7 +324,11 @@ struct MeetingListView: View {
                 startRecording(event: nil, kind: .directive)
             } label: {
                 Label("Give Direction…", systemImage: "text.bubble")
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, Theme.Space.x1)
             }
+            .buttonStyle(.borderless)
 
             // A live calendar event is an offer, never a default.
             if let currentEvent {

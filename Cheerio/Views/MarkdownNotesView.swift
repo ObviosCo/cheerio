@@ -17,7 +17,7 @@ struct MarkdownNotesView: View {
     var preservesLineBreaksInParagraphs = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.Space.x2) {
             ForEach(
                 Array(
                     MarkdownBlock.blocks(
@@ -26,28 +26,41 @@ struct MarkdownNotesView: View {
                     ).enumerated()
                 ),
                 id: \.offset
-            ) { _, block in
-                view(for: block)
+            ) { index, block in
+                view(for: block, isFirst: index == 0)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .font(.body)
+        .lineSpacing(Theme.Layout.notesLeading)
+        .foregroundStyle(Theme.Colors.textPrimary)
         .textSelection(.enabled)
     }
 
-    @ViewBuilder private func view(for block: MarkdownBlock) -> some View {
+    @ViewBuilder private func view(for block: MarkdownBlock, isFirst: Bool) -> some View {
         switch block {
         case .heading(let level, let text):
             Text(Self.inline(text))
                 .font(Self.font(forHeadingLevel: level))
-                // Separates a section from the one above without a blank-line hack.
-                .padding(.top, 6)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, isFirst ? 0 : Theme.Space.x4)
+                .padding(.bottom, Theme.Space.x1)
         case .listItem(let marker, let text):
-            let body = Self.inline(text)
+            // Render Markdown task syntax without suggesting that the generated
+            // summary edits the underlying action items. Export stays verbatim.
+            let task = marker == "•" ? Self.taskPrefix(in: text) : nil
+            let body = Self.inline(task == nil ? text : String(text.dropFirst(4)))
             let bodyHasLinks = body.runs.contains { $0.link != nil }
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(marker)
-                    .foregroundStyle(Theme.Colors.textSecondary)
-                    .monospacedDigit()
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x2) {
+                if let checked = task {
+                    Image(systemName: checked ? "checkmark.square" : "square")
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .accessibilityLabel(checked ? "Checked" : "Unchecked")
+                } else {
+                    Text(marker)
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .monospacedDigit()
+                }
                 Text(body)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -71,10 +84,16 @@ struct MarkdownNotesView: View {
         }
     }
 
+    private static func taskPrefix(in text: String) -> Bool? {
+        if text.hasPrefix("[ ] ") { return false }
+        if text.hasPrefix("[x] ") || text.hasPrefix("[X] ") { return true }
+        return nil
+    }
+
     private static func font(forHeadingLevel level: Int) -> Font {
         switch level {
-        case 1: .title3.weight(.semibold)
-        case 2: .headline
+        case 1: .title2.weight(.semibold)
+        case 2: .title3.weight(.semibold)
         default: .subheadline.weight(.semibold)
         }
     }

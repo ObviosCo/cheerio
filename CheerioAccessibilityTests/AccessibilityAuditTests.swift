@@ -82,7 +82,7 @@ final class AccessibilityAuditTests: XCTestCase {
     /// walkthrough, a fixed window size, and fixed values for the two things on the
     /// empty-state dashboard that are otherwise read off the clock.
     ///
-    /// 960×640, deliberately *smaller* than the screenshots' 1440×900: the CI
+    /// 960×640, deliberately smaller than the standard CI preview at 980×680. The
     /// runner's display is 1024×768, and a window bigger than the screen gets
     /// centered at a negative origin — a third of the sidebar hanging off-screen,
     /// with accessibility frames and rendered pixels disagreeing about where

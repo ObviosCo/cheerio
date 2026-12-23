@@ -314,7 +314,7 @@ struct ContentView: View {
                 // The default sidebar is narrow enough that the two start buttons
                 // truncate and read as one control — which is how a one-off session
                 // got recorded against a calendar event.
-                .navigationSplitViewColumnWidth(min: 280, ideal: 340, max: 460)
+                .navigationSplitViewColumnWidth(min: 280, ideal: Theme.Layout.sidebarWidth, max: 460)
         } detail: {
             // The sidebar keeps NavigationSplitView's own translucent sidebar
             // material — Theme's usage rule prefers system materials there over a

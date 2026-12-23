@@ -15,6 +15,8 @@ public extension Theme {
         /// headers in visual priority — a row is one of many under a header, not a
         /// heading itself — so this stays off `.headline`'s bold weight on purpose.
         case meetingTitle
+        case documentTitle
+        case documentHeading
         /// The library row's second line: participant names when the meeting has
         /// any, nothing otherwise. Never the time — the row's section header
         /// already carries the day.
@@ -42,11 +44,19 @@ private struct CheerioTextRole: ViewModifier {
 
     func body(content: Content) -> some View {
         switch role {
+        case .documentTitle:
+            content.font(.largeTitle.weight(.semibold))
+                .foregroundStyle(Theme.Colors.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+        case .documentHeading:
+            content.font(.title3.weight(.semibold))
+                .foregroundStyle(Theme.Colors.textPrimary)
+                .accessibilityAddTraits(.isHeader)
         case .meetingTitle:
-            content.font(.callout).fontWeight(.medium)
+            content.font(.body).fontWeight(.medium)
                 .foregroundStyle(Theme.Colors.textPrimary)
         case .meetingSubtitle:
-            content.font(.caption)
+            content.font(.subheadline)
                 .foregroundStyle(Theme.Colors.textSecondary)
         case .sectionHeading:
             content.font(.headline)

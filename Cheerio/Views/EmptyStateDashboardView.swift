@@ -40,14 +40,23 @@ struct EmptyStateDashboardView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.x6) {
+                VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                    Text("Your meeting notes").chText(.documentTitle)
+                    Text(
+                        meetings.isEmpty
+                            ? "Record your first meeting to get started." : "Select a meeting in the sidebar or start a new recording."
+                    )
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                }
+
+                actions
+
                 if enrolledSpeakers.isEmpty {
                     VoiceEnrollmentPrompt(
                         isDismissed: enrollmentPromptDismissed,
                         onDismiss: { enrollmentPromptDismissed = true }
                     )
                 }
-
-                actions
 
                 // Calendar access denied or never granted reads exactly like "no
                 // events in the next week" here — an empty array either way, and
@@ -57,12 +66,13 @@ struct EmptyStateDashboardView: View {
                     upcomingSection
                 }
 
+                Divider()
                 statsSection
 
                 tip
             }
             .padding(Theme.Space.x8)
-            .frame(maxWidth: 480, alignment: .leading)
+            .frame(maxWidth: 560, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .task {
@@ -105,7 +115,7 @@ struct EmptyStateDashboardView: View {
 
     private var upcomingSection: some View {
         VStack(alignment: .leading, spacing: Theme.Space.x2) {
-            Text("Upcoming meetings").chText(.sectionHeading)
+            Text("Upcoming meetings").chText(.documentHeading)
             VStack(alignment: .leading, spacing: Theme.Space.x1) {
                 ForEach(upcoming) { event in
                     HStack {
@@ -121,8 +131,8 @@ struct EmptyStateDashboardView: View {
 
     private var statsSection: some View {
         VStack(alignment: .leading, spacing: Theme.Space.x2) {
-            Text("This week").chText(.sectionHeading)
-            VStack(alignment: .leading, spacing: Theme.Space.x1) {
+            Text("This week").chText(.documentHeading)
+            HStack(alignment: .top, spacing: Theme.Space.x4) {
                 statRow("Meetings", "\(stats.meetingsThisWeek)")
                 statRow("Minutes transcribed", "\(stats.minutesTranscribedThisWeek)")
                 statRow("Open follow-ups", "\(stats.openFollowUps)")
@@ -131,11 +141,11 @@ struct EmptyStateDashboardView: View {
     }
 
     private func statRow(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label).chText(.caption)
-            Spacer()
-            Text(value).chText(.notesBody)
+        VStack(alignment: .leading, spacing: Theme.Space.x1) {
+            Text(value).font(.title.monospacedDigit())
+            Text(label).font(.subheadline).foregroundStyle(Theme.Colors.textSecondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var tip: some View {

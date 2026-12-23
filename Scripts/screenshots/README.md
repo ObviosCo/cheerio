@@ -21,7 +21,11 @@ There are two capture paths, and they share everything except the shutter.
 | Good for | publishing the site's imagery, and iterating with your own eyes | **PR previews — this path is the authoritative one** |
 
 Both seed the same store, through the same `seed-store.sh`, and both reach the states
-they photograph through the same `ScreenshotMode` launch arguments.
+they photograph through `ScreenshotMode`. CI fits the library to the runner at
+980×680 and also checks a compact 820×580 window. It photographs dark notes,
+high-contrast light notes and dark recording, opens the transcript from the note,
+clears a synthetic search by keyboard and cancels Rename with Escape. The local
+Retina capture keeps its larger window for the site.
 
 A third consumer shares the seeder and the launch arguments without taking pictures
 at all: `CheerioAccessibilityTests` (scheme `CheerioAccessibility`, run by
@@ -197,10 +201,11 @@ argument, read in `ScreenshotMode` in the app target:
 | Argument | Effect |
 | --- | --- |
 | `-screenshotSelectMeeting <n>` | Opens the library with the nth meeting selected |
+| `-screenshotAppearance light\|dark\|contrast\|contrastDark` | Applies the named macOS appearance to the app only |
 | `-screenshotWindowSize 1440x900` | Sizes the library window |
 | `-screenshotOpenSettings YES` | Opens Settings (the tab comes from `-com_apple_SwiftUI_Settings_selectedTabIndex`) |
 | `-screenshotOnboardingStep <n>` | Opens the walkthrough on step *n* |
-| `-screenshotExpandTranscript YES` | Opens the detail view's transcript disclosure, which otherwise starts collapsed (#104) — only `library-transcript` needs it |
+| `-screenshotExpandTranscript YES` | Opens the detail view's transcript disclosure, which otherwise starts collapsed (#104) — used by the local script and accessibility tests |
 | `-screenshotVoiceEnrollmentConfirmed YES` | Shows `VoiceEnrollmentRecorder`'s post-save acknowledgment instead of its empty form — only `settings-participants-confirmed` needs it |
 | `-screenshotActivityStats 3,62,8` | Fixes the empty-state dashboard's meetings / minutes / follow-ups, which are otherwise counted against the machine's clock — the seeded store's meeting count changes as the real week rolls over (#184) |
 | `-screenshotDashboardTip <n>` | Fixes which of the dashboard's four rotating tips shows, instead of seeding it from `systemUptime` |

@@ -54,17 +54,31 @@ struct ServerSettingsView: View {
                     Button("Disconnect…") { confirmingDisconnect = true }
                         .disabled(!ready)
                 } else {
-                    Text("Connect to a Cheerio server").font(.headline)
-                    Text(
-                        "Enter your Cheerio server’s HTTPS address. You’ll sign in through its identity provider. Uploads start when you opt in."
-                    )
-                    TextField("Server", text: $address, prompt: Text("https://server.example/cheerio/"))
-                        .textFieldStyle(.roundedBorder)
-                    Button("Sign in") { Task { await sync.signIn(address: address) } }
-                        .disabled(address.isEmpty || !ready)
-                    Text(
-                        "Upgrading? Your library and saved callback settings stay on this Mac. Local commands no longer run. Remove the old cheerio-mcp entry in your assistant."
-                    ).font(.caption)
+                    VStack(alignment: .leading, spacing: Theme.Space.x3) {
+                        Text("Connect to a Cheerio server").chText(.documentHeading)
+                        Text(
+                            "Enter the HTTPS address to sign in through your server’s identity provider. Uploads stay off until you opt in."
+                        )
+                        .fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            TextField("Server", text: $address, prompt: Text("https://server.example/cheerio/"))
+                                .textFieldStyle(.roundedBorder)
+                                .labelsHidden()
+                                .accessibilityLabel("Server address")
+                            Button("Sign in") { Task { await sync.signIn(address: address) } }
+                                .disabled(address.isEmpty || !ready)
+                        }
+                    }
+                    .padding(.vertical, Theme.Space.x2)
+                    VStack(alignment: .leading, spacing: Theme.Space.x1) {
+                        Text("Upgrading from local commands?").font(.headline)
+                        Text(
+                            "Your library and saved callback settings stay on this Mac. Local commands no longer run. Remove the old cheerio-mcp entry in your assistant."
+                        )
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.vertical, Theme.Space.x2)
                 }
                 if sync.busy {
                     ProgressView().controlSize(.small)

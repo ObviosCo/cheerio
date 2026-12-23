@@ -25,8 +25,8 @@ struct MeetingDetailView: View {
     /// for remembering the last state.
     ///
     /// `ScreenshotMode.expandsTranscript` is false in a real launch, so this is
-    /// `false` there too — it exists only so the harness's one capture that needs
-    /// the transcript visible doesn't have to simulate a click. The initializer
+    /// `false` there too. The local capture script and accessibility suite
+    /// can open the disclosure without simulating a click. The initializer
     /// alone isn't enough to keep this collapsed, though: SwiftUI reuses this
     /// view's state across a sidebar selection change rather than recreating it,
     /// so the meeting-keyed `.task` below resets this on every switch — without
@@ -82,6 +82,11 @@ struct MeetingDetailView: View {
             .filter { !$0.isBleed }
             .sorted { $0.startTime < $1.startTime }
     }
+
+    private enum Destination: Hashable { case transcript }
+
+    @State private var position = ScrollPosition(idType: Destination.self)
+    @FocusState private var editingNotes: Bool
 
     var body: some View {
         ScrollView {
@@ -144,10 +149,18 @@ struct MeetingDetailView: View {
                 MeetingSpeakersSection(meeting: meeting)
 
                 Divider()
-                transcript
+                transcript.id(Destination.transcript)
             }
-            .padding()
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .scrollTargetLayout()
+            .frame(maxWidth: Theme.Layout.readingWidth, alignment: .leading)
+            .padding(.horizontal, Theme.Space.x8)
+            .padding(.top, Theme.Space.x6)
+            .padding(.bottom, Theme.Space.x12)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollPosition($position)
+        .onChange(of: meeting.persistentModelID) {
+            position.scrollTo(edge: .top)
         }
         .renameMeetingAlert(renamingMeeting: $renamingMeeting, text: $renameText, context: context)
         // Slot assignment is call-order dependent by design (Theme's speaker-identity
@@ -234,36 +247,27 @@ struct MeetingDetailView: View {
                 .disabled(session.isMidPipeline(meeting))
             }
             ToolbarItem {
-                // Same write, and the same `canDelete` guard, as the library
-                // list's context menu item — see `Meeting.toggleKind()` for what
-                // conversion does and deliberately doesn't do (issue #107), and
-                // `convertMeetingKind` for why both entry points share this call
-                // rather than each going through their own general-purpose save.
-                Button {
-                    convertError = convertMeetingKind(meeting, context: context)
+                Menu {
+                    Button {
+                        convertError = convertMeetingKind(meeting, context: context)
+                    } label: {
+                        Label(
+                            meeting.kind == .directive ? "Convert to Meeting" : "Convert to Directive",
+                            systemImage: "arrow.triangle.2.circlepath"
+                        )
+                    }
+                    .disabled(!session.canDelete(meeting))
+                    Divider()
+                    Button(role: .destructive) {
+                        isDeleteConfirming = true
+                    } label: {
+                        Label("Delete meeting…", systemImage: "trash")
+                    }
+                    .disabled(!session.canDelete(meeting))
                 } label: {
-                    Label(
-                        meeting.kind == .directive ? "Convert to Meeting" : "Convert to Directive",
-                        systemImage: "arrow.triangle.2.circlepath"
-                    )
+                    Label("Meeting actions", systemImage: "ellipsis.circle")
                 }
-                .disabled(!session.canDelete(meeting))
-            }
-            ToolbarItem {
-                // Reachable even for the meeting currently recording (selecting it
-                // mid-call replaces the live view with this one) — `.disabled`
-                // rather than omitted, matching the library list's context menu, so
-                // the control doesn't appear to vanish depending on state.
-                // `canDelete` also covers this view's own "Re-identify speakers"
-                // pass: it mutates `meeting.segments` across an `await`, and a
-                // delete racing that would resume the pass against an already-
-                // deleted model. See `CaptureSession.canDelete(_:)`.
-                Button(role: .destructive) {
-                    isDeleteConfirming = true
-                } label: {
-                    Label("Delete", systemImage: "trash")
-                }
-                .disabled(!session.canDelete(meeting))
+                .help("Convert or delete this meeting")
             }
         }
     }
@@ -304,10 +308,11 @@ struct MeetingDetailView: View {
     /// control waits for; a control disabled during recording is disabled for a
     /// reason the line doesn't claim to give.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: Theme.Space.x1) {
+        VStack(alignment: .leading, spacing: Theme.Space.x2) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x2) {
                 Text(meeting.title)
-                    .font(.title2.weight(.semibold))
+                    .chText(.documentTitle)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button {
                     renameText = meeting.title
                     renamingMeeting = meeting
@@ -334,9 +339,24 @@ struct MeetingDetailView: View {
                 // typed.
                 .disabled(session.isProcessing(meeting))
             }
-            Text(subtitle)
-                .font(.caption)
-                .foregroundStyle(Theme.Colors.textSecondary)
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x3) {
+                Text(subtitle)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                Spacer(minLength: 0)
+                if meeting.segments.contains(where: { !$0.isBleed }) {
+                    Button {
+                        isTranscriptExpanded = true
+                        position.scrollTo(id: Destination.transcript, anchor: .top)
+                    } label: {
+                        Label("Transcript", systemImage: "quote.bubble")
+                    }
+                    .fixedSize()
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Show transcript")
+                    .help("Jump to the transcript")
+                }
+            }
             if let phase = session.processingPhase(for: meeting) {
                 ProcessingIndicator(label: phase.label, prominence: .section)
                     .padding(.top, Theme.Space.x1)
@@ -425,7 +445,7 @@ struct MeetingDetailView: View {
         return VStack(alignment: .leading, spacing: Theme.Space.x1) {
             HStack {
                 Text("Rough notes")
-                    .font(.headline)
+                    .chText(.documentHeading)
                 Spacer()
                 // Nothing to toggle while recording — see the doc comment above.
                 if !isLiveMeeting {
@@ -433,7 +453,7 @@ struct MeetingDetailView: View {
                         isEditingRoughNotes.toggle()
                     }
                     .buttonStyle(.borderless)
-                    .font(.caption)
+                    .accessibilityLabel(isEditingRoughNotes ? "Finish editing rough notes" : "Edit rough notes")
                     .disabled(isMidPipeline)
                 }
             }
@@ -441,10 +461,15 @@ struct MeetingDetailView: View {
                 TextEditor(text: isLiveMeeting ? $session.roughNotes : storedRoughNotes)
                     .disabled(isMidPipeline)
                     .font(.body)
-                    .frame(minHeight: 80)
+                    .focused($editingNotes)
+                    .onAppear {
+                        if !isLiveMeeting { editingNotes = true }
+                    }
+                    .lineSpacing(Theme.Layout.notesLeading)
+                    .frame(minHeight: 96)
                     .scrollContentBackground(.hidden)
                     .padding(Theme.Space.x1)
-                    .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: Theme.Radius.md))
+                    .background(Theme.Colors.surfaceSunken, in: RoundedRectangle(cornerRadius: Theme.Radius.md))
                     .accessibilityLabel("Rough notes")
             } else if !MarkdownBlock.blocks(in: meeting.roughNotes, preservingLineBreaksInParagraphs: true).isEmpty {
                 // Checking `blocks(in:)` itself, not `meeting.roughNotes.isEmpty` —
@@ -464,18 +489,9 @@ struct MeetingDetailView: View {
                 Text("No rough notes for this meeting yet.")
                     .foregroundStyle(Theme.Colors.textSecondary)
             }
-            // Only true once the meeting has actually ended and been enhanced —
-            // while it's still recording, nothing above has run yet to be stale.
-            if !isLiveMeeting {
-                // Doesn't assume a summary exists — enhancement can fail, or a
-                // recording can be abandoned before it ever finished — so this only
-                // states what's unconditionally true rather than claiming there's
-                // always something above for an edit to disagree with.
-                Text(
-                    "Notes added here stay with the meeting. If a summary already ran above, it won't include edits made after the meeting ended."
-                )
-                .font(.caption)
-                .foregroundStyle(Theme.Colors.textSecondary)
+            if !isLiveMeeting && isEditing {
+                Text("Edits stay with this meeting. They won’t change a summary that’s already been written.")
+                    .chText(.caption)
             }
         }
     }
@@ -495,18 +511,19 @@ struct MeetingDetailView: View {
                     .padding(.top, 6)
             } else {
                 let marked = timestampedIndices
-                VStack(alignment: .leading, spacing: 6) {
-                    // Absolute, local time zone — the transcript's one wall-clock
-                    // anchor; every stamp below it is relative to this instant, not
-                    // to each other, so someone jumping in mid-meeting has one
-                    // fixed point to convert from.
-                    Text(meeting.startedAt.formatted(date: .abbreviated, time: .shortened))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(Theme.Colors.textSecondary)
+                VStack(alignment: .leading, spacing: Theme.Space.x3) {
+                    HStack {
+                        Text(meeting.startedAt.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(Theme.Colors.textSecondary)
+                        Spacer()
+                        Button("Back to notes") { position.scrollTo(edge: .top) }
+                            .buttonStyle(.borderless)
+                    }
 
                     // Lazy: a long meeting runs to hundreds of lines, and each one
                     // carries a menu now.
-                    LazyVStack(alignment: .leading, spacing: 6) {
+                    LazyVStack(alignment: .leading, spacing: Theme.Space.x3) {
                         ForEach(Array(sortedSegments.enumerated()), id: \.element.persistentModelID) {
                             index,
                             segment in
@@ -525,7 +542,8 @@ struct MeetingDetailView: View {
                                 HStack(alignment: .top, spacing: 8) {
                                     speakerMenu(for: segment)
                                     Text(segment.text)
-                                        .font(.callout)
+                                        .font(.body)
+                                        .lineSpacing(Theme.Layout.notesLeading)
                                         .textSelection(.enabled)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         // VoiceOver's route to tap-to-seek: it
@@ -568,7 +586,7 @@ struct MeetingDetailView: View {
             }
         } label: {
             Text("Transcript (\(sortedSegments.count) segments)")
-                .font(.headline)
+                .chText(.documentHeading)
         }
     }
 

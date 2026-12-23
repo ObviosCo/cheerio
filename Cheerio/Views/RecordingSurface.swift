@@ -58,6 +58,8 @@ struct RecordingSurface: View {
     /// moment a scroll leaves the bottom edge, resumed only once one returns to
     /// it — see ``liveTranscriptScroll``.
     @State private var isPinnedToBottom = true
+    @FocusState private var notesFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -70,57 +72,62 @@ struct RecordingSurface: View {
             // it — a calendar match that didn't apply, or a placeholder timestamp.
             if let meeting {
                 @Bindable var meeting = meeting
-                HStack(spacing: 8) {
-                    // Routed through `rename(to:)` rather than a direct `$meeting.title`
-                    // binding: a title typed here is exactly as manual as one typed from
-                    // the library later, and both need to retire `isTitleAutomatic` so
-                    // the auto-title pass at the end of the recording doesn't overwrite it.
-                    TextField("Meeting name", text: Binding(get: { meeting.title }, set: { meeting.rename(to: $0) }))
-                        .textFieldStyle(.plain)
-                        .font(.title2.weight(.semibold))
-                        .onSubmit(onTitleSubmit)
-                    // Same badge style as the library row (MeetingListView) — small
-                    // affordance only, not a forked layout. It's the one visual cue
-                    // that the scratchpad matters less for this recording.
-                    if meeting.kind == .directive {
-                        Text("Directive")
-                            .font(.caption2.weight(.medium))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(.tint.opacity(0.15), in: .capsule)
-                    }
-                    // Set the roster while you can see who's in the room — the automatic
-                    // pass at the end of the recording uses it, so getting it right now
-                    // saves a re-identify later.
-                    ParticipantRosterMenu(meeting: meeting)
-                    // Processing takes the ring's place rather than sitting beside
-                    // it (issue #173): in `.finishing` the ring was still filled
-                    // and the timer still counting, so a meeting whose grace period
-                    // had just expired — or whose "Process Now" had just been
-                    // clicked — read as *recording* while it was really being
-                    // diarized and written up. One claim about what the machine is
-                    // doing, and it has to be the true one.
-                    if let processingPhaseLabel {
-                        ProcessingIndicator(label: processingPhaseLabel, prominence: .section)
-                    } else if state != .holding, let startedAt {
-                        // Still nothing in `.holding`: the ring means "capturing
-                        // right now", and the holding state's whole premise is that
-                        // capture is over. The holding bar below carries that state.
-                        //
-                        // The ring and the word travel with the timer here, not just
-                        // the digits — a bare timer is exactly the drift
-                        // `RecordingIndicator` exists to stop between this header,
-                        // the sidebar, and the menu bar.
-                        TimelineView(.periodic(from: startedAt, by: 1)) { context in
-                            RecordingIndicator(
-                                isRecording: true,
-                                elapsed: .seconds(Int(context.date.timeIntervalSince(startedAt).rounded()))
-                            )
+                VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                    HStack(spacing: Theme.Space.x2) {
+                        // Routed through `rename(to:)` rather than a direct `$meeting.title`
+                        // binding: a title typed here is exactly as manual as one typed from
+                        // the library later, and both need to retire `isTitleAutomatic` so
+                        // the auto-title pass at the end of the recording doesn't overwrite it.
+                        TextField("Meeting name", text: Binding(get: { meeting.title }, set: { meeting.rename(to: $0) }))
+                            .textFieldStyle(.plain)
+                            .font(.title.weight(.semibold))
+                            .onSubmit(onTitleSubmit)
+                        // Same badge style as the library row (MeetingListView) — small
+                        // affordance only, not a forked layout. It's the one visual cue
+                        // that the scratchpad matters less for this recording.
+                        if meeting.kind == .directive {
+                            Text("Directive")
+                                .font(.caption2.weight(.medium))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(.tint.opacity(0.15), in: .capsule)
                         }
                     }
+                    HStack(spacing: Theme.Space.x3) {
+                        Group {
+                            // Processing takes the ring's place rather than sitting beside
+                            // it (issue #173): in `.finishing` the ring was still filled
+                            // and the timer still counting, so a meeting whose grace period
+                            // had just expired — or whose "Process Now" had just been
+                            // clicked — read as *recording* while it was really being
+                            // diarized and written up. One claim about what the machine is
+                            // doing, and it has to be the true one.
+                            if let processingPhaseLabel {
+                                ProcessingIndicator(label: processingPhaseLabel, prominence: .section)
+                            } else if state != .holding, let startedAt {
+                                // Still nothing in `.holding`: the ring means "capturing
+                                // right now", and the holding state's whole premise is that
+                                // capture is over. The holding bar below carries that state.
+                                //
+                                // The ring and the word travel with the timer here, not just
+                                // the digits — a bare timer is exactly the drift
+                                // `RecordingIndicator` exists to stop between this header,
+                                // the sidebar, and the menu bar.
+                                TimelineView(.periodic(from: startedAt, by: 1)) { context in
+                                    RecordingIndicator(
+                                        isRecording: true,
+                                        elapsed: .seconds(Int(context.date.timeIntervalSince(startedAt).rounded()))
+                                    )
+                                }
+                            }
+                        }
+                        .fixedSize()
+                        Spacer(minLength: 0)
+                        ParticipantRosterMenu(meeting: meeting)
+                    }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.horizontal, Theme.Space.x6)
+                .padding(.vertical, Theme.Space.x4)
                 Divider()
             }
 
@@ -131,6 +138,7 @@ struct RecordingSurface: View {
 
             recordingPanes
         }
+        .defaultFocus($notesFocused, true)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if state == .holding {
@@ -161,7 +169,7 @@ struct RecordingSurface: View {
                     // and the deadline moving on each edit is picked up because
                     // `holdDeadline` is observed state.
                     Text(
-                        "Recording finished. Processing starts in \(Text(holdDeadline, style: .timer).fontWeight(.semibold)) — editing anything here keeps it waiting."
+                        "Recording finished. Processing starts in \(Text(holdDeadline, style: .timer).fontWeight(.semibold)). Edits restart the timer."
                     )
                     .font(.callout)
                 }
@@ -183,7 +191,7 @@ struct RecordingSurface: View {
                 .labelsHidden()
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, Theme.Space.x6)
         .padding(.vertical, 10)
         .background(.tint.opacity(0.08))
     }
@@ -192,20 +200,20 @@ struct RecordingSurface: View {
         HStack(spacing: 10) {
             Image(systemName: "person.wave.2")
                 .foregroundStyle(.tint)
-            Text("Add your voice and, once this meeting ends, your lines will come back with your name instead of a generic speaker label.")
+            Text("Add your voice to label your lines by name after the meeting.")
                 .font(.callout)
             Spacer()
             Button("Add my voice", action: onAddVoice)
                 .buttonStyle(.borderless)
             Button(action: onDismissEnrollmentNudge) {
-                Image(systemName: "xmark")
+                Label("Dismiss voice reminder", systemImage: "xmark").labelStyle(.iconOnly)
             }
             .buttonStyle(.borderless)
             .foregroundStyle(Theme.Colors.textSecondary)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, Theme.Space.x6)
         .padding(.vertical, 8)
-        .background(.yellow.opacity(0.15))
+        .background(Theme.Colors.surfaceSunken)
     }
 
     /// The bottom-anchor id every scroll-to-latest call targets, whether or not a
@@ -224,18 +232,27 @@ struct RecordingSurface: View {
         // Notes on top and larger: typing is the job during a meeting, and the
         // transcript is reference material you glance at.
         VSplitView {
-            TextEditor(text: $roughNotes)
-                .font(.body)
-                .padding(8)
-                .frame(minHeight: 260, idealHeight: 460)
-                .overlay(alignment: .topLeading) {
-                    if roughNotes.isEmpty {
-                        Text("Rough notes — jot anything; AI merges it with the transcript later.")
-                            .foregroundStyle(Theme.Colors.textSecondary)
-                            .padding(12)
-                            .allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                Text("Rough notes").chText(.documentHeading)
+                TextEditor(text: $roughNotes)
+                    .font(.body)
+                    .lineSpacing(Theme.Layout.notesLeading)
+                    .scrollContentBackground(.hidden)
+                    .focused($notesFocused)
+                    .accessibilityLabel("Rough notes")
+                    .overlay(alignment: .topLeading) {
+                        if roughNotes.isEmpty {
+                            Text("Jot down what matters. Cheerio will use it in the summary.")
+                                .foregroundStyle(Theme.Colors.textSecondary)
+                                .padding(.horizontal, Theme.Space.x1)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                     }
-                }
+            }
+            .padding(.horizontal, Theme.Space.x6)
+            .padding(.vertical, Theme.Space.x4)
+            .frame(minHeight: 140, idealHeight: 340)
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
@@ -255,21 +272,21 @@ struct RecordingSurface: View {
                     Text("\(liveLines.count) lines")
                         .foregroundStyle(Theme.Colors.textSecondary)
                 }
-                .font(.caption.weight(.medium))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(Theme.Colors.textSecondary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, Theme.Space.x6)
+                .padding(.vertical, Theme.Space.x3)
 
                 liveTranscriptScroll
             }
-            .frame(minHeight: 120, idealHeight: 180)
+            .frame(minHeight: 148, idealHeight: 204)
         }
     }
 
     private var liveTranscriptScroll: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
+                LazyVStack(alignment: .leading, spacing: Theme.Space.x3) {
                     let marked = TranscriptTimestamp.markedIndices(startTimes: liveLines.map(\.startTime))
                     ForEach(Array(liveLines.enumerated()), id: \.offset) { index, line in
                         transcriptLine(line, showsTimestamp: marked.contains(index))
@@ -284,7 +301,7 @@ struct RecordingSurface: View {
                     // now — see ``transcriptBottomAnchorID``.
                     Color.clear.frame(height: 0).id(Self.transcriptBottomAnchorID)
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, Theme.Space.x6)
                 .padding(.bottom, 12)
             }
             // `RecordingView` is recreated, not just re-shown, every time
@@ -325,7 +342,7 @@ struct RecordingSurface: View {
     private func jumpToLatestButton(proxy: ScrollViewProxy) -> some View {
         Button {
             isPinnedToBottom = true
-            withAnimation(.easeOut(duration: 0.2)) {
+            withAnimation(reduceMotion ? nil : Theme.Motion.animation()) {
                 proxy.scrollTo(Self.transcriptBottomAnchorID, anchor: .bottom)
             }
         } label: {
@@ -338,7 +355,7 @@ struct RecordingSurface: View {
         .padding(6)
         .background(.regularMaterial, in: Circle())
         .padding(10)
-        .transition(.opacity)
+        .transition(reduceMotion ? .identity : .opacity)
     }
 
     private func transcriptLine(_ line: TranscriptionUpdate, showsTimestamp: Bool) -> some View {
@@ -358,6 +375,7 @@ struct RecordingSurface: View {
                     .foregroundStyle(Theme.Colors.textSecondary)
                     .frame(width: 44, alignment: .trailing)
                 Text(line.text)
+                    .lineSpacing(Theme.Layout.notesLeading)
                     .textSelection(.enabled)
             }
         }
