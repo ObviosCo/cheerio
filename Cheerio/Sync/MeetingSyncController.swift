@@ -13,6 +13,7 @@ final class MeetingSyncController {
     private let login = ServerLogin()
     private let preview: Bool
     private var connection: ServerConnection?
+    private var pendingRotation: ServerConnection?
     private static let connectedKey = "CheerioServer.connected"
     private static let ledgerKey = "CheerioServer.ledger"
     private static let cleanupKey = "CheerioServer.disconnectCleanupPending"
@@ -74,7 +75,7 @@ final class MeetingSyncController {
     }
 
     func restore() {
-        guard !preview, !needsCleanup, UserDefaults.standard.bool(forKey: Self.connectedKey) else { return }
+        guard !preview, !needsCleanup, connection == nil, UserDefaults.standard.bool(forKey: Self.connectedKey) else { return }
         do {
             let saved = try ServerKeychain.load()
             connection = saved
@@ -121,6 +122,7 @@ final class MeetingSyncController {
             let renewed = try previous.renewing(with: fresh)
             try ServerKeychain.save(renewed)
             connection = renewed
+            pendingRotation = nil
             needsSignIn = false
             status = "Signed in again."
             Task { await retry() }
@@ -142,6 +144,7 @@ final class MeetingSyncController {
         defaults.removeObject(forKey: Self.connectedKey)
         defaults.removeObject(forKey: Self.ledgerKey)
         connection = nil
+        pendingRotation = nil
         needsSignIn = false
         ledger = MeetingSyncLedger()
         needsUnlock = false
@@ -177,18 +180,27 @@ final class MeetingSyncController {
         status = value ? "Only meetings started from now on will upload automatically." : "Automatic uploads are off."
     }
 
+    /// Keep an unsaved rotation separate. A locked Keychain must block every
+    /// batch until the replacement has been written and its identity rechecked.
+    private func persistRotation() throws {
+        guard let pendingRotation else { return }
+        try ServerKeychain.save(pendingRotation)
+        connection = pendingRotation
+        self.pendingRotation = nil
+    }
+
     /// Serialize sign-in, token rotation, uploads and account changes. Recheck
     /// the idle gate after suspension before starting another request.
     private func perform(_ action: (ServerConnection) async throws -> String) async {
-        guard !busy, !needsSignIn, let connection, idle else { return }
+        guard !busy, !needsSignIn, idle else { return }
         busy = true
         defer { busy = false }
         do {
+            try persistRotation()
+            guard let connection else { return }
             let client = try await connection.verified(whileIdle: { self.idle }) { rotated in
-                // Keep the pending credential bound to the original account.
-                // Only verified() can release it to the requested operation.
-                self.connection = rotated
-                try ServerKeychain.save(rotated)
+                self.pendingRotation = rotated
+                try self.persistRotation()
             }
             guard idle else { throw SyncError.busy }
             status = try await action(client)
@@ -212,6 +224,8 @@ final class MeetingSyncController {
             case SyncError.rejected: "The server rejected the upload. Review the selected item before trying again."
             case SyncError.tooLarge: "The meeting exceeds the server’s size limit. It remains on this Mac."
             case SyncError.voice: "Record a clear sample lasting 5–60 seconds."
+            case SyncError.storage where pendingRotation != nil:
+                "Sync paused. Unlock your Keychain and retry to save the renewed sign-in. Quitting may require signing in again."
             case SyncError.storage: "Check local storage and Keychain access, then try again."
             case SyncError.busy: "Wait for recording and processing to finish."
             case is URLError, SyncError.unavailable:
