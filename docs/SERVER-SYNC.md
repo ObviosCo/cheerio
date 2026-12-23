@@ -51,7 +51,10 @@ disabled. Tokens and the connection identity live in the local macOS Keychain,
 typically the login keychain, with item synchronization disabled. The item
 inherits that keychain's access, backup and migration policies. A separate
 session-bound ledger stores meeting IDs, versions, conflicts and the time
-automatic uploads were enabled. Disconnect clears the queue and stops sync
+automatic uploads were enabled. If the Keychain is locked at launch, eligible
+completions still queue locally under the original opt-in. Reconnect restores
+that queue only for its original session. Uploads wait for identity verification.
+Disconnect clears the queue and stops sync
 before removing local credentials. This does not revoke separate assistant grants or delete server data. If cleanup fails, finish disconnecting to
 remove any remaining connection data. Sign in with the same account on another
 Mac to see private server history.
@@ -64,7 +67,10 @@ session and rechecks the signed-in subject and team before each batch. An
 already started transfer can finish while a new meeting is recording. A pending
 automatic upload retries every two minutes while idle and on relaunch, using the latest
 local export. A meeting rejected by server validation leaves the queue for
-manual correction and selection while other pending meetings continue. A 401 on the identity check permits a refresh.
+manual correction and selection while other pending meetings continue. If a data
+request returns 401 after identity verification, pending uploads stay queued for
+the next idle attempt. Manual actions still require a new click. A 401 on the
+identity check permits a refresh.
 A rotated token is saved against the original account before checking identity
 again. If the Keychain write fails, the app retains the replacement in memory
 and pauses data requests until it can save it. Quitting before the save may
@@ -73,7 +79,11 @@ identity verification succeeds while idle. A denied grant or changed identity pa
 server accepts identical retries. A different stale update
 stops with a conflict. Refreshing history never advances the local write version.
 
-Use `GET /cheerio/api/me` to verify subject and team. PUT to
+Use `GET /cheerio/api/me` to verify subject and team. The Mac sends the
+verified identifiers as percent-encoded UTF-8 in `X-Cheerio-Subject` and
+`X-Cheerio-Team` on every meeting and voice request. Forward both headers
+through any proxy. The server checks them against the authenticated account
+before accessing data. A mismatch returns 403 and pauses sync. PUT to
 `/cheerio/api/meetings/{uuid}` with `meeting` and `version` (zero on create,
 then the confirmed version). GET the same path to retrieve it. List the caller’s
 history at `GET /cheerio/api/meetings` with offset and limit. There is no
@@ -91,7 +101,9 @@ CAF after conversion. The user confirms consent before sending signed 16-bit
 little-endian mono PCM at 16 kHz. Explicitly downloaded references live under
 `TeamVoices/` and appear in the ordinary participant roster with a team suffix.
 They cannot be marked as the local owner. Refreshing Team voices removes withdrawn references,
-including the old recording after a replacement. Offline copies may remain
+including the old recording after a replacement. If a listed sample is gone,
+refresh the list. Refresh and disconnect check for leftover downloads even if
+their participant rows are already gone. Offline copies may remain
 until their owner refreshes, removes the reference or disconnects.
 
 ## Verification on a development installation

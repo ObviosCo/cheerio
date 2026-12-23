@@ -7,6 +7,40 @@ public enum TeamSample {
     public static let directory = "TeamVoices/"
     public static let maximumBytes = 60 * 32_000
 
+    public static func path(_ id: UUID) -> String { directory + id.uuidString + ".caf" }
+
+    /// Only the exact spelling emitted by this client belongs to the cache.
+    public static func id(for path: String) -> UUID? {
+        guard path.hasPrefix(directory), path.hasSuffix(".caf"),
+            let id = UUID(uuidString: String(path.dropFirst(directory.count).dropLast(4))),
+            path == Self.path(id)
+        else { return nil }
+        return id
+    }
+
+    public static func removeWithdrawnFiles(keeping ids: Set<UUID>) throws {
+        try removeWithdrawnFiles(in: AudioStorage.url(forRelativePath: directory), keeping: ids)
+    }
+
+    static func removeWithdrawnFiles(in folder: URL, keeping ids: Set<UUID>) throws {
+        let manager = FileManager.default
+        let attributes: [FileAttributeKey: Any]
+        do {
+            attributes = try manager.attributesOfItem(atPath: folder.path)
+        } catch CocoaError.fileReadNoSuchFile {
+            // Not everyone has downloaded a team sample.
+            return
+        }
+        // Never follow a link to another library or recursively remove a folder.
+        guard attributes[.type] as? FileAttributeType == .typeDirectory else { throw SyncError.storage }
+        for file in try manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+            guard let id = id(for: directory + file.lastPathComponent), !ids.contains(id) else { continue }
+            let type = try manager.attributesOfItem(atPath: file.path)[.type] as? FileAttributeType
+            guard type == .typeRegular else { throw SyncError.storage }
+            try manager.removeItem(at: file)
+        }
+    }
+
     public static func validate(_ data: Data) throws {
         guard (5 * 32_000...maximumBytes).contains(data.count), data.count.isMultiple(of: 2) else {
             throw SyncError.voice

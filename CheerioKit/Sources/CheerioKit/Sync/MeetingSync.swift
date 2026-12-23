@@ -14,6 +14,28 @@ public struct MeetingSyncLedger: Codable, Sendable {
 
     public init() {}
 
+    /// The local queue may receive completions while the Keychain is locked.
+    /// Keep its original session binding until that session can be restored.
+    public struct Saved: Codable, Sendable {
+        private let sessionID: UUID
+        private var ledger: MeetingSyncLedger
+
+        public init(sessionID: UUID, ledger: MeetingSyncLedger) {
+            self.sessionID = sessionID
+            self.ledger = ledger
+        }
+
+        public mutating func recordWhileLocked(_ meeting: Meeting) -> Bool {
+            let previous = ledger.pending.count
+            ledger.finished(meeting)
+            return ledger.pending.count > previous
+        }
+
+        public func restore(for sessionID: UUID) -> MeetingSyncLedger? {
+            self.sessionID == sessionID ? ledger : nil
+        }
+    }
+
     public mutating func enable(at date: Date?) {
         enabledSince = date
         if date == nil { pending.removeAll() }

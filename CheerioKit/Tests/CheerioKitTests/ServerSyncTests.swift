@@ -104,6 +104,41 @@ import Testing
         }
     }
 
+    private func connection(subject: String, team: String) -> ServerConnection {
+        ServerConnection(
+            config: config, account: ServerAccount(subject: subject, team: team, name: "Example"),
+            sessionID: UUID(), access: "synthetic", refresh: nil)
+    }
+
+    @Test func meetingAndVoiceRequestsRequireBothIdentityHeaders() throws {
+        let client = connection(subject: "user+one %2F", team: "test/group café")
+        for (method, path) in [
+            ("GET", "meetings"), ("GET", "meetings/id"), ("PUT", "meetings/id"),
+            ("GET", "voices"), ("GET", "voices/id"), ("PUT", "voices/me"), ("DELETE", "voices/me"),
+        ] {
+            let request = try client.dataRequest(path, method: method)
+            #expect(request.value(forHTTPHeaderField: "X-Cheerio-Subject") == "user%2Bone%20%252F")
+            #expect(request.value(forHTTPHeaderField: "X-Cheerio-Team") == "test%2Fgroup%20caf%C3%A9")
+        }
+        for invalid in [connection(subject: "", team: "team"), connection(subject: "user", team: "")] {
+            #expect(throws: SyncError.identityChanged) { try invalid.dataRequest("voices/me", method: "DELETE") }
+        }
+        #expect(ServerHTTP.Purpose.data.failure(for: 403) == .forbidden)
+        #expect(ServerHTTP.Purpose.voiceSample.failure(for: 403) == .forbidden)
+    }
+
+    @Test func renewalMatchesOpaqueIdentifiersByteForByte() throws {
+        let original = connection(subject: "café", team: "résumé")
+        for changed in [
+            connection(subject: "cafe\u{301}", team: "résumé"),
+            connection(subject: "café", team: "résume\u{301}"),
+        ] {
+            #expect(throws: SyncError.identityChanged) { try original.renewing(with: changed) }
+        }
+        let renewed = try original.renewing(with: connection(subject: "café", team: "résumé"))
+        #expect(renewed.sessionID == original.sessionID)
+    }
+
     @Test func completionQueueDoesNotBackfillOrOverwrite() throws {
         let meeting = Meeting(title: "Fixture")
         let id = UUID()
@@ -147,6 +182,57 @@ import Testing
         ledger.finished(meeting)
         ledger.enable(at: nil)
         #expect(ledger.pending.isEmpty)
+    }
+
+    @Test func lockedCompletionsStayWithTheOriginalSessionAcrossRestart() throws {
+        // The Mac used this on-disk schema before locked completions were supported.
+        struct Previous: Codable {
+            let sessionID: UUID
+            let ledger: MeetingSyncLedger
+        }
+        let session = UUID()
+        let entry = Meeting(title: "During lock")
+        let id = UUID()
+        entry.uuid = id
+        entry.endedAt = .now
+        var ledger = MeetingSyncLedger()
+        ledger.enable(at: entry.startedAt)
+        let prior = try JSONEncoder().encode(Previous(sessionID: session, ledger: ledger))
+        var saved = try JSONDecoder().decode(MeetingSyncLedger.Saved.self, from: prior)
+        let added = saved.recordWhileLocked(entry)
+        let duplicate = saved.recordWhileLocked(entry)
+        #expect(added)
+        #expect(!duplicate)
+        let encoded = try JSONEncoder().encode(saved)
+        let restarted = try JSONDecoder().decode(MeetingSyncLedger.Saved.self, from: encoded)
+        #expect(restarted.restore(for: UUID()) == nil)
+        #expect(restarted.restore(for: session)?.pending == [id])
+        #expect(!String(decoding: encoded, as: UTF8.self).contains(entry.title))
+    }
+
+    @Test func lockedCompletionsHonorOptInAndEligibility() {
+        let entry = Meeting(title: "Local only")
+        entry.uuid = UUID()
+        entry.endedAt = .now
+        var ledger = MeetingSyncLedger()
+        let session = UUID()
+        var off = MeetingSyncLedger.Saved(sessionID: session, ledger: ledger)
+        let disabled = off.recordWhileLocked(entry)
+        #expect(!disabled)
+        ledger.enable(at: entry.startedAt.addingTimeInterval(1))
+        var late = MeetingSyncLedger.Saved(sessionID: session, ledger: ledger)
+        let tooEarly = late.recordWhileLocked(entry)
+        #expect(!tooEarly)
+        ledger.enable(at: entry.startedAt)
+        var saved = MeetingSyncLedger.Saved(sessionID: session, ledger: ledger)
+        entry.kind = .directive
+        let directive = saved.recordWhileLocked(entry)
+        #expect(!directive)
+        entry.kind = .meeting
+        entry.wasAbandoned = true
+        let abandoned = saved.recordWhileLocked(entry)
+        #expect(!abandoned)
+        #expect(saved.restore(for: session)?.pending.isEmpty == true)
     }
 
     @Test func rejectedMeetingDoesNotBlockQueueAndCanBeReselected() throws {
@@ -197,6 +283,62 @@ import Testing
         #expect(copy != id)
         #expect(item.roughNotes == "Local work")
         #expect(try context.fetchCount(FetchDescriptor<Meeting>()) == 2)
+    }
+
+    @Test func dataExpiryDoesNotBlockNextIdentityCheck() {
+        #expect(ServerHTTP.Purpose.data.failure(for: 401) == .retrySession)
+        #expect(ServerHTTP.Purpose.voiceSample.failure(for: 401) == .retrySession)
+        #expect(ServerHTTP.Purpose.authentication.failure(for: 401) == .signIn)
+        #expect(ServerHTTP.Purpose.data.failure(for: 403) == .forbidden)
+        #expect(ServerHTTP.Purpose.data.failure(for: 409) == .conflict)
+    }
+
+    @Test func staleVoiceIsDistinctFromMissingServerAndMeeting() {
+        #expect(ServerHTTP.Purpose.voiceSample.failure(for: 404) == .voiceUnavailable)
+        #expect(ServerHTTP.Purpose.discovery.failure(for: 404) == .invalidServer)
+        #expect(ServerHTTP.Purpose.data.failure(for: 404) == .notFound)
+    }
+
+    @Test func teamCleanupFindsFilesWithoutRowsAndKeepsUnrelatedFiles() throws {
+        let manager = FileManager.default
+        let folder = manager.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try TeamSample.removeWithdrawnFiles(in: folder, keeping: [])
+        try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: folder) }
+        let retained = UUID()
+        let stale = UUID()
+        let keep = retained.uuidString + ".caf"
+        let orphan = stale.uuidString + ".caf"
+        let unrelated = ["personal.caf", stale.uuidString + ".txt", "." + orphan, "notes-" + orphan]
+        for name in [keep, orphan] + unrelated {
+            try Data([1]).write(to: folder.appending(path: name))
+        }
+        #expect(TeamSample.id(for: TeamSample.path(stale)) == stale)
+        #expect(TeamSample.id(for: "Speakers/" + orphan) == nil)
+        #expect(TeamSample.id(for: TeamSample.directory + "../" + orphan) == nil)
+        try TeamSample.removeWithdrawnFiles(in: folder, keeping: [retained])
+        #expect(Set(try manager.contentsOfDirectory(atPath: folder.path)) == Set(unrelated + [keep]))
+        try TeamSample.removeWithdrawnFiles(in: folder, keeping: [])
+        try TeamSample.removeWithdrawnFiles(in: folder, keeping: [])
+        #expect(Set(try manager.contentsOfDirectory(atPath: folder.path)) == Set(unrelated))
+    }
+
+    @Test func unsafeTeamCleanupFailsWithoutFollowingLinksOrRemovingDirectories() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let folder = root.appending(path: "TeamVoices", directoryHint: .isDirectory)
+        let target = root.appending(path: "Other", directoryHint: .isDirectory)
+        let file = target.appending(path: UUID().uuidString + ".caf")
+        try manager.createDirectory(at: target, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: root) }
+        try Data([1]).write(to: file)
+        try manager.createSymbolicLink(at: folder, withDestinationURL: target)
+        #expect(throws: SyncError.storage) { try TeamSample.removeWithdrawnFiles(in: folder, keeping: []) }
+        #expect(manager.fileExists(atPath: file.path))
+        try manager.removeItem(at: folder)
+        try manager.createDirectory(at: folder.appending(path: file.lastPathComponent), withIntermediateDirectories: true)
+        #expect(throws: SyncError.storage) { try TeamSample.removeWithdrawnFiles(in: folder, keeping: []) }
+        #expect(manager.fileExists(atPath: folder.appending(path: file.lastPathComponent).path))
     }
 
     @Test func syntheticVoiceIsBoundedAndCanPrimeTheLocalReader() throws {

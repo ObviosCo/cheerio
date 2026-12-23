@@ -26,7 +26,7 @@ final class MeetingSyncController {
     private(set) var needsSignIn = false
     private(set) var needsUnlock = false
     private(set) var needsCleanup = false
-    var account: Account? { connection?.account }
+    var account: ServerAccount? { connection?.account }
     var server: String { connection?.config.resource.deletingLastPathComponent().absoluteString ?? "" }
     var assistantURL: String { connection?.config.resource.deletingLastPathComponent().appending(path: "mcp").absoluteString ?? "" }
     var enabled: Bool { ledger.enabledSince != nil }
@@ -38,12 +38,7 @@ final class MeetingSyncController {
         self.preview = preview
         // Scratch homes still share the real preferences and login Keychain.
         guard !preview else { return }
-        capture.onMeetingFinished = { [weak self] meeting in
-            guard let self, self.enabled else { return }
-            self.ledger.finished(meeting)
-            self.persist()
-            Task { await self.retry() }
-        }
+        capture.onMeetingFinished = { [weak self] meeting in self?.finished(meeting) }
         needsCleanup = UserDefaults.standard.bool(forKey: Self.cleanupKey)
         if needsCleanup {
             status = "Sync is off. Finish disconnecting to remove saved connection data."
@@ -59,15 +54,35 @@ final class MeetingSyncController {
         }
     }
 
-    private struct Saved: Codable {
-        let sessionID: UUID
-        let ledger: MeetingSyncLedger
+    private func finished(_ meeting: Meeting) {
+        if needsUnlock {
+            // Record only the eligible ID. Do not restore a connection, prompt
+            // for the Keychain or start a request from a locked completion.
+            guard !needsCleanup, UserDefaults.standard.bool(forKey: Self.connectedKey),
+                var saved = savedLedger(), saved.recordWhileLocked(meeting)
+            else { return }
+            persist(saved)
+            return
+        }
+        guard enabled else { return }
+        ledger.finished(meeting)
+        persist()
+        Task { await retry() }
+    }
+
+    private func savedLedger() -> MeetingSyncLedger.Saved? {
+        guard let data = UserDefaults.standard.data(forKey: Self.ledgerKey) else { return nil }
+        return try? JSONDecoder().decode(MeetingSyncLedger.Saved.self, from: data)
     }
 
     private func persist() {
         guard let connection else { return }
+        persist(.init(sessionID: connection.sessionID, ledger: ledger))
+    }
+
+    private func persist(_ saved: MeetingSyncLedger.Saved) {
         do {
-            let data = try JSONEncoder().encode(Saved(sessionID: connection.sessionID, ledger: ledger))
+            let data = try JSONEncoder().encode(saved)
             UserDefaults.standard.set(data, forKey: Self.ledgerKey)
         } catch {
             status = "Couldn’t save the sync queue. Your meetings remain on this Mac."
@@ -80,21 +95,17 @@ final class MeetingSyncController {
             let saved = try ServerKeychain.load()
             connection = saved
             needsUnlock = false
-            if let data = UserDefaults.standard.data(forKey: Self.ledgerKey),
-                let prior = try? JSONDecoder().decode(Saved.self, from: data), prior.sessionID == saved.sessionID
-            {
-                ledger = prior.ledger
-            }
+            ledger = savedLedger()?.restore(for: saved.sessionID) ?? MeetingSyncLedger()
             status = ""
             Task { await retry() }
         } catch {
             needsUnlock = true
-            status = "Unlock your Keychain to reconnect, or disconnect this Mac."
+            status = "Unlock your Keychain to reconnect. Disconnecting clears pending uploads."
         }
     }
 
     func signIn(address: String) async {
-        guard !preview, !busy, !needsCleanup, connection == nil, idle else { return }
+        guard !preview, !busy, !needsCleanup, !needsUnlock, connection == nil, idle else { return }
         busy = true
         defer { busy = false }
         do {
@@ -217,6 +228,11 @@ final class MeetingSyncController {
             switch error {
             case SyncError.invalidServer: "Check your HTTPS server address and its sign-in settings."
             case SyncError.signIn: connection == nil ? "Sign-in didn’t complete. Try again." : "Session expired. Sign in again to resume."
+            case SyncError.retrySession:
+                "The session expired during this request. Pending uploads will retry while idle. Try manual actions again."
+            case SyncError.voiceUnavailable:
+                "This voice sample is no longer available. Refresh Team voices to update the list and remove old samples."
+            case SyncError.notFound: "The server couldn’t find the requested item. Refresh the list or check the server settings."
             case SyncError.forbidden: "Access denied. Check your permissions with the server operator."
             case SyncError.identityChanged: "Account or team changed. Sign in with the original account or disconnect to switch."
             case SyncError.duplicate: "This Mac already has that meeting. Download a separate copy to compare."
@@ -336,7 +352,7 @@ final class MeetingSyncController {
         }
     }
 
-    static func path(_ id: UUID) -> String { TeamSample.directory + id.uuidString + ".caf" }
+    static func path(_ id: UUID) -> String { TeamSample.path(id) }
 
     func use(_ voice: TeamVoice) async {
         guard !voice.mine else { return }
@@ -366,12 +382,12 @@ final class MeetingSyncController {
     }
 
     private func removeWithdrawn(keeping ids: Set<UUID>) throws {
-        let paths = Set(ids.map(Self.path))
+        // Files can outlive their row after a crash or a failed removal in
+        // Participants. Scan the dedicated directory even if there are no rows.
+        try TeamSample.removeWithdrawnFiles(keeping: ids)
         let enrolled = try context.fetch(FetchDescriptor<EnrolledSpeaker>())
-        for speaker in enrolled where speaker.isTeamSample && !paths.contains(speaker.audioPath) {
-            let file = String(speaker.audioPath.dropFirst(TeamSample.directory.count))
-            guard let id = UUID(uuidString: String(file.dropLast(4))), speaker.audioPath == Self.path(id) else { continue }
-            try AudioStorage.removeFile(atRelativePath: speaker.audioPath)
+        for speaker in enrolled {
+            guard let id = TeamSample.id(for: speaker.audioPath), !ids.contains(id) else { continue }
             context.delete(speaker)
         }
         try context.save()
