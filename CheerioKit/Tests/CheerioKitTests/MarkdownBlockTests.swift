@@ -48,6 +48,32 @@ import Testing
             ])
     }
 
+    @Test func tasksKeepTheOriginalNumberingAndInlineContent() throws {
+        for (line, marker, checked, text) in [
+            ("3. [x] Ship", "3.", true, "Ship"),
+            ("12) [ ] **Review**", "12)", false, "**Review**"),
+            ("- [X] [Plan](https://example.org)", "•", true, "[Plan](https://example.org)"),
+            ("* [ ] Test", "•", false, "Test"),
+        ] {
+            let block = try #require(MarkdownBlock.blocks(in: line).first)
+            let task = try #require(block.task)
+            #expect(task.checked == checked)
+            #expect(task.text == text)
+            let original = String(line.drop(while: { $0 != " " }).dropFirst())
+            #expect(block == .listItem(marker: marker, text: original))
+        }
+    }
+
+    @Test func ordinaryBracketsLinksAndParagraphsAreNotTasks() throws {
+        for line in [
+            "- [team] Review", "1. [x](https://example.org)", "2) [ ](https://example.org)",
+            "- [x]missing space", "7. Plain", "[x] Paragraph", "# [ ] Heading",
+        ] {
+            let block = try #require(MarkdownBlock.blocks(in: line).first)
+            #expect(block.task == nil)
+        }
+    }
+
     @Test func unrecognizedSyntaxStaysAParagraph() {
         // Text must never disappear just because it isn't a construct we handle.
         #expect(MarkdownBlock.blocks(in: "#NoSpace") == [.paragraph("#NoSpace")])

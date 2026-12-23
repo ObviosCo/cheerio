@@ -198,11 +198,14 @@ not redistributing it.
 
 | Cheerio role | SwiftUI style | Notes |
 | --- | --- | --- |
-| Meeting title | `.title2`, `.semibold` | as built |
-| Meeting subtitle | `.caption` | secondary |
+| Document title | `.largeTitle`, `.semibold` | Meeting detail and empty library |
+| Document heading | `.title3`, `.semibold` | Rough notes and transcript |
+| Library title | `.body`, `.medium` | Up to two lines |
+| Library subtitle | `.subheadline` | Participant names, secondary |
+| Recording title | `.title`, `.semibold` | Editable, above the status and roster |
 | Section heading | `.headline` | |
 | Enhanced notes body | `.body` | |
-| Transcript line | `.callout` | as built; the app's densest reading surface |
+| Transcript line | `.body` | Same leading as notes in the detail and recording panes |
 | Speaker label | `.caption`, `.semibold`, `.monospacedDigit()` | monospaced digits stop `Speaker 2`/`Speaker 3` shifting the rail |
 | Elapsed timer | `.body`, `.monospacedDigit()` | never let the timer reflow |
 | Explanatory caption | `.caption` | secondary |

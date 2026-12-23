@@ -15,6 +15,20 @@ public enum MarkdownBlock: Equatable, Sendable {
 }
 
 extension MarkdownBlock {
+    /// The checkbox and remaining inline Markdown for a task list item.
+    /// Keep the original marker and text on the block for verbatim export.
+    /// A space after the closing bracket distinguishes a task from a link.
+    public var task: (checked: Bool, text: String)? {
+        guard case .listItem(_, let text) = self else { return nil }
+        let checked: Bool
+        switch text.prefix(4) {
+        case "[ ] ": checked = false
+        case "[x] ", "[X] ": checked = true
+        default: return nil
+        }
+        return (checked, String(text.dropFirst(4)))
+    }
+
     /// Splits Markdown into blocks.
     ///
     /// Only the constructs the summarizer actually emits are recognized; anything

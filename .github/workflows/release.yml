@@ -705,7 +705,9 @@ jobs:
           cp "Cheerio-${{ steps.version.outputs.suffix }}.zip" appcast/
           cat > "appcast/Cheerio-${{ steps.version.outputs.suffix }}.html" <<EOF
           <h2>Cheerio ${{ steps.version.outputs.short_version }}</h2>
-          <p>Everything still runs on your Mac. Requires macOS 27 or later on Apple Silicon.</p>
+          <p>Recording and notes work on your Mac without an account. Optional sync requires a separate Cheerio server.</p>
+          <p>Upgrading from 26.11.1 or earlier? Local callback commands and the bundled MCP helper have been retired.</p>
+          <p>Requires macOS 27 or later on Apple Silicon.</p>
           <p><a href="${{ steps.version.outputs.notes_link }}">Full release notes on GitHub</a></p>
           EOF
           printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$tool" \
@@ -772,13 +774,29 @@ jobs:
           The app is signed with a Developer ID certificate and notarized by
           Apple — no security warnings, no extra steps.
 
-          Requires **macOS 27 or later on Apple Silicon** — there is
-          no Intel build. Everything runs on-device: transcription, speaker
-          names and notes never leave your Mac. No accounts, no analytics.
+          Requires **macOS 27 or later on Apple Silicon**. Cheerio checks
+          GitHub Releases for updates. You can turn off checks or enable
+          automatic installation in **Settings → Updates**.
 
-          Later versions install themselves: the app checks this release feed
-          for updates, and nothing else. You can turn that off, or switch on
-          automatic installs, in **Settings → Updates**.
+          ## Meeting notes and recording
+
+          Notes open in a single reading column. Choose **Transcript** by the
+          date to check a quote and **Back to notes** to return. While recording,
+          type straight into rough notes. The recording label and timer stay
+          together even when the participant list is long.
+
+          ## Optional sync and upgrading from 26.11.1
+
+          Recording, transcription, speaker identification and notes work locally
+          without an account. **Settings → Sync** requires a compatible server
+          and an account from its operator. This download includes no hosted
+          service. Signing in leaves automatic uploads off. Choose finished
+          meetings to send as text or opt in to future uploads. Meeting audio
+          stays local. Sharing a fresh team voice sample is a separate choice.
+
+          Local callback commands no longer run. Remove the bundled `cheerio-mcp`
+          helper from your assistant configuration. Remote assistant access
+          requires separate authorization. See the [upgrade guide](https://obviosco.github.io/cheerio/server.html#upgrade).
 
           The app bundles the Sortformer diarization model (© NVIDIA,
           [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) — full

@@ -54,7 +54,9 @@ struct ParticipantRosterMenu: View {
             } label: {
                 Label(summary, systemImage: summaryIcon)
             }
-            .fixedSize()
+            .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(summary)
             .help(helpText)
         }
     }

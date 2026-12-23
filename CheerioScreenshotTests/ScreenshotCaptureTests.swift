@@ -24,6 +24,7 @@ import XCTest
 /// which is read-only and dies with the process) rather than left to whatever
 /// `cfprefsd` is holding, because preferences resolve by uid and so ignore the
 /// scratch home entirely.
+@MainActor
 final class ScreenshotCaptureTests: XCTestCase {
     /// Where the workflow seeded the demo store, as a home directory — i.e. the
     /// parent of `Library/Application Support/co.obvios.cheerio.mac`.
@@ -70,7 +71,9 @@ final class ScreenshotCaptureTests: XCTestCase {
         "-SUEnableAutomaticChecks", "NO",
         "-SUAutomaticallyUpdate", "NO",
         "-onboardingHasCompleted", "YES",
-        "-screenshotWindowSize", "1440x900",
+        // Fit the runner's 1024 × 768 display. Retina release imagery uses
+        // the separate local capture script at its original size.
+        "-screenshotWindowSize", "980x680",
         "-screenshotActivityStats", "3,62,8",
         "-screenshotDashboardTip", "0",
     ]
@@ -81,9 +84,11 @@ final class ScreenshotCaptureTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    override func tearDown() {
-        app?.terminate()
-        app = nil
+    override func tearDown() async throws {
+        await MainActor.run {
+            app?.terminate()
+            app = nil
+        }
     }
 
     // MARK: - Library
@@ -94,14 +99,27 @@ final class ScreenshotCaptureTests: XCTestCase {
     }
 
     func testLibraryTranscript() throws {
-        // The transcript disclosure collapses by default (#104); this capture's
-        // whole point is showing transcript lines, so it opts back in via the same
-        // kind of launch-argument hook the other `ScreenshotMode` states use,
-        // rather than simulating a click on the disclosure triangle.
-        let app = try launchSeeded(
-            Self.libraryArguments + ["-screenshotSelectMeeting", "2", "-screenshotExpandTranscript", "YES"]
-        )
-        capture(soleWindow(of: app), named: "library-transcript")
+        let app = try launchSeeded(Self.libraryArguments)
+        let window = soleWindow(of: app)
+        // Start in the unselected library. The seeded title is unique there,
+        // so opening the conversation also proves sidebar selection works.
+        let title = "Call with Dana about the pilot"
+        let row = window.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@ OR value == %@ OR title == %@", title, title, title)
+        ).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.click()
+        let transcript = window.buttons["Show transcript"]
+        XCTAssertTrue(transcript.waitForExistence(timeout: 5))
+        transcript.click()
+        let back = window.buttons["Back to notes"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertTrue(back.isHittable)
+        capture(window, named: "library-transcript")
+        back.click()
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertTrue(transcript.isHittable)
     }
 
     /// The empty-state dashboard (#124): no `-screenshotSelectMeeting` argument, so
@@ -123,6 +141,74 @@ final class ScreenshotCaptureTests: XCTestCase {
         capture(soleWindow(of: app), named: "library-empty-state-no-enrollment")
     }
 
+    // MARK: - Library interactions and appearances
+
+    func testSelectedNoteDark() throws {
+        let app = try launchSeeded(Self.libraryArguments + ["-screenshotSelectMeeting", "1", "-screenshotAppearance", "dark"])
+        capture(soleWindow(of: app), named: "library-dark")
+    }
+
+    func testCompactNoteHighContrast() throws {
+        let compact = Self.libraryArguments.map { $0 == "980x680" ? "820x580" : $0 }
+        let app = try launchSeeded(compact + ["-screenshotSelectMeeting", "2", "-screenshotAppearance", "contrast"])
+        capture(soleWindow(of: app), named: "library-compact-contrast")
+    }
+
+    func testRenameAndCancel() throws {
+        let app = try launchSeeded(Self.libraryArguments + ["-screenshotSelectMeeting", "1"])
+        let window = soleWindow(of: app)
+        let rename = window.buttons["Rename meeting"]
+        XCTAssertTrue(rename.waitForExistence(timeout: 5))
+        rename.click()
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        let field = app.textFields["Meeting name"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        capture(window, named: "rename-meeting")
+        // No click on the field. The sheet should already have focus, and
+        // cancelling this draft must leave the stored title unchanged.
+        let original = try XCTUnwrap(field.value as? String)
+        app.typeKey("a", modifierFlags: .command)
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssertFalse(app.buttons["Save"].firstMatch.isEnabled)
+        app.typeText("Discard this draft")
+        XCTAssertEqual(field.value as? String, "Discard this draft")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+        rename.click()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, original)
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    func testEmptySearch() throws {
+        let app = try launchSeeded(Self.libraryArguments)
+        let window = soleWindow(of: app)
+        let field = window.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.click()
+        field.typeText("quasar")
+        let empty = window.staticTexts.matching(
+            NSPredicate(format: "value CONTAINS[c] %@ OR label CONTAINS[c] %@", "No meetings match", "No meetings match")
+        ).firstMatch
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+        capture(window, named: "search-empty")
+        app.typeKey("a", modifierFlags: .command)
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssertTrue(empty.waitForNonExistence(timeout: 5))
+        field.typeText("quasar")
+        let clear = window.buttons["Clear search"].firstMatch
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        clear.click()
+        XCTAssertTrue(empty.waitForNonExistence(timeout: 5))
+    }
+
+    func testRecordingDarkHighContrast() throws {
+        let app = try launchSeeded(
+            Self.libraryArguments + ["-screenshotRecordingPreview", "recording", "-screenshotAppearance", "contrastDark"])
+        capture(soleWindow(of: app), named: "recording-contrast-dark")
+    }
+
     // MARK: - Recording
 
     /// The live-recording pane, which this harness could never photograph before
@@ -132,7 +218,24 @@ final class ScreenshotCaptureTests: XCTestCase {
     /// fed fixture values by `RecordingSurfacePreview`, with the session `.idle`.
     func testRecording() throws {
         let app = try launchSeeded(Self.libraryArguments + ["-screenshotRecordingPreview", "recording"])
-        capture(soleWindow(of: app), named: "recording")
+        let window = soleWindow(of: app)
+        capture(window, named: "recording")
+        XCTAssertFalse(window.buttons["Start recording"].exists)
+        XCTAssertTrue(window.buttons["Dismiss voice reminder"].exists)
+        // RecordingIndicator combines its three signals into a single
+        // accessible label, including a changing elapsed time.
+        let status = window.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "label BEGINSWITH %@ OR value BEGINSWITH %@ OR title BEGINSWITH %@", "Recording, ", "Recording, ", "Recording, ")
+        ).firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 5))
+        // No field click. Typing as the recording opens must go to notes
+        // without replacing the meeting name or the existing scratchpad.
+        app.typeText("fixture input")
+        let editor = window.descendants(matching: .any).matching(
+            NSPredicate(format: "value CONTAINS %@ AND value CONTAINS %@", "fixture input", "importer regression")
+        ).firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
     }
 
     func testRecordingHolding() throws {
@@ -249,13 +352,35 @@ final class ScreenshotCaptureTests: XCTestCase {
             ] + extraArguments
         )
         let settings = window(of: app, titled: title)
+        capture(settings, named: name)
         if title == "Sync" {
             let signIn = settings.buttons["Sign in"]
             XCTAssertTrue(signIn.waitForExistence(timeout: 5))
             XCTAssertFalse(signIn.isEnabled, "A blank server address must not start sign-in.")
             XCTAssertFalse(settings.buttons["Disconnect…"].exists)
+
+            // Exercise the real Settings button and local address validation.
+            // Preview mode keeps discovery, browser and Keychain access off.
+            let field = settings.textFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.click()
+            field.typeText("http://server.example")
+            XCTAssertTrue(signIn.isEnabled)
+            signIn.click()
+            let error = settings.staticTexts.matching(
+                NSPredicate(
+                    format: "value CONTAINS %@ OR label CONTAINS %@", "Enter the HTTPS address of your", "Enter the HTTPS address of your")
+            ).firstMatch
+            XCTAssertTrue(error.waitForExistence(timeout: 5))
+            field.click()
+            app.typeKey("a", modifierFlags: .command)
+            app.typeKey(.delete, modifierFlags: [])
+            XCTAssertFalse(signIn.isEnabled)
+            field.typeText("https://server.example/cheerio/")
+            XCTAssertTrue(error.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(signIn.isEnabled)
+            XCTAssertFalse(settings.buttons["Disconnect…"].exists)
         }
-        capture(settings, named: name)
     }
 
     /// Attaches the element's picture under a deterministic name.
@@ -345,7 +470,12 @@ final class ScreenshotCaptureTests: XCTestCase {
     private func soleWindow(of app: XCUIApplication) -> XCUIElement {
         let window = app.windows.firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: Self.windowTimeout), "The app never opened a window.")
+        // A previous test can leave the pointer over a row or rename button.
+        // Park it over empty title-bar space after the resize, then allow
+        // enough time for AppKit to dismiss the previous native tooltip.
         Thread.sleep(forTimeInterval: Self.settle)
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.47, dy: 0.04)).hover()
+        Thread.sleep(forTimeInterval: 0.8)
         return window
     }
 

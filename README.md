@@ -14,10 +14,11 @@ you typed during the call into structured enhanced notes. No bot joins your call
 third-party service sits between the recording and the output — the transcript and notes stay
 in your library, ready to hand to whatever comes next.
 
-> **Development preview.** The download for 26.11.1 still has local callbacks and
-> a bundled MCP helper. This branch replaces both with an optional authenticated
-> connection to a compatible Cheerio server. See [setup and migration](docs/SERVER-SYNC.md)
-> before upgrading.
+> **Check your version first.** The 26.11.1 download has local callbacks and
+> a bundled MCP helper. It has no **Settings → Sync**. Until 26.12.1 ships,
+> sync requires a development build. In 26.12.1, optional server sync replaces
+> both local integrations. Recording and notes still work without an account.
+> See [setup and migration](docs/SERVER-SYNC.md) before upgrading.
 
 ## Why
 
@@ -64,7 +65,7 @@ authorized assistant can then look up those meetings while your Mac is offline.
   transcript: a "Speaker 2" or a plain "Me" carries a question mark after it, and a name the
   model matched carries a ring on its chip. Both marks survive greyscale, so which line is
   worth correcting never depends on telling two greys apart.
-- **Rough notes are first-class.** A scratchpad sits next to the live transcript during the
+- **Rough notes are first-class.** A scratchpad sits above the live transcript during the
   meeting. What you bothered to type is the strongest signal about what mattered. When a
   recording stops it isn't processed on the spot: the meeting waits in a short review window
   (two minutes of idle time by default — every edit restarts it; configurable in Settings ›
@@ -75,7 +76,7 @@ authorized assistant can then look up those meetings while your Mac is offline.
   once the call ends — but editing *there* doesn't re-run the enhancement pass below, which is
   stated outright rather than left to be discovered. Write in Markdown and it renders once the
   meeting's been processed — headings, lists, bold, links — with an Edit toggle to get back to
-  plain text.
+  plain text. Markdown task markers show their checked state. Edit the text to change them.
 - **Enhance locally.** Afterwards the on-device Foundation Model merges your rough notes with
   the transcript into a summary, key points, decisions, and action items — attributed to
   whoever committed to them where the transcript supports it, and never promoted past the
@@ -103,7 +104,9 @@ authorized assistant can then look up those meetings while your Mac is offline.
 - **Library, search, and export.** Browse past meetings grouped by day — Today, Yesterday,
   then the weekday or the date — search across titles, notes, transcripts, and speaker names,
   rename or delete a meeting from the list or the meeting itself, and export any meeting as
-  Markdown. Renaming, exporting, and editing a meeting's notes wait while that meeting is
+  Markdown. Choose **Transcript** by the date to jump to the conversation and **Back to
+  notes** to return. **Meeting actions** (•••) in the toolbar holds Convert and Delete.
+  Renaming, exporting, and editing a meeting's notes wait while that meeting is
   being processed — the indicator above says which stage it's in — so nothing ships half of a
   pipeline's output or edits a meeting out from under the pass rewriting it.
 - **Nothing selected still shows something useful.** With no meeting open, the main window

@@ -59,7 +59,7 @@ struct UpdateSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 420)
+        .frame(width: Theme.Layout.settingsWidth)
     }
 }
 
@@ -101,7 +101,7 @@ struct GeneralSettingsView: View {
                 Toggle("Suggest recording when a calendar meeting starts", isOn: $suggestsRecording)
                 Toggle("Notify when notes are ready", isOn: $announcesNotesReady)
                 Text(
-                    "Cheerio asks macOS for permission to notify you the first time it has something to say — not at launch. Meeting suggestions need calendar access; without it there's nothing to suggest."
+                    "Cheerio asks for permission before the first notification. Meeting suggestions also need calendar access."
                 )
                 .font(.caption)
                 .foregroundStyle(Theme.Colors.textSecondary)
@@ -130,7 +130,7 @@ struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 420)
+        .frame(width: Theme.Layout.settingsWidth, height: 424)
         .task {
             // A read, never a request: opening Settings must not be a way to trigger
             // the permission prompt out of context.
@@ -141,9 +141,9 @@ struct GeneralSettingsView: View {
     private var holdExplanation: String {
         switch holdDuration {
         case .off:
-            "A stopped recording is processed the moment it ends, with no pause."
+            "Processing starts as soon as you stop recording."
         default:
-            "A stopped meeting waits \(holdDuration.label.lowercased()) — or until you confirm — before it's processed, so you can still add rough notes and set the meeting kind. Editing anything restarts the wait. Directives always process immediately."
+            "You have \(holdDuration.label.lowercased()) to edit notes or change the meeting kind. Edits restart the timer. Choose Process Now to skip the wait. Directives process immediately."
         }
     }
 }
@@ -191,7 +191,7 @@ struct PrivacySettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 420)
+        .frame(width: Theme.Layout.settingsWidth)
         .onChange(of: retentionDays) {
             // Shrinking the window should take effect right away, not next launch.
             _ = try? AudioRetentionService.purge(

@@ -11,11 +11,30 @@ private struct RenameMeetingAlert: ViewModifier {
     @Binding var renameText: String
     let context: ModelContext
 
+    @FocusState private var nameFocused: Bool
+
     func body(content: Content) -> some View {
-        content.alert("Rename meeting", isPresented: $renamingMeeting.presented()) {
-            TextField("Meeting name", text: $renameText)
-            Button("Cancel", role: .cancel) { renamingMeeting = nil }
-            Button("Save") { applyRename() }
+        // A system alert gives the field about 200 points. A native sheet
+        // leaves room to see the end of a calendar title while editing it.
+        content.sheet(isPresented: $renamingMeeting.presented()) {
+            VStack(alignment: .leading, spacing: Theme.Space.x4) {
+                Text("Rename meeting").chText(.documentHeading)
+                TextField("Meeting name", text: $renameText)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($nameFocused)
+                    .accessibilityLabel("Meeting name")
+                HStack(spacing: Theme.Space.x2) {
+                    Spacer()
+                    Button("Cancel") { renamingMeeting = nil }
+                        .keyboardShortcut(.cancelAction)
+                    Button("Save") { applyRename() }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .padding(Theme.Space.x6)
+            .frame(width: 440)
+            .defaultFocus($nameFocused, true)
         }
     }
 

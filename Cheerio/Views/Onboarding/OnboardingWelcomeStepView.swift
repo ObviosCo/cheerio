@@ -9,12 +9,12 @@ struct OnboardingWelcomeStepView: View {
             symbol: "waveform",
             title: "Welcome to Cheerio",
             subtitle:
-                "Meeting notes stay on this Mac by default. To find your notes on another device, connect a Cheerio server in Settings → Sync."
+                "Your notes stay on this Mac by default. You can connect a server later in Settings → Sync."
         ) {
-            VStack(alignment: .leading, spacing: 14) {
-                OnboardingHighlightRow(symbol: "mic.fill", text: "Records both sides of the call — you and everyone else")
-                OnboardingHighlightRow(symbol: "text.bubble.fill", text: "Transcribes live, entirely on-device")
-                OnboardingHighlightRow(symbol: "sparkles", text: "Turns rough notes into a real summary when you're done")
+            VStack(alignment: .leading, spacing: Theme.Space.x4) {
+                OnboardingHighlightRow(symbol: "mic.fill", text: "Record both sides of a call")
+                OnboardingHighlightRow(symbol: "text.bubble.fill", text: "Follow a live transcript on this Mac")
+                OnboardingHighlightRow(symbol: "sparkles", text: "Turn rough notes and the transcript into a summary")
             }
             .frame(maxWidth: 380, alignment: .leading)
         } footer: {

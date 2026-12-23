@@ -76,15 +76,26 @@ struct MeetingListView: View {
             Section { recordingControls }
 
             if visibleMeetings.isEmpty, !searchText.isEmpty {
-                Section("Meetings") {
+                VStack(alignment: .leading, spacing: Theme.Space.x2) {
                     Text("No meetings match “\(searchText)”.")
-                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .font(.body.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        directivesOnly
+                            ? "Try another search or turn off Directives only." : "Try a title, a note or a phrase from the transcript."
+                    )
+                    .chText(.caption)
+                    Button("Clear search") { searchText = "" }
+                        .buttonStyle(.borderless)
                 }
+                .padding(.vertical, Theme.Space.x3)
             } else if visibleMeetings.isEmpty, directivesOnly {
-                Section("Meetings") {
-                    Text("No directives yet.")
-                        .foregroundStyle(Theme.Colors.textSecondary)
+                VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                    Text("No directives yet.").foregroundStyle(Theme.Colors.textSecondary)
+                    Button("Show all meetings") { directivesOnly = false }
+                        .buttonStyle(.borderless)
                 }
+                .padding(.vertical, Theme.Space.x3)
             } else {
                 // One `Section` per date bucket instead of a single flat "Meetings"
                 // section — empty buckets never appear because grouping only ever
@@ -93,10 +104,14 @@ struct MeetingListView: View {
                 // the directives-only toggle above, so the toggle and search need no
                 // grouping-specific handling here — they're just a smaller input.
                 ForEach(meetingSections) { section in
-                    Section(section.title) {
+                    Section {
                         ForEach(section.meetings) { meeting in
                             row(for: meeting)
                         }
+                    } header: {
+                        Text(section.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.Colors.textSecondary)
                     }
                 }
             }
@@ -199,9 +214,12 @@ struct MeetingListView: View {
     /// static and a click away in the detail view; which stage a pipeline is in is
     /// true for a minute and then gone.
     @ViewBuilder private func row(for meeting: Meeting) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
-                Text(meeting.title).chText(.meetingTitle)
+        VStack(alignment: .leading, spacing: Theme.Space.x1) {
+            HStack(spacing: Theme.Space.x2) {
+                Text(meeting.title)
+                    .chText(.meetingTitle)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 // Set via "Give Direction…" in the menu bar (see MenuBarView); also
                 // what the toolbar's "Directives only" toggle filters `visibleMeetings`
                 // on above.
@@ -222,6 +240,8 @@ struct MeetingListView: View {
                     .truncationMode(.tail)
             }
         }
+        .padding(.vertical, Theme.Space.x1)
+        .help(meeting.title)
         // Without this the clickable area is only as wide as the title.
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
@@ -284,6 +304,12 @@ struct MeetingListView: View {
     /// Start and stop live in the same place so stopping is as findable as starting.
     @ViewBuilder private var recordingControls: some View {
         switch session.state {
+        // Only the screenshot fixture substitutes inert actions. The session
+        // stays idle and a real capture always owns its own controls.
+        case .idle where ScreenshotMode.recordingPreview == .recording && selection == nil:
+            stopButton(startedAt: RecordingSurfacePreview.startedAt) {}
+        case .idle where ScreenshotMode.recordingPreview == .holding && selection == nil:
+            processButton(deadline: RecordingSurfacePreview.holdDeadline) {}
         case .idle:
             // Ad-hoc goes first: it's the common case, and burying it under a
             // calendar match is how a one-off got filed as "Connor - Chat coverage".
@@ -291,8 +317,12 @@ struct MeetingListView: View {
                 startRecording(event: nil, kind: .meeting)
             } label: {
                 Label("Start recording", systemImage: "record.circle")
-                    .font(.body.weight(.medium))
+                    .font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, Theme.Space.x1)
             }
+            .buttonStyle(.borderless)
+            .tint(Theme.Colors.accent)
 
             // A separate button, not a mode toggle on the one above: this mirrors
             // the menu bar's "Give Direction…" (issue #107 — directive capture
@@ -304,7 +334,11 @@ struct MeetingListView: View {
                 startRecording(event: nil, kind: .directive)
             } label: {
                 Label("Give Direction…", systemImage: "text.bubble")
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, Theme.Space.x1)
             }
+            .buttonStyle(.borderless)
 
             // A live calendar event is an offer, never a default.
             if let currentEvent {
@@ -330,34 +364,9 @@ struct MeetingListView: View {
                 .foregroundStyle(Theme.Colors.textSecondary)
 
         case .recording:
-            Button(role: .destructive) {
+            stopButton(startedAt: session.startedAt) {
                 Task { await session.stop(context: context) }
-            } label: {
-                Label {
-                    VStack(alignment: .leading) {
-                        // Matches "Start recording"'s weight above — the label
-                        // carries the meaning here, not the icon (#133).
-                        Text("Stop recording")
-                            .font(.body.weight(.medium))
-                        if let startedAt = session.startedAt {
-                            Text(startedAt, style: .timer)
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(Theme.Colors.textSecondary)
-                        }
-                    }
-                } icon: {
-                    // A plain square, not the ring `stop.circle.fill` drew — the
-                    // ring, in the same copper the brand mark uses, read as
-                    // Cheerio's own logo rather than a control (maintainer
-                    // feedback, #133). Dropping the ring is enough to tell them
-                    // apart without giving up a conventional stop glyph.
-                    Image(systemName: "stop.fill")
-                }
             }
-            // Copper, not red — red means failure, and this button appears
-            // because a recording is healthy and in progress, not because
-            // anything went wrong.
-            .tint(Theme.Colors.recording)
 
             // The event that would have been offered in `.idle` above doesn't
             // disappear once capture starts — same row, just quiet and
@@ -387,24 +396,8 @@ struct MeetingListView: View {
             }
 
         case .holding:
-            Button {
+            processButton(deadline: session.holdDeadline) {
                 Task { await session.confirmProcessing(context: context) }
-            } label: {
-                Label {
-                    VStack(alignment: .leading) {
-                        Text("Process now")
-                            .font(.body.weight(.medium))
-                        if let deadline = session.holdDeadline {
-                            // Counts down to the auto-process on its own, and
-                            // tracks the deadline moving as edits extend it.
-                            Text(deadline, style: .timer)
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(Theme.Colors.textSecondary)
-                        }
-                    }
-                } icon: {
-                    Image(systemName: "sparkles")
-                }
             }
 
             // Same escape hatch as `.recording` above: reading an earlier meeting
@@ -422,6 +415,55 @@ struct MeetingListView: View {
             // row indicators report on is what this state *is*, and a stage name
             // is the difference between "it's busy" and "it's stuck".
             ProcessingIndicator(label: finishingLabel, prominence: .section)
+        }
+    }
+
+    private func stopButton(startedAt: Date?, stop: @escaping () -> Void) -> some View {
+        Button(role: .destructive, action: stop) {
+            Label {
+                VStack(alignment: .leading) {
+                    // Matches "Start recording"'s weight above — the label
+                    // carries the meaning here, not the icon (#133).
+                    Text("Stop recording")
+                        .font(.body.weight(.semibold))
+                    if let startedAt {
+                        Text(startedAt, style: .timer)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(Theme.Colors.textSecondary)
+                    }
+                }
+            } icon: {
+                // A plain square, not the ring `stop.circle.fill` drew — the
+                // ring, in the same copper the brand mark uses, read as
+                // Cheerio's own logo rather than a control (maintainer
+                // feedback, #133). Dropping the ring is enough to tell them
+                // apart without giving up a conventional stop glyph.
+                Image(systemName: "stop.fill")
+            }
+        }
+        // Copper, not red — red means failure, and this button appears
+        // because a recording is healthy and in progress, not because
+        // anything went wrong.
+        .tint(Theme.Colors.recording)
+    }
+
+    private func processButton(deadline: Date?, process: @escaping () -> Void) -> some View {
+        Button(action: process) {
+            Label {
+                VStack(alignment: .leading) {
+                    Text("Process now")
+                        .font(.body.weight(.medium))
+                    if let deadline {
+                        // Counts down to the auto-process on its own, and
+                        // tracks the deadline moving as edits extend it.
+                        Text(deadline, style: .timer)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(Theme.Colors.textSecondary)
+                    }
+                }
+            } icon: {
+                Image(systemName: "sparkles")
+            }
         }
     }
 

@@ -26,7 +26,7 @@ struct VoiceEnrollmentPrompt: View {
                 Image(systemName: "person.wave.2")
                     .foregroundStyle(Theme.Colors.accent)
                 VStack(alignment: .leading, spacing: Theme.Space.x1) {
-                    Text("Cheerio can’t name anyone until it’s heard you. Thirty seconds fixes that.")
+                    Text("Read aloud for 30 seconds to help Cheerio recognize your voice.")
                         .chText(.notesBody)
                     Button("Enroll your voice") { showSheet = true }
                         .buttonStyle(.borderless)

@@ -42,23 +42,24 @@ struct RecordingSurfacePreview: View {
         ask dana about the northgate timeline
         """
     @State private var holdKind: MeetingKind = .meeting
+    /// Shared with the sidebar so both fixture timers agree.
     /// Relative to launch rather than a fixed instant: the elapsed timer and the
     /// hold countdown both read from these, and a deadline baked in at build time
     /// would render as an expired hold counting *up*.
-    @State private var startedAt = Date.now.addingTimeInterval(-8 * 60 - 12)
-    @State private var holdDeadline = Date.now.addingTimeInterval(4 * 60)
+    static let startedAt = Date.now.addingTimeInterval(-8 * 60 - 12)
+    static let holdDeadline = Date.now.addingTimeInterval(4 * 60)
 
     var body: some View {
         RecordingSurface(
             state: variant == .holding ? .holding : .recording,
             meeting: RecordingPreviewFixture.meeting,
             processingPhaseLabel: nil,
-            startedAt: startedAt,
+            startedAt: Self.startedAt,
             liveLines: RecordingPreviewFixture.lines,
             // Capture is over in `.holding`, so nothing is still forming — the
             // italicized partial line belongs to the recording state only.
             volatileLine: variant == .holding ? nil : RecordingPreviewFixture.volatileLine,
-            holdDeadline: variant == .holding ? holdDeadline : nil,
+            holdDeadline: variant == .holding ? Self.holdDeadline : nil,
             // On in the recording variant because the banner is otherwise audited
             // nowhere: it shows once ever, on a real first recording after a
             // skipped enrollment.

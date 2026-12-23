@@ -49,6 +49,11 @@ public enum Theme {
             .timingCurve(curve, duration: duration)
         }
 
+        /// A nil animation keeps programmatic scrolls and state changes immediate.
+        public static func animation(_ duration: Double = standard, reduceMotion: Bool) -> Animation? {
+            reduceMotion ? nil : animation(duration)
+        }
+
         /// The only moment in the app worth animating: chips arriving when
         /// identification finishes. A settling, not a reveal.
         public static let chipsArriving = animation(standard)
@@ -57,6 +62,12 @@ public enum Theme {
     // MARK: Layout constants that were once magic numbers
 
     public enum Layout {
+        /// Keep the reading column bounded as the library window grows.
+        public static let readingWidth: CGFloat = 704
+        public static let settingsWidth: CGFloat = 520
+        public static let notesLeading: CGFloat = 4
+        public static let sidebarWidth: CGFloat = 300
+
         /// The transcript speaker rail. A *minimum*, never a fixed width — a
         /// pinned 72 pt clips at larger Dynamic Type sizes.
         public static let speakerRailMinWidth: CGFloat = 72
@@ -90,6 +101,6 @@ private struct CheerioAnimation<V: Equatable>: ViewModifier {
     let value: V
 
     func body(content: Content) -> some View {
-        content.animation(reduceMotion ? nil : Theme.Motion.animation(duration), value: value)
+        content.animation(Theme.Motion.animation(duration, reduceMotion: reduceMotion), value: value)
     }
 }

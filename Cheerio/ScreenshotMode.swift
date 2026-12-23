@@ -174,8 +174,8 @@ enum ScreenshotMode {
             .flatMap(RecordingPreviewVariant.init(rawValue:))
     }
 
-    /// Which appearance the whole app renders in — "light" or "dark" — overriding
-    /// the system setting for this launch only. Absent follows the system, which is
+    /// Light, dark or either increased-contrast appearance, overriding the system
+    /// setting for this launch only. Absent follows the system, which is
     /// what a real launch does.
     ///
     /// Exists for the accessibility audits (`CheerioAccessibilityTests`), which have
@@ -188,6 +188,8 @@ enum ScreenshotMode {
         switch UserDefaults.standard.string(forKey: "screenshotAppearance") {
         case "light": NSAppearance(named: .aqua)
         case "dark": NSAppearance(named: .darkAqua)
+        case "contrast": NSAppearance(named: .accessibilityHighContrastAqua)
+        case "contrastDark": NSAppearance(named: .accessibilityHighContrastDarkAqua)
         default: nil
         }
     }

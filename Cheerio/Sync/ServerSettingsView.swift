@@ -7,6 +7,7 @@ struct ServerSettingsView: View {
     @Query(sort: \Meeting.startedAt, order: .reverse) private var meetings: [Meeting]
     @Query private var speakers: [EnrolledSpeaker]
     @State private var address = ""
+    @State private var invalidAddress = false
     @State private var selected = Set<UUID>()
     @State private var showingRecording = false
     @State private var consent = false
@@ -54,22 +55,46 @@ struct ServerSettingsView: View {
                     Button("Disconnect…") { confirmingDisconnect = true }
                         .disabled(!ready)
                 } else {
-                    Text("Connect to a Cheerio server").font(.headline)
-                    Text(
-                        "Enter your Cheerio server’s HTTPS address. You’ll sign in through its identity provider. Uploads start when you opt in."
-                    )
-                    TextField("Server", text: $address, prompt: Text("https://server.example/cheerio/"))
-                        .textFieldStyle(.roundedBorder)
-                    Button("Sign in") { Task { await sync.signIn(address: address) } }
-                        .disabled(address.isEmpty || !ready)
-                    Text(
-                        "Upgrading? Your library and saved callback settings stay on this Mac. Local commands no longer run. Remove the old cheerio-mcp entry in your assistant."
-                    ).font(.caption)
+                    VStack(alignment: .leading, spacing: Theme.Space.x3) {
+                        Text("Connect to a Cheerio server").chText(.documentHeading)
+                        Text(
+                            "Enter the HTTPS address to sign in through your server’s identity provider. Uploads stay off until you opt in."
+                        )
+                        .fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            TextField("Server", text: $address, prompt: Text(verbatim: "https://server.example/cheerio/"))
+                                .textFieldStyle(.roundedBorder)
+                                .labelsHidden()
+                                .accessibilityLabel("Server address")
+                                .onChange(of: address) { invalidAddress = false }
+                            Button("Sign in") {
+                                guard (try? ServerConfiguration.api(for: address)) != nil else {
+                                    invalidAddress = true
+                                    return
+                                }
+                                Task { await sync.signIn(address: address) }
+                            }
+                            .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !ready)
+                        }
+                    }
+                    .padding(.vertical, Theme.Space.x2)
+                    VStack(alignment: .leading, spacing: Theme.Space.x1) {
+                        Text("Upgrading from local commands?").font(.headline)
+                        Text(
+                            "Your library and saved callback settings stay on this Mac. Local commands no longer run. Remove the old cheerio-mcp entry in your assistant."
+                        )
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.vertical, Theme.Space.x2)
                 }
                 if sync.busy {
                     ProgressView().controlSize(.small)
                 }
-                if !sync.status.isEmpty {
+                if invalidAddress {
+                    Text("Enter the HTTPS address of your server. Use the site root or its /cheerio/ path.")
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if !sync.status.isEmpty {
                     Text(sync.status).textSelection(.enabled)
                 }
                 if !sync.idle {
@@ -94,7 +119,7 @@ struct ServerSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 550, height: 520)
+        .frame(width: sync.account == nil ? Theme.Layout.settingsWidth : 550, height: sync.account == nil ? 360 : 520)
         .confirmationDialog("Upload \(selected.count) selected meeting(s) to \(sync.server)?", isPresented: $confirmingUpload) {
             Button("Upload selected") {
                 let ids = Array(selected)
