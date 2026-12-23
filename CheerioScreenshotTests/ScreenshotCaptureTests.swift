@@ -135,15 +135,10 @@ final class ScreenshotCaptureTests: XCTestCase {
         capture(soleWindow(of: app), named: "recording")
     }
 
-    /// The post-meeting holding state (#136) — countdown, kind switch, callback
-    /// decision. The callback command is passed for the same reason the Callback
-    /// tab's shot passes it: the toggle and prompt only render when a trigger
-    /// exists that could run.
     func testRecordingHolding() throws {
         let app = try launchSeeded(
             Self.libraryArguments + [
                 "-screenshotRecordingPreview", "holding",
-                "-transcriptCallbackCommand", #"claude -p "Turn my action items into tasks""#,
             ]
         )
         capture(soleWindow(of: app), named: "recording-holding")
@@ -187,20 +182,11 @@ final class ScreenshotCaptureTests: XCTestCase {
     }
 
     func testSettingsUpdates() throws {
-        try captureSettings(tab: 3, titled: "Updates", named: "settings-updates")
+        try captureSettings(tab: 4, titled: "Updates", named: "settings-updates")
     }
 
-    func testSettingsCallback() throws {
-        try captureSettings(
-            tab: 4,
-            titled: "Callback",
-            named: "settings-callback",
-            extraArguments: ["-transcriptCallbackCommand", #"claude -p "Turn my action items into tasks""#]
-        )
-    }
-
-    func testSettingsAgents() throws {
-        try captureSettings(tab: 5, titled: "Agents", named: "settings-agents")
+    func testSettingsSync() throws {
+        try captureSettings(tab: 3, titled: "Sync", named: "settings-sync")
     }
 
     // MARK: - Onboarding

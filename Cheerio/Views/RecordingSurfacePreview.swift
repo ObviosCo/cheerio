@@ -7,7 +7,7 @@ import SwiftUI
 ///
 /// Two, because they're the two the live surface has that nothing else in the app
 /// repeats: mid-recording, and the post-meeting hold (#136) with its countdown,
-/// kind switch and callback controls. `.finishing` differs from `.recording` only
+/// and kind switch. `.finishing` differs from `.recording` only
 /// by the phase indicator (#173) taking the ring's place and the toolbar button
 /// going disabled, so it would mostly re-audit chrome the system draws.
 enum RecordingPreviewVariant: String {
@@ -42,9 +42,6 @@ struct RecordingSurfacePreview: View {
         ask dana about the northgate timeline
         """
     @State private var holdKind: MeetingKind = .meeting
-    @State private var holdRunsCallback = true
-    @State private var holdTriggerID: UUID?
-    @State private var holdCallbackPrompt = ""
     /// Relative to launch rather than a fixed instant: the elapsed timer and the
     /// hold countdown both read from these, and a deadline baked in at build time
     /// would render as an expired hold counting *up*.
@@ -68,9 +65,6 @@ struct RecordingSurfacePreview: View {
             showsEnrollmentNudge: variant == .recording,
             roughNotes: $roughNotes,
             holdKind: $holdKind,
-            holdRunsCallback: $holdRunsCallback,
-            holdTriggerID: $holdTriggerID,
-            holdCallbackPrompt: $holdCallbackPrompt,
             onProcessNow: {},
             onStop: {},
             onTitleSubmit: {},

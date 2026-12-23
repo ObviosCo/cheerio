@@ -17,6 +17,8 @@ struct VoiceEnrollmentRecorder: View {
     /// decision to the roster's "This is me" button instead.
     var markAsMe = false
     var onSaved: (EnrolledSpeaker) -> Void = { _ in }
+    /// A separate microphone take. No existing voice or meeting excerpt is eligible.
+    var onTeamTake: ((String, Data) -> Void)?
 
     @State private var recorder: VoiceSampleRecorder?
     @State private var capture: MicrophoneCapture?
@@ -86,7 +88,13 @@ struct VoiceEnrollmentRecorder: View {
     private var isMicArmed: Bool { capture != nil }
     private var isSampleLongEnough: Bool { elapsed >= EnrolledSpeaker.recommendedDuration }
 
+    private var stopTitle: String {
+        if onTeamTake != nil { return "Review recording" }
+        return isSampleLongEnough ? "Stop and save" : "Save anyway"
+    }
+
     private var recordingHint: String {
+        if onTeamTake != nil, isSampleLongEnough { return "Ready to review. Recording will stop automatically before 60 seconds." }
         guard !isSampleLongEnough else { return "Long enough — stop whenever you like." }
         let remaining = Int((EnrolledSpeaker.recommendedDuration - elapsed).rounded(.up))
         let who = markAsMe ? "Keep talking" : "Keep them talking"
@@ -113,11 +121,11 @@ struct VoiceEnrollmentRecorder: View {
                         Spacer()
                         // Naming the early exit "Save anyway" makes stopping short a
                         // choice rather than the obvious thing to do.
-                        Button(isSampleLongEnough ? "Stop and save" : "Save anyway") {
+                        Button(stopTitle) {
                             Task { await stopRecording() }
                         }
                         .keyboardShortcut(.defaultAction)
-                        .disabled(isFinalizing)
+                        .disabled(isFinalizing || (onTeamTake != nil && elapsed < 5.1))
                     }
                     ProgressView(value: min(elapsed / EnrolledSpeaker.recommendedDuration, 1))
                     // `StatusLabel`, not a bare `Theme.Colors.success` foreground —
@@ -251,6 +259,10 @@ struct VoiceEnrollmentRecorder: View {
             // Poll the recorder for a live duration readout while capturing.
             while isRecording, !Task.isCancelled {
                 elapsed = await recorder?.duration ?? 0
+                if onTeamTake != nil, elapsed >= 59, !Task.isCancelled {
+                    await stopRecording()
+                    return
+                }
                 try? await Task.sleep(for: .milliseconds(200))
             }
         }
@@ -339,6 +351,21 @@ struct VoiceEnrollmentRecorder: View {
         }
 
         let name = pendingName.trimmingCharacters(in: .whitespaces)
+        if let onTeamTake {
+            defer {
+                try? AudioStorage.removeFile(atRelativePath: relativePath)
+                pendingPath = nil
+                elapsed = 0
+            }
+            do {
+                let url = try AudioStorage.url(forRelativePath: relativePath)
+                let sample = try TeamSample.encode(recording: url)
+                onTeamTake(name, sample)
+            } catch {
+                errorMessage = "Record your own voice for 5–60 seconds, then stop."
+            }
+            return
+        }
         let speaker = EnrolledSpeaker(name: name, audioPath: relativePath, duration: duration)
         // Snapshot exactly who this is about to demote, so a failed save can put
         // back exactly that — not everything in the context. See below for why

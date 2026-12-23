@@ -6,8 +6,7 @@ import Foundation
 public enum DashboardTip: CaseIterable, Equatable, Sendable {
     case headphones
     case enrollTeammates
-    case transcriptReadyCallback
-    case mcpSetup
+    case serverSync
 
     public var text: String {
         switch self {
@@ -16,10 +15,8 @@ public enum DashboardTip: CaseIterable, Equatable, Sendable {
         case .enrollTeammates:
             return
                 "Enroll a teammate's voice in Settings → Participants and their lines come back under their name too."
-        case .transcriptReadyCallback:
-            return "Set a command in Settings → Callback and a finished transcript can hand itself straight to it."
-        case .mcpSetup:
-            return "Cheerio ships a small MCP server — Settings → Agents has what an agent needs to read your meetings."
+        case .serverSync:
+            return "To save finished meeting text on your own Cheerio server, open Settings → Sync."
         }
     }
 

@@ -9,7 +9,7 @@ struct OnboardingWelcomeStepView: View {
             symbol: "waveform",
             title: "Welcome to Cheerio",
             subtitle:
-                "Meeting notes that never leave this Mac. A microphone, system audio, and a voice or two — that's the whole setup, and it takes under a minute."
+                "Meeting notes stay on this Mac by default. To find your notes on another device, connect a Cheerio server in Settings → Sync."
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 OnboardingHighlightRow(symbol: "mic.fill", text: "Records both sides of the call — you and everyone else")

@@ -113,18 +113,8 @@ import Testing
     }
 }
 
-/// Only the pure half of ``ProcessingPlan`` lives here — everything that reads
-/// the live callback settings is in `TranscriptCallbackSettingsTests` instead,
-/// inside the *same* `.serialized` suite as the other tests mutating those
-/// `UserDefaults` keys. A second serialized suite over the same keys wouldn't be
-/// safe: `.serialized` only orders tests within one suite, and two suites still
-/// run concurrently with each other.
+/// Legacy processing markers must still decode without enabling commands.
 @Suite struct ProcessingPlanTests {
-    @Test func blankPromptTrimsToNil() {
-        #expect(ProcessingPlan(runCallback: true, callbackPrompt: "  \n ").trimmedCallbackPrompt == nil)
-        #expect(ProcessingPlan(runCallback: true, callbackPrompt: " focus on budget ").trimmedCallbackPrompt == "focus on budget")
-    }
-
     @Test func aPlanSavedBeforeTriggersExistedStillDecodes() throws {
         // A crash-recovery row written by a pre-#137 build carries no
         // `triggerID`; it has to come back as "the default trigger", not fail

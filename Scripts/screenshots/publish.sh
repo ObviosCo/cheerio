@@ -24,7 +24,7 @@ OUT="${HERE}/out"
 IMG="${ROOT}/site/img"
 
 # The figures site/index.html references, by capture name.
-PUBLISHED=(library library-transcript onboarding-voice settings-callback)
+PUBLISHED=(library library-transcript onboarding-voice)
 
 if command -v magick >/dev/null 2>&1; then
     optimize() { magick "$1" -strip -colors 256 "PNG8:$2"; }

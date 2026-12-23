@@ -38,9 +38,6 @@ struct RecordingView: View {
             // The `hold*` accessors, not the meeting's fields directly, so every
             // edit also counts as holding activity — see `CaptureSession.holdKind`.
             holdKind: $session.holdKind,
-            holdRunsCallback: $session.holdRunsCallback,
-            holdTriggerID: $session.holdTriggerID,
-            holdCallbackPrompt: $session.holdCallbackPrompt,
             onProcessNow: { Task { await session.confirmProcessing(context: context) } },
             onStop: { Task { await session.stop(context: context) } },
             onTitleSubmit: { try? context.save() },
@@ -50,11 +47,7 @@ struct RecordingView: View {
         // Every edit surface this view keeps live through `.holding` counts as
         // holding activity — the scratchpad, the title field, and the participant
         // roster all restart the grace window, or auto-processing could cut off a
-        // rename mid-word and ship the callback a partial title. All no-ops
-        // outside `.holding` (the session guards), so none need their own state
-        // check. The kind picker and callback controls don't need observers here:
-        // they already route through the session's `hold*` accessors, which record
-        // activity themselves.
+        // rename mid-word. The kind picker updates the deadline through holdKind.
         .onChange(of: session.roughNotes) {
             session.recordHoldActivity()
         }

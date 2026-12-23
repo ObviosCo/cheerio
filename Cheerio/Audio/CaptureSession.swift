@@ -19,9 +19,9 @@ final class CaptureSession {
         case preparingModel
         case recording
         /// Capture has fully stopped and the transcript is saved, but processing
-        /// (diarization, enhancement, the callback) hasn't been claimed yet — the
+        /// (diarization and enhancement) hasn't been claimed yet — the
         /// post-meeting holding state, issue #136. The user can still edit rough
-        /// notes, the meeting kind, and the callback controls; ``confirmProcessing(context:)``
+        /// notes and meeting kind. ``confirmProcessing(context:)``
         /// or the grace deadline (``holdDeadline``) moves on to `.finishing`.
         /// Never entered when `ProcessingHoldDuration` is `.off` or the recording
         /// is a directive — those go straight from `.recording` to `.finishing`,
@@ -50,6 +50,7 @@ final class CaptureSession {
     var startFailure: StartFailure?
 
     private(set) var state: State = .idle
+    var onMeetingFinished: ((Meeting) -> Void)?
     private(set) var meeting: Meeting?
     /// The meeting from the last completed recording, kept after ``meeting`` is
     /// cleared so the UI can show its notes once we're idle again.
@@ -79,7 +80,7 @@ final class CaptureSession {
     enum ProcessingPhase: Comparable {
         /// Marked, but not inside a stage that names itself: recovery's
         /// claim-to-pipeline stretch, and the tail of `.finishing` where capture
-        /// is stopping before ``process(meeting:plan:context:)`` is entered.
+        /// is stopping before ``process(meeting:context:)`` is entered.
         case preparing
         /// Reading a retained recording back through the transcriber — the repair
         /// pass in `ChannelRetranscription` (issue #14). Ahead of speaker
@@ -118,7 +119,7 @@ final class CaptureSession {
     }
 
     /// Meetings with a mutation in flight — the processing pipeline itself (which
-    /// marks the meeting for the duration of ``process(meeting:plan:context:)``),
+    /// marks the meeting for the duration of ``process(meeting:context:)``),
     /// launch recovery's claim-to-pipeline stretch, and `MeetingDetailView`'s
     /// manual "Re-identify speakers" button.
     ///
@@ -181,7 +182,7 @@ final class CaptureSession {
     /// length of a call. What it adds instead is `.finishing`: capture is over and
     /// the pipeline is what's left, so this session's own meeting reads as busy
     /// from the moment ``stop(context:)`` starts winding capture down, not only
-    /// once ``process(meeting:plan:context:)`` takes its mark a few awaits later.
+    /// once ``process(meeting:context:)`` takes its mark a few awaits later.
     func processingPhase(for meeting: Meeting) -> ProcessingPhase? {
         if let mark = processingMeetings[meeting.persistentModelID] {
             return mark.phase ?? .preparing
@@ -323,14 +324,8 @@ final class CaptureSession {
     /// update's `isFinal` is true, and this loop only ever saves what's already in
     /// the context — ``volatileLine``, the line currently being spoken, is never
     /// inserted at all, so a reader doesn't see it on this cadence or any other; it
-    /// appears only once transcription finalizes it. For what this does bound, the
-    /// interval is a trade between two readers: a second process (the MCP helper)
-    /// watching an in-progress meeting sees each finalized line within this long of
-    /// it finalizing, and a shorter interval spends more disk I/O contending with
-    /// the same context transcription is inserting into. Two seconds is short
-    /// enough that "in progress" reads as live, long enough that it coalesces the
-    /// common case of both channels finalizing a line within the same second or two
-    /// of each other into one save instead of two.
+    /// appears only once transcription finalizes it. Two seconds bounds crash
+    /// loss while coalescing saves from both channels.
     private static let checkpointInterval: Duration = .seconds(2)
     /// When the current recording began, for the elapsed-time readout.
     private(set) var startedAt: Date?
@@ -470,10 +465,7 @@ final class CaptureSession {
         // — `context` is the environment's `ModelContext` (every call site reaches
         // `start(context:)` through `@Environment(\.modelContext)` or
         // `ModelContainer.mainContext`, neither of which this app ever opts out of
-        // SwiftData's default `autosaveEnabled = true` for; contrast
-        // `MeetingQueryService.makeContext()` in CheerioKit, which sets
-        // `autosaveEnabled = false` explicitly because *that* context must never
-        // write on its own). Inserting early and only deferring the explicit save
+        // SwiftData's autosave). Inserting early and only deferring the explicit save
         // still leaves the meeting sitting in this autosaving context's pending
         // changes across every `await` between here and there — any of which can
         // let the run loop service something that trips autosave before this
@@ -484,11 +476,7 @@ final class CaptureSession {
         // event gets a chance to write an incomplete recording to disk before this
         // function decides to.
         //
-        // `stableID` is read here rather than left to backfill lazily, so the row
-        // that lands on disk already carries the same identifier
-        // `fireTranscriptReadyCallback` will hand out later — a reader that saw
-        // this meeting mid-call and one that sees it after `stop()` need to agree
-        // it's the same meeting.
+        // Persist one stable identity for the library, notifications and sync.
         context.insert(meeting)
         _ = meeting.stableID
         do {
@@ -742,7 +730,7 @@ final class CaptureSession {
             // holding state is entered, because the plan on disk is the whole
             // recovery contract: a quit or crash from here on leaves a row that
             // `resumeInterruptedProcessing` recognizes and processes next launch.
-            meeting.pendingProcessingPlan = ProcessingPlan.makeDefault(for: meeting.kind)
+            meeting.pendingProcessingPlan = ProcessingPlan()
             do {
                 try context.save()
                 beginHolding(gracePeriod: gracePeriod, context: context)
@@ -756,14 +744,13 @@ final class CaptureSession {
                 // marker to be safe. Losing the review window costs a
                 // convenience; risking the meeting would cost the meeting. The
                 // plan is cleared first so a *later* autosave can't land the
-                // marker mid-processing and set up next launch to process — and
-                // fire the callback for — this meeting a second time.
+                // marker mid-processing and cause a second pass on launch.
                 meeting.pendingProcessingPlan = nil
                 log.error("Couldn't persist the processing hold; processing immediately instead: \(error)")
             }
         }
 
-        await process(meeting: meeting, plan: nil, context: context)
+        await process(meeting: meeting, context: context)
         concludeSession(context: context)
     }
 
@@ -819,7 +806,7 @@ final class CaptureSession {
         await completeHold(context: context, cancellingCountdown: true)
     }
 
-    /// An edit landed in the holding UI — rough notes, kind, callback controls —
+    /// An edit landed in the holding UI — rough notes or kind —
     /// so the grace window restarts (it measures idle time, not total time; see
     /// ``ProcessingHoldWindow/recordActivity(at:)``) and the notes are re-synced
     /// onto the meeting. That sync is what keeps a quit mid-hold from losing
@@ -835,53 +822,7 @@ final class CaptureSession {
         meeting?.roughNotes = roughNotes
     }
 
-    /// The holding state's callback toggle, routed through the session (rather
-    /// than the view binding the meeting's plan directly) so every edit also
-    /// counts as activity for the grace window. False when nothing is held, which
-    /// no visible control ever reads — the holding UI only exists in `.holding`.
-    var holdRunsCallback: Bool {
-        get { meeting?.pendingProcessingPlan?.runCallback ?? false }
-        set {
-            guard state == .holding else { return }
-            meeting?.pendingProcessingPlan?.runCallback = newValue
-            recordHoldActivity()
-        }
-    }
-
-    /// See ``holdRunsCallback`` — same routing, for which trigger the callback
-    /// runs (issue #137). The getter resolves through the *same* fallback the
-    /// fire decision uses (`TranscriptCallbackSettings.trigger(for:)`) rather
-    /// than returning the plan's raw id: Settings can delete the chosen trigger
-    /// mid-hold, and a raw stale id would leave the picker showing no selection
-    /// while the default is what would actually fire — the UI must show the
-    /// effective choice, not the recorded one. Before anything is chosen it
-    /// reads as the default trigger for the same reason: the picker opens on
-    /// what will actually run. Once set, the concrete id rides the plan to
-    /// processing (and through a crash, like every other plan field).
-    var holdTriggerID: UUID? {
-        get { TranscriptCallbackSettings.trigger(for: meeting?.pendingProcessingPlan)?.id }
-        set {
-            guard state == .holding else { return }
-            meeting?.pendingProcessingPlan?.triggerID = newValue
-            recordHoldActivity()
-        }
-    }
-
-    /// See ``holdRunsCallback`` — same routing, for the per-meeting prompt.
-    var holdCallbackPrompt: String {
-        get { meeting?.pendingProcessingPlan?.callbackPrompt ?? "" }
-        set {
-            guard state == .holding else { return }
-            meeting?.pendingProcessingPlan?.callbackPrompt = newValue
-            recordHoldActivity()
-        }
-    }
-
-    /// See ``holdRunsCallback`` — same routing, for the meeting kind. This window
-    /// is exactly when changing kind is cheap: no notes exist yet to go stale
-    /// (the regeneration concern ``Meeting/toggleKind()`` documents), and every
-    /// downstream consumer of kind — the summarizer's future prompt seam, the
-    /// callback scope, the export — reads it after this.
+    /// Let a kind change restart the review window before local processing.
     var holdKind: MeetingKind {
         get { meeting?.kind ?? .meeting }
         set {
@@ -911,7 +852,7 @@ final class CaptureSession {
         // before any work runs. That ordering makes processing at-most-once: a
         // crash mid-processing finds no plan on disk and leaves the meeting
         // transcript-only — the same outcome a crash mid-`.finishing` has always
-        // had — never a second processing pass, and never a callback fired twice,
+        // had — never a second processing pass
         // on relaunch.
         let plan = meeting.pendingProcessingPlan
         meeting.pendingProcessingPlan = nil
@@ -922,7 +863,7 @@ final class CaptureSession {
             // The claim didn't land, so processing doesn't start. A meeting that
             // stays visibly held — the deadline retries a window from now, and
             // "Process Now" stays clickable — beats one that processes now and
-            // may process (and fire its callback) again after a crash; and if
+            // may process again after a crash; and if
             // the save never recovers, a quit still leaves the persisted plan
             // for the next launch, so the meeting can't be stranded. Restore the
             // plan so the row, the UI, and a later checkpoint save all agree.
@@ -943,17 +884,13 @@ final class CaptureSession {
         checkpointTask = nil
         state = .finishing
 
-        await process(meeting: meeting, plan: plan, context: context)
+        await process(meeting: meeting, context: context)
         concludeSession(context: context)
     }
 
-    /// Diarization → enhancement → auto-title → save → callback → notification:
-    /// the one processing pipeline, shared by the zero-touch stop path, the
-    /// holding state's exit, and launch recovery of a hold a previous run left
-    /// behind. `plan` is the holding state's decisions when there was one; nil is
-    /// the zero-touch path, which defers to the global callback settings exactly
-    /// as before.
-    private func process(meeting: Meeting, plan: ProcessingPlan?, context: ModelContext) async {
+    /// The same local pipeline runs after stop, review and recovery. Recovery
+    /// never schedules an export, even for a legacy plan requesting a command.
+    private func process(meeting: Meeting, context: ModelContext) async {
         // Marked for the whole pipeline, on every path: once the plan is cleared
         // (or was never set — the zero-touch path), nothing on the *row* says
         // this meeting's audio is still needed, and a retention purge is free to
@@ -1009,62 +946,26 @@ final class CaptureSession {
             // Transcript-only fallback: meeting remains useful without notes.
         }
 
-        // Same readiness point as the callback below, one step earlier: after
-        // diarization and enhancement (so the excerpt this reads carries
-        // speaker labels), before the save and the callback (so both carry
-        // whatever title comes out of this, not the timestamp it started
-        // with). Gated on `shouldAutoTitle` so a calendar title or an
-        // in-meeting rename (RecordingView) is never a candidate.
+        // Title after attribution. Leave manual and calendar titles alone.
         if meeting.shouldAutoTitle {
             await autoTitle(meeting: meeting, context: context)
         }
-        // Re-synced here, not just at the top of the stop path: the callback below
-        // builds its `MeetingExport` from `meeting` as saved by the line right
-        // after this one, and diarization and enhancement — both awaits — sit
-        // between the earlier copy and this point, during which the notes editor
-        // (live through `.finishing`) can still run a keystroke's binding setter.
-        //
-        // This is the *last* copy that's needed, not just the latest: from here
-        // to the caller's `meeting = nil`, nothing suspends —
-        // `fireTranscriptReadyCallback`, `notifyNotesReady`, and
-        // `AudioRetentionService.purge` are all synchronous, and `CaptureSession`
-        // is `@MainActor` — so nothing else can run a keystroke's binding setter
-        // in between. A copy repeated at the end would be dead code today. If a
-        // future `await` lands anywhere in that stretch, *that's* what needs a
-        // copy after it, not a blind one at the bottom.
+        // Include edits made during the awaits above. Keep this final save,
+        // completion and the caller’s teardown on the same main actor turn.
         if meeting == self.meeting {
             meeting.roughNotes = roughNotes
         }
-        try? context.save()
-
-        // The transcript is "ready" — issue #26's callback contract — right
-        // here, and nowhere else: capture has stopped, diarization has run
-        // (`catch` above notwithstanding — a failed pass still leaves the
-        // channel-only labels, which is what a callback fired any earlier
-        // would have shipped anyway), and enhancement has run or conclusively
-        // failed. Firing before this point would hand the callback worse
-        // speaker attribution than the app itself ends up showing, and labels
-        // are exactly what the owner-attributed action items depend on. The
-        // holding state moved this point later still, deliberately — see issue
-        // #136 — but never earlier.
-        fireTranscriptReadyCallback(for: meeting, plan: plan, context: context)
-
-        // Same definition of "ready" as the callback above, and deliberately
-        // *after* it: this only enqueues a banner, and nothing about a
-        // notification may delay, gate, or fail the callback that external
-        // tooling waits on. It returns immediately — see `notifyNotesReady`,
-        // which does the posting on its own task — and suppresses itself when the
-        // app is already on screen, since by the time this returns the window has
-        // selected the finished meeting anyway.
-        //
-        // `stableID` is safe to read here: the callback above persisted it, and
-        // on the path where that save failed the id still exists in memory, so
-        // the notification is at worst pointing at a meeting whose id a crash
-        // before the next autosave would change.
-        NotificationService.shared.notifyNotesReady(title: meeting.title, meetingID: meeting.stableID)
+        let id = meeting.stableID
+        do {
+            try context.save()
+            if meeting == self.meeting { onMeetingFinished?(meeting) }
+        } catch {
+            log.error("Could not save finished meeting. Skipping sync: \(error)")
+        }
+        NotificationService.shared.notifyNotesReady(title: meeting.title, meetingID: id)
     }
 
-    /// The rough notes ``process(meeting:plan:context:)`` should feed the
+    /// The rough notes ``process(meeting:context:)`` should feed the
     /// summarizer: the session's live property for the meeting this session is
     /// actively finishing (the editor stays bound to it through `.finishing`, so
     /// it's fresher than the row), and the persisted row for a recovered meeting,
@@ -1100,15 +1001,7 @@ final class CaptureSession {
     /// crash mid-hold. Called once, from `CheerioApp.init()`'s launch task, after
     /// `StorageMigration.closeAbandonedRecordings` has run.
     ///
-    /// The choice this encodes: recovery *processes*, it never re-opens the
-    /// holding window. The plan persisted at hold entry (plus whatever notes and
-    /// kind edits autosave carried to disk) is treated as the user's final word —
-    /// including their callback decision, which is honored as saved. Re-offering
-    /// the hold on launch would mean a meeting whose owner never relaunches stays
-    /// un-summarized indefinitely, which is exactly the "stuck meeting" this
-    /// state machine promises can't happen; processing with the saved inputs
-    /// loses nothing except the chance to keep editing, which the quit already
-    /// spent.
+    /// Resume local processing with saved notes and kind. Ignore legacy commands.
     ///
     /// Doesn't touch session state: this runs meetings that aren't ``meeting``,
     /// concurrently with whatever the session might start doing, and marks each
@@ -1136,8 +1029,7 @@ final class CaptureSession {
             // Same claim discipline as `completeHold`, for the same reason: the
             // cleared plan must be durable before any work runs, or a crash
             // mid-recovery would leave the plan on the row and the launch after
-            // this one would process — and fire the callback for — the same
-            // meeting again. If the claim can't be saved, the row is left intact
+            // this one would process the same meeting again. Leave a failed claim intact
             // for a future launch instead: deferred processing beats double
             // processing.
             let plan = meeting.pendingProcessingPlan
@@ -1150,7 +1042,7 @@ final class CaptureSession {
                 continue
             }
             log.notice("Processing a meeting a previous run left holding")
-            await process(meeting: meeting, plan: plan, context: context)
+            await process(meeting: meeting, context: context)
         }
         guard !pending.isEmpty else { return }
         // The sweep these meetings were shielded from while held (the pending
@@ -1166,35 +1058,6 @@ final class CaptureSession {
         } catch {
             log.error("Audio retention purge after recovery failed: \(error)")
         }
-    }
-
-    /// See the call site in ``process(meeting:plan:context:)`` for exactly which
-    /// point in the pipeline this is — this function only builds the export and
-    /// hands it to the runner, it doesn't decide when "ready" is.
-    private func fireTranscriptReadyCallback(for meeting: Meeting, plan: ProcessingPlan?, context: ModelContext) {
-        // Touch `stableID` and save *before* building the export, not as part of it.
-        // `Meeting.export` reads `stableID`, which backfills `uuid` on a meeting
-        // recorded before that field existed — and the save above already happened,
-        // so that backfill would otherwise sit unsaved in memory. The callback is
-        // about to hand that UUID to an external consumer as CHEERIO_MEETING_ID; if
-        // the app quit before the next autosave, the meeting would come back with a
-        // *different* ID and the consumer's reference would point at nothing.
-        // Persist it first, then publish it.
-        _ = meeting.stableID
-        do {
-            try context.save()
-        } catch {
-            // And if that save fails, don't fire at all. A callback carrying an ID
-            // that may not survive a relaunch is worse than no callback: the
-            // consumer files away a reference that quietly points at nothing,
-            // whereas a callback that never ran is a visible no-op the user can
-            // retry from Settings.
-            log.error("Couldn't persist the meeting ID for the transcript-ready callback; not firing: \(error)")
-            return
-        }
-
-        let ownerNames = SpeakerLabeling.ownerNames(context: context)
-        TranscriptReadyRunner.fireIfNeeded(export: meeting.export(ownerNames: ownerNames), plan: plan)
     }
 
     /// Generates and applies a title for a meeting that's still on its placeholder

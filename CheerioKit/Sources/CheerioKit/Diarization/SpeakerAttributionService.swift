@@ -90,7 +90,7 @@ public actor SpeakerAttributionService {
             let speaker = try diarizer.enrollSpeaker(withAudio: enrollmentSamples, named: enrollment.name)
             if speaker == nil {
                 log.error(
-                    "Couldn't enroll \(enrollment.name, privacy: .public) — no speech detected in \(enrollment.audioFile.lastPathComponent, privacy: .public)"
+                    "No speech detected in a voice sample"
                 )
             }
         }
@@ -121,7 +121,7 @@ public actor SpeakerAttributionService {
         let turns = Self.turns(from: timeline)
 
         let named = Set(timeline.speakers.values.compactMap(\.name))
-        log.notice("Named speakers: \(named.sorted().joined(separator: ", "), privacy: .public)")
+        log.notice("Named speakers: \(named.count, privacy: .public)")
 
         log.notice("Diarized \(audioFile.lastPathComponent, privacy: .public): \(turns.count, privacy: .public) turns")
         return turns

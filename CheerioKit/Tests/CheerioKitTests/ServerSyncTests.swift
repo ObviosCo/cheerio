@@ -1,0 +1,214 @@
+import Foundation
+import SwiftData
+import Testing
+
+@testable import CheerioKit
+
+@Suite struct ServerSyncTests {
+    private var config: ServerConfiguration {
+        ServerConfiguration(
+            issuer: URL(string: "https://login.example/staff")!,
+            authorizationEndpoint: URL(string: "https://login.example/oauth/authorize")!,
+            tokenEndpoint: URL(string: "https://login.example/oauth/token")!,
+            resource: URL(string: "https://team.example/cheerio/api")!, clientId: "meeting-sync-client",
+            scope: "offline_access meetings:write")
+    }
+
+    @Test func discoveryPinsBothOrigins() throws {
+        let api = try ServerConfiguration.api(for: "https://team.example/cheerio/")
+        #expect(api == config.resource)
+        try config.validate(api: api)
+        for address in [
+            "http://team.example", "https://x@team.example", "https://team.example/other",
+            "https://team.example/?fake=x", "https://team.example#other", "https://team.example/%2e%2e",
+        ] {
+            #expect(throws: SyncError.invalidServer) { try ServerConfiguration.api(for: address) }
+        }
+        #expect(throws: SyncError.invalidServer) {
+            try config.validate(api: URL(string: "https://another.example/cheerio/api")!)
+        }
+        let foreign = ServerConfiguration(
+            issuer: config.issuer, authorizationEndpoint: config.authorizationEndpoint,
+            tokenEndpoint: URL(string: "https://other.example/token")!, resource: config.resource, clientId: config.clientId,
+            scope: config.scope)
+        #expect(throws: SyncError.invalidServer) { try foreign.validate(api: api) }
+    }
+
+    @Test func oneTimeCallbackMustMatchTheSession() throws {
+        let flow = ServerAuthorization()
+        let other = ServerAuthorization()
+        #expect(flow.state != other.state)
+        #expect(flow.verifier != other.verifier)
+        #expect(flow.verifier.count == 43)
+        let start = try flow.start(config)
+        let query = URLComponents(url: start, resolvingAgainstBaseURL: false)!.queryItems!
+        #expect(query.first { $0.name == "code_challenge_method" }?.value == "S256")
+        #expect(query.first { $0.name == "client_id" }?.value == "meeting-sync-client")
+        #expect(query.first { $0.name == "scope" }?.value == "offline_access meetings:write")
+        #expect(query.first { $0.name == "resource" }?.value == config.resource.absoluteString)
+        #expect(query.first { $0.name == "state" }?.value == flow.state)
+        #expect(!start.absoluteString.contains(flow.verifier))
+        let raw = ServerAuthorization.callback + "?code=a%2Bb&state=" + flow.state
+        let code = try flow.code(from: URL(string: raw)!, issuer: config.issuer)
+        #expect(String(decoding: ServerAuthorization.form(["code": code]), as: UTF8.self) == "code=a%2Bb")
+        for invalid in [
+            raw + "&code=c", raw + "&state=x", raw + "&error=denied", raw + "#fragment",
+            raw + "&iss=https://other.example", raw.replacingOccurrences(of: flow.state, with: other.state),
+            raw.replacingOccurrences(of: "/oauth/", with: "//host/oauth/"),
+        ] {
+            #expect(throws: SyncError.signIn) { try flow.code(from: URL(string: invalid)!, issuer: config.issuer) }
+        }
+    }
+
+    @Test func discoveryCanChooseTheClientAndScope() throws {
+        let payload = """
+            {
+                "issuer": "https://login.example/staff",
+                "authorizationEndpoint": "https://login.example/oauth/authorize",
+                "tokenEndpoint": "https://login.example/oauth/token",
+                "resource": "https://team.example/cheerio/api",
+                "clientId": "registered+client",
+                "scope": "openid provider+sync"
+            }
+            """
+        let configured = try JSONDecoder().decode(ServerConfiguration.self, from: Data(payload.utf8))
+        try configured.validate(api: config.resource)
+        let start = try ServerAuthorization().start(configured)
+        let query = try #require(URLComponents(url: start, resolvingAgainstBaseURL: false))
+        #expect(query.queryItems?.first { $0.name == "client_id" }?.value == "registered+client")
+        #expect(query.queryItems?.first { $0.name == "scope" }?.value == "openid provider+sync")
+        #expect(query.percentEncodedQuery?.contains("client_id=registered%2Bclient") == true)
+        #expect(query.percentEncodedQuery?.contains("scope=openid%20provider%2Bsync") == true)
+
+        var fields = try #require(JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: String])
+        fields.removeValue(forKey: "scope")
+        let missingScope = try JSONEncoder().encode(fields)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(ServerConfiguration.self, from: missingScope) }
+    }
+
+    @Test func invalidClientAndScopeCannotBeDiscovered() throws {
+        for (id, scope) in [
+            ("", "openid"),
+            ("  ", "openid"),
+            ("client\nother", "openid"),
+            ("client", ""),
+            ("client", "openid\nother"),
+            ("client", "openid  other"),
+            ("client", "openid \"other\""),
+        ] {
+            let invalid = ServerConfiguration(
+                issuer: config.issuer, authorizationEndpoint: config.authorizationEndpoint,
+                tokenEndpoint: config.tokenEndpoint, resource: config.resource,
+                clientId: id, scope: scope)
+            #expect(throws: SyncError.invalidServer) { try invalid.validate(api: config.resource) }
+        }
+    }
+
+    @Test func completionQueueDoesNotBackfillOrOverwrite() throws {
+        let meeting = Meeting(title: "Fixture")
+        let id = UUID()
+        meeting.uuid = id
+        let now = meeting.startedAt
+        var ledger = MeetingSyncLedger()
+        ledger.finished(meeting)
+        #expect(ledger.pending.isEmpty)
+        ledger.enable(at: now)
+        ledger.finished(meeting)
+        meeting.endedAt = now
+        meeting.kind = .directive
+        ledger.finished(meeting)
+        meeting.kind = .meeting
+        meeting.wasAbandoned = true
+        ledger.finished(meeting)
+        meeting.wasAbandoned = false
+        ledger.enable(at: now.addingTimeInterval(1))
+        ledger.finished(meeting)
+        #expect(ledger.pending.isEmpty)
+        ledger.enable(at: now)
+        meeting.kindRaw = "unknown"
+        ledger.finished(meeting)
+        meeting.kind = .meeting
+        meeting.pendingProcessingPlan = ProcessingPlan(runCallback: true, callbackPrompt: "legacy")
+        ledger.finished(meeting)
+        #expect(ledger.pending.isEmpty)
+        meeting.pendingProcessingPlan = nil
+        ledger.finished(meeting)
+        ledger.finished(meeting)
+        let data = try JSONEncoder().encode(ledger)
+        ledger = try JSONDecoder().decode(MeetingSyncLedger.self, from: data)
+        #expect(ledger.pending == [id])
+        ledger.accepted(id, version: 2)
+        ledger.conflict(id)
+        ledger.finished(meeting)
+        #expect(ledger.pending.isEmpty)
+        #expect(ledger.versions[id] == 2)
+        #expect(ledger.conflicts.contains(id))
+        meeting.uuid = UUID()
+        ledger.finished(meeting)
+        ledger.enable(at: nil)
+        #expect(ledger.pending.isEmpty)
+    }
+
+    @Test func rejectedMeetingDoesNotBlockQueueAndCanBeReselected() throws {
+        let rejected = UUID()
+        let next = UUID()
+        var ledger = MeetingSyncLedger()
+        ledger.enable(at: .distantPast)
+        for id in [rejected, next] {
+            let entry = Meeting(title: "Synthetic")
+            entry.uuid = id
+            entry.endedAt = .now
+            ledger.finished(entry)
+        }
+        ledger.reject(rejected)
+        #expect(ledger.pending == [next])
+        #expect(ledger.rejected == [rejected])
+
+        ledger = try JSONDecoder().decode(MeetingSyncLedger.self, from: JSONEncoder().encode(ledger))
+        #expect(ledger.pending == [next])
+        #expect(ledger.rejected == [rejected])
+        ledger.accepted(rejected, version: 1)
+        #expect(ledger.rejected.isEmpty)
+        #expect(ledger.pending == [next])
+    }
+
+    @MainActor
+    @Test func downloadPreservesLocalWorkAndTreatsRemoteActionsAsUntrusted() throws {
+        let container = try ModelContainer(
+            for: Meeting.self, TranscriptSegment.self, EnrolledSpeaker.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = container.mainContext
+        let original = Meeting(title: "Synthetic meeting")
+        original.endedAt = .now
+        original.roughNotes = "Remote"
+        original.segments = [TranscriptSegment(channel: .me, text: "Test", startTime: 0, endTime: 1)]
+        original.actionItems = [ActionItem(text: "Review", isOwner: true, disposition: .actionable)]
+        let value = original.export(ownerNames: [])
+        let id = try value.importIfAbsent(in: context)
+        #expect(id == value.uuid)
+        let all = try context.fetch(FetchDescriptor<Meeting>())
+        let item = try #require(all.first)
+        #expect(item.segments.first?.text == "Test")
+        #expect(item.audioDirectory == nil)
+        #expect(item.actionItems.first?.disposition == .followUp)
+        item.roughNotes = "Local work"
+        #expect(throws: SyncError.duplicate) { try value.importIfAbsent(in: context) }
+        let copy = try value.importIfAbsent(in: context, asCopy: true)
+        #expect(copy != id)
+        #expect(item.roughNotes == "Local work")
+        #expect(try context.fetchCount(FetchDescriptor<Meeting>()) == 2)
+    }
+
+    @Test func syntheticVoiceIsBoundedAndCanPrimeTheLocalReader() throws {
+        for size in [0, 159_998, 160_001, TeamSample.maximumBytes + 2] {
+            #expect(throws: SyncError.voice) { try TeamSample.validate(Data(count: size)) }
+        }
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".caf")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let pcm = Data(repeating: 4, count: 6 * 32_000)
+        try TeamSample.save(pcm, to: file)
+        let result = try TeamSample.encode(recording: file)
+        #expect(result.count == pcm.count)
+        #expect(result.contains { $0 != 0 })
+    }
+}

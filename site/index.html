@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cheerio: free meeting notes for macOS that know who said what</title>
-<meta name="description" content="Free, open-source meeting notes for macOS. No bot joins the call, nothing is uploaded, and the people talking come back with names. Records, transcribes and writes up every meeting on your own Mac.">
+<meta name="description" content="Free, open-source meeting notes for macOS. No bot joins the call, transcription runs on your Mac, and the people talking come back with names. Records, transcribes and writes up every meeting on your own Mac.">
 <link rel="icon" href="logo/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="site.css">
 <meta property="og:title" content="Cheerio: free meeting notes that know who said what">
-<meta property="og:description" content="No bot joins the call, nothing is uploaded, and the people talking come back with names. Free and MIT-licensed, for macOS on Apple Silicon.">
+<meta property="og:description" content="No bot joins the call, transcription runs on your Mac, and the people talking come back with names. Free and MIT-licensed, for macOS on Apple Silicon.">
 <meta property="og:image" content="https://obviosco.github.io/cheerio/img/social-card.png">
 <meta property="og:type" content="website">
 </head>
@@ -23,6 +23,7 @@
       <ul>
         <li><a href="./" aria-current="page">Overview</a></li>
         <li><a href="download.html">Download</a></li>
+        <li><a href="server.html">Server preview</a></li>
         <li><a href="faq.html">FAQ</a></li>
         <li><a href="releases.html">Release notes</a></li>
         <li><a href="https://github.com/ObviosCo/cheerio">GitHub</a></li>
@@ -60,10 +61,11 @@
   <section class="section">
     <div class="wrap stack stack--6">
       <h1 class="claim">Free meeting notes that know who said what.</h1>
-      <p class="lede">No bot joins the call. Cheerio records the meeting straight off your Mac's audio, transcribes it, names the people talking, and writes it up against the rough notes you typed. There's no pipeline. Nothing to upload, no queue, no service that has to be up. All of it runs on the machine in front of you.</p>
+      <p class="lede">Cheerio records both sides of the call, puts names to voices and turns your rough notes into a write-up. It all happens on your Mac. No bot joins the call.</p>
       <div class="stack stack--3">
         <p class="button-row"><a class="button button--primary" id="download-primary" href="https://github.com/ObviosCo/cheerio/releases/download/v26.11.1/Cheerio-26.11.1.dmg">Download for macOS</a><a class="button button--secondary" href="download.html">What you'll need</a></p>
-        <p class="caption">Free and MIT-licensed. No account, no subscription, no tier above this one. <span id="download-version">Version 26.11.1</span>, for macOS 27 or later on Apple&nbsp;Silicon.</p>
+        <p class="caption">Free and MIT-licensed. <span id="download-version">Version 26.11.1</span>, for macOS 27 or later on Apple&nbsp;Silicon.</p>
+        <p class="small"><a href="server.html">Preview Cheerio Server</a> · Optional sync is in development and isn’t in this download.</p>
       </div>
     </div>
   </section>
@@ -80,26 +82,24 @@
     </div>
   </section>
 
-  <section class="section">
-    <div class="wrap stack stack--8">
+  <section class="section" id="callback">
+    <div class="wrap stack stack--6">
       <div class="stack stack--3">
-        <p class="label">Why this matters</p>
-        <h2 class="section-title">The meeting was the easy part.</h2>
+        <p class="label">In development · Cheerio Server</p>
+        <h2 class="section-title">Choose which meetings travel with you.</h2>
+        <p class="muted" style="max-width:60ch">The Mac app in development can send a finished transcript to a server you trust. Open your notes on another Mac or let an assistant look up a decision while your laptop is closed.</p>
       </div>
-
-      <div class="stack stack--4" style="max-width:60ch">
-        <p>You know the shape of it. The meeting takes an hour, and then somebody has to write up what was decided, work out who owes what, send the summary, open the tickets, and remember the thing everyone agreed to without quite saying it. Having had the meeting is its own piece of work. It's also the part that slips.</p>
-        <p class="muted">Cheerio is aimed at that gap. Not a better recording of the meeting, a shorter distance between the meeting and the follow-through.</p>
-        <p class="muted">It won't rescue a meeting that shouldn't have happened. Nothing will, and any product that says otherwise is selling you something. What it removes is the overhead on the meetings that had a point.</p>
+      <div class="server-roles">
+        <div>
+          <h3 class="sub-title">On your Mac</h3>
+          <p>Recording and transcription work offline. Your audio stays here. Sign-in is optional, and automatic uploads start off.</p>
+        </div>
+        <div>
+          <h3 class="sub-title">On your server</h3>
+          <p>Your account holds the text you send. A separate sign-in lets an assistant search and read those meetings.</p>
+        </div>
       </div>
-
-      <figure class="shot shot--panel" id="callback">
-        <img src="img/settings-callback.png"
-             srcset="img/settings-callback.png 1x, img/settings-callback-2x.png 2x"
-             width="480" height="450" loading="lazy"
-             alt="Cheerio's Settings window on the Callback tab, headed “When a transcript is ready”. A monospaced Command field holds claude -p &quot;Turn my action items into tasks&quot;, with a “Run for” menu set to All recordings below it.">
-        <figcaption>The most useful thing in the app is a text field. Name a command here and Cheerio runs it the moment a meeting finishes processing, handing it the whole meeting as JSON (on stdin, and at the path in <code>CHEERIO_EXPORT_PATH</code>, with the meeting's ID and title in the environment). Nothing to poll, nothing to paste. The meeting ends and the work starts — or, if you keep the optional review window on, you get a moment for notes and a per-meeting go/no-go first. Cheerio never sends a transcript anywhere itself; point this at an agent that runs in the cloud and that agent forwards whatever it's handed. Your call, made in this field.</figcaption>
-      </figure>
+      <p><a href="server.html#setup">How to connect</a> &nbsp;·&nbsp; <a href="server.html#upgrade">Moving from callbacks and local MCP</a></p>
     </div>
   </section>
 
@@ -181,31 +181,11 @@
   </section>
 
   <section class="section">
-    <div class="wrap stack stack--8">
-      <div class="stack stack--3">
-        <p class="label">Agents</p>
-        <h2 class="section-title">You can read your meetings. Can the software working for you?</h2>
-      </div>
-
-      <div class="stack stack--4" style="max-width:60ch">
-        <p>When your meetings live on somebody else's servers, you can read them and the tools working on your behalf mostly can't. There's usually an API. It usually costs something, and it works inside limits set by a company that has to earn a living from the place your transcripts are sitting. That isn't anybody behaving badly. It's just what happens when the record of your meeting is an asset on someone else's balance sheet.</p>
-        <p class="muted">Cheerio closes that gap by being a file on your disk, in your account, on your machine, in the same place as everything else you run. There's nothing to integrate with, no account to connect, no platform. Your meetings piling up here earn us nothing.</p>
-        <p class="muted">Two things make it convenient instead of just possible. The <a href="#callback">callback</a> hands a finished meeting to any command you name, the moment it's ready. And a small MCP server ships inside the app bundle, so an agent that wants to look one thing up (<em>what did we decide about the pricing page</em>) can ask, instead of being handed everything. Five tools, all read-only: it can't write, delete, start a recording or run a command. Your MCP client launches it over a pipe, and it has no networking path at all. Anything that can read a file could already read your meetings; the server just saves it learning the format.</p>
-      </div>
-
-      <div class="card stack stack--3">
-        <h3 class="sub-title">“Nothing leaves your machine” and “your agents can read this.” Pick one</h3>
-        <p class="muted">Both are true. Cheerio never sends a transcript anywhere. Point the callback at an agent on your Mac and nothing leaves the machine. Point it at an agent backed by a cloud model and that agent uploads whatever you hand it. That's usually why you pointed it there, but it's your choice, not Cheerio's. The promise covers what Cheerio does; what you wire it to is up to you.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="section">
     <div class="wrap">
       <div class="card stack stack--4">
         <h2 class="sub-title">Why it runs on your machine</h2>
-        <p class="muted">Every model Cheerio uses lives on your Mac: Apple's for speech and for summarizing, plus one bundled model for telling voices apart. macOS fetches the speech model for your language once, on your first recording. From then on, recording a meeting, transcribing it and writing it up need no network at all, and hold up with the machine in airplane mode. There's no pipeline to wait on because there's no pipeline. Nothing to send, nothing to check the status of.</p>
-        <p class="muted">Two exceptions, both about the app rather than your meetings. Cheerio checks its GitHub Releases feed once a day for a new version and downloads one if you say yes (ordinary HTTPS fetches with no account, no analytics and no system profile attached; a check never starts while a recording is running, though one already underway when you hit record does finish, and the whole thing switches off in Settings&nbsp;→ Updates). The other is macOS itself, fetching the speech model for your language the first time you record.</p>
+        <p class="muted">Apple’s speech and summarization models run on your Mac. Cheerio includes a model for telling voices apart. After macOS downloads the speech model for your language, you can record, transcribe and write up a meeting in airplane mode.</p>
+        <p class="muted">Version 26.11.1 checks GitHub Releases for updates while idle. You can turn this off in Settings&nbsp;→ Updates. If you configure a local command or an assistant, its own privacy policy applies to anything it reads.</p>
       </div>
     </div>
   </section>
@@ -214,7 +194,7 @@
     <div class="wrap stack stack--6">
       <div class="stack stack--3">
         <p class="label">Compared</p>
-        <h2 class="section-title">Cheerio and the hosted notetakers.</h2>
+        <p class="muted" style="max-width:60ch">This comparison covers the current 26.11.1 download. The optional server connection is still in development.</p>
         <p class="muted" style="max-width:60ch">Most people arriving here already use something. The rows where the hosted tools win are the interesting ones, so they're in the table too.</p>
       </div>
 
@@ -252,7 +232,7 @@
             </tr>
             <tr>
               <th scope="row">What a local agent can read</th>
-              <td>The finished meeting as JSON, handed to any command you name, plus a read-only MCP server inside the app bundle.</td>
+              <td>26.11.1 offers local commands and a read-only MCP helper. The <a href="server.html#upgrade">server preview</a> replaces both.</td>
               <td>An API where one is offered, on the vendor's terms and at the vendor's price.</td>
             </tr>
             <tr>
@@ -335,9 +315,8 @@
   <section class="section">
     <div class="wrap">
       <div class="card stack stack--4">
-        <h2 class="sub-title">Nothing here holds on to you</h2>
-        <p class="muted">No account to make. No subscription to cancel. No copy on a server to ask someone to delete. Your meetings are files in one folder on your Mac. Take any of them out as Markdown whenever you like, and if you drag the app to the trash, that folder holds everything worth deleting after it: every recording, transcript, and note. (macOS keeps the usual few kilobytes of app preferences in its own preferences store, like it does for any app. Settings, never your meetings.) Nothing of yours is anywhere else, because Cheerio never sent it anywhere else. The one place a copy can exist is wherever you pointed the callback, and that copy answers to the service you chose, not to us.</p>
-        <p class="muted">If Cheerio is ever monetized, the rule is that monetization can't add a hoop. No sign-in for a paid tier, no sync that quietly becomes the default path, no team feature that needs an account, no telemetry you can't switch off, no format that only this app can read.</p>
+        <h2 class="sub-title">Keep a copy you can read anywhere.</h2>
+        <p class="muted">Export a meeting as Markdown whenever you like. Back up your local library to keep the recordings, transcripts and notes together. An export or a copy you send to another service follows that service’s retention rules.</p>
         <div class="stack stack--3">
           <p class="button-row"><a class="button button--primary" id="download-closing" href="https://github.com/ObviosCo/cheerio/releases/download/v26.11.1/Cheerio-26.11.1.dmg">Download for macOS</a><a class="button button--secondary" href="faq.html">Read the FAQ first</a></p>
           <p class="caption">Free, MIT-licensed, and it works before the next meeting. macOS 27 or later on Apple&nbsp;Silicon.</p>
@@ -353,6 +332,7 @@
     <nav aria-label="Footer">
       <ul>
         <li><a href="download.html">Download</a></li>
+        <li><a href="server.html">Server preview</a></li>
         <li><a href="faq.html">FAQ</a></li>
         <li><a href="releases.html">Release notes</a></li>
         <li><a href="https://github.com/ObviosCo/cheerio">GitHub</a></li>

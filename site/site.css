@@ -465,3 +465,32 @@ thead th { border-bottom-color: var(--ch-border-default); }
   .card { padding: var(--ch-space-5); }
   pre { padding: var(--ch-space-4); font-size: 0.8125rem; }
 }
+
+/* The Mac and server share one explanation at wide and narrow widths. */
+.server-roles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: var(--ch-space-6);
+  background: var(--ch-accent-quiet);
+  border-radius: var(--ch-radius-lg);
+  gap: var(--ch-space-6);
+}
+.server-roles > div + div {
+  border-inline-start: 1px solid var(--ch-border-strong);
+  padding-inline-start: var(--ch-space-6);
+}
+.server-roles p {
+  color: var(--ch-text-secondary);
+  margin-top: var(--ch-space-2);
+}
+.server-steps { padding-inline-start: var(--ch-space-6); }
+.server-steps li::marker { color: var(--ch-accent); font-weight: 600; }
+.wrap code { overflow-wrap: anywhere; }
+@media (max-width: 40rem) {
+  .server-roles { grid-template-columns: 1fr; padding: var(--ch-space-5); }
+  .server-roles > div + div {
+    padding: var(--ch-space-5) 0 0;
+    border: none;
+    border-top: 1px solid var(--ch-border-strong);
+  }
+}

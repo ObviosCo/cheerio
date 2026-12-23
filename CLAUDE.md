@@ -6,13 +6,7 @@ SpeechTranscriber for transcription, Foundation Models for summaries, Core Audio
 for system audio. Read `docs/SPEC.md` (scope) and `docs/ARCHITECTURE.md` (design + gotchas)
 before changing anything.
 
-**Pivot in progress:** Cheerio's identity is "transcripts AI agents act on," not "meeting notes
-that never touch the network" — local-only is what makes it free of a third-party service and a
-subscription, not the point of the app. See the tracking epic,
-[#22](https://github.com/ObviosCo/cheerio/issues/22), and its PR stack. The agent-facing
-surfaces this framing implies — MCP server, transcript-ready callback, directive mode,
-owner-attributed action items — are scoped in that stack; check `gh issue list` before assuming
-any of them exist yet, since docs describing the goal land ahead of the code that does it.
+The Mac keeps recording and processing local. Optional authenticated sync and separate remote MCP authorization are documented in `docs/SERVER-SYNC.md`.
 
 ## State of the repo
 
@@ -27,7 +21,7 @@ Speaker differentiation *is* verified for in-person meetings: on 2026-07-31, wit
   - **FluidAudio** (Apache-2.0), in `CheerioKit`. Wraps Sortformer on Core ML/ANE for speaker diarization, because `SpeechTranscriber` has no speaker surface at all. Sortformer resolves **at most 4 speakers**.
   - **Sparkle 2** (MIT), on the app target only — declared in `project.yml`, not `Package.swift`, so both SwiftPM cache keys in CI hash `project.yml` too. Automatic updates; see `Cheerio/Updates/AppUpdater.swift` and the network bullet below.
 - `Cheerio/` — macOS app target: `MicrophoneCapture` (AVAudioEngine), `SystemAudioTap` (CATap → aggregate device → IOProc), `CaptureSession` (@Observable orchestrator), `AppUpdater` (Sparkle), SwiftUI views incl. Settings.
-- `CheerioMCP/` — `cheerio-mcp`, a stdio MCP server copied into `Cheerio.app/Contents/Helpers/`. Deliberately thin: `main.swift` plus file-descriptor work, with every answer coming from `CheerioKit/MCP/`. The protocol is hand-written rather than the official Swift SDK, which would have linked `import Network` and `URLSession` into the bundle — see ARCHITECTURE.md before reconsidering that. **It opens the store read-only and must never write**; `Meeting.stableID` backfills `uuid` on access, so the read path goes through `readOnlyExport` instead.
+- `Cheerio/Sync/` — browser authorization, local Keychain, authenticated requests and Settings. The desktop has no command runner or MCP helper.
 - `CheerioScreenshotTests/` — a UI-testing bundle (scheme `CheerioScreenshots`) that photographs the app's screens against a seeded demo store. Run by `.github/workflows/screenshots.yml`, which captures and uploads an artifact and publishes nothing. **It is on request, not on every PR** (`workflow_dispatch`, plus one narrow automatic trigger for changes to the harness itself, so it can't rot unnoticed): a run costs ~6 minutes and its only product is the preview comment — it cannot make site imagery, because a runner's display is 1x and the site wants `-1x`/`-2x` pairs. Dispatch it against a PR's branch and the publish half finds that PR and comments on it; `.github/workflows/screenshots-publish.yml` (`workflow_run`) is what puts the captures on the orphan `screenshots` branch and into one sticky PR comment. **That split is a trust boundary — see the permissions constraint below before merging them back.** Deliberately outside the `Cheerio` scheme, so an ordinary test run never starts driving a GUI. `Scripts/screenshots/README.md` has both capture paths and what each is for. Site imagery (`site/img`) is regenerated once per release by the release checklist from a local Retina run — CI captures never could serve it (1x runner). Visual evidence on a PR is a dispatched capture preview, when someone asks for one.
 - `CheerioAccessibilityTests/` — the pass/fail sibling of the screenshot bundle (scheme `CheerioAccessibility`, issue #142): `performAccessibilityAudit` over the same seeded stores and `ScreenshotMode` launch arguments, light and dark, contrast first. Run by `.github/workflows/accessibility.yml` on the capture (`contents: read`) side of the trust boundary; a finding is a red check, like failing lint. **Dispatch-only** — a full audit is ~12 minutes, which made it CI's most expensive job when it ran per-PR; dispatch it before merging anything that moves a colour, token or layout, and before cutting a release. Between dispatches a contrast regression can land unnoticed, which is the accepted cost. Deliberately a separate target and workflow so a red audit can never stop screenshots from being captured or published. Exemptions need a written justification and a tracking issue, same bar as declining a review comment.
 - No `.xcodeproj` committed — generated via XcodeGen from `project.yml`. **Re-run `xcodegen generate` after adding files**, or the build won't see them.
@@ -48,8 +42,8 @@ self-containment, so change both together:
 
 ```sh
 ./Scripts/bootstrap.sh    # only needed if Cheerio/Resources/Models or the .xcodeproj is missing
-swift format --in-place --recursive Cheerio CheerioMCP CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests   # drop CheerioMCP if absent
-swift format lint --recursive --strict Cheerio CheerioMCP CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests   # drop CheerioMCP if absent
+swift format --in-place --recursive Cheerio CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests
+swift format lint --recursive --strict Cheerio CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests
 swift test --package-path CheerioKit
 xcodegen generate         # mandatory after adding/removing files
 xcodebuild build -project Cheerio.xcodeproj -scheme Cheerio -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO -quiet
@@ -92,14 +86,14 @@ update them alongside Build whenever the commands change.
 
 - **App Sandbox must stay off.** A sandboxed build creates the tap with `noErr` at every step and then reads pure digital silence, with no TCC prompt — it looks like a transcription bug but it's a capture-permission failure. Measured: `peak=0.0` sandboxed vs `-1.8 dBFS` unsandboxed, same code. This rules out Mac App Store distribution. `SystemAudioTap`'s `SilenceWatch` logs the verdict at `.notice`/`.error` on stop (`.info` never reaches `log show`).
 - **Both capture channels always run.** Input and output can be different devices, so a solo recording through AirPods still has system audio worth keeping. There are no recording modes and no voice processing on the mic (#167) — one capture behavior, unconditionally.
-- **What "no third-party service" means mechanically:** nothing may need the network while recording or processing a meeting. That invariant is unchanged and still the thing to protect in review — but the app is no longer free of networking code. Sparkle fetches the appcast and, if accepted, an update zip — both assets of Cheerio's own GitHub Releases — and `UpdatePolicy` in `Cheerio/Updates/AppUpdater.swift` refuses *every* check start — scheduled or user-initiated — while `CaptureSession.state != .idle` (a download admitted while idle isn't aborted mid-cycle; documented edge, not machinery). With the sandbox off nothing enforces any of this, so review is the enforcement: capture and processing must stay free of `URLSession`, sockets, and `import Network`, and Sparkle must stay the only thing that talks to the network at all. A one-time download at install/setup (e.g. fetching a model) would also be acceptable; a network dependency during capture never is. Sparkle's system profile stays off — no analytics, no accounts. This isn't air-gapping for its own sake — it's the mechanical form of "no subscription, no third party." It doesn't rule out local surfaces for other processes on the same machine: a future MCP server speaks stdio, and a transcript-ready callback runs a local command — neither opens a network connection, so neither weakens this invariant.
+- **Local capture and processing.** Keep recording and processing independent of all network calls. Sparkle checks for updates while idle. The optional server connection starts sync while idle and sends only explicitly authorized data. See [Server sync](docs/SERVER-SYNC.md).
 - **A `pull_request` workflow never gets a write token.** `screenshots.yml` runs unreviewed branch code (its narrowed `pull_request` trigger, or a dispatch) — `bootstrap.sh`, the seeder, the test bundle, everything under `Scripts/screenshots/`, and the workflow file itself — so it has `contents: read` and nothing else, and hands its captures on as an artifact. `screenshots-publish.yml` holds the write token, and it can because `workflow_run` runs the *base branch's* scripts in the base repo's context. `ci/verify-handoff.sh` is the seam: the artifact is validated as hostile input, and the PR number and head SHA come from the `workflow_run` payload rather than from anything the artifact claims. Don't move a publishing step back across that line, and don't add permissions to the capture side.
 - Anything portable to iOS lives in `CheerioKit`; Core Audio tap code stays in the app target.
 - Realtime audio callbacks do no work — hand buffers off immediately (AsyncStream/Task).
 - Two transcription engines (mic/system) for the Me/Them split — that's deliberate; don't merge streams. Diarization sits *on top* of them, per-channel, to tell people apart within one channel.
 - Swift 6, strict concurrency complete. SwiftData for storage. MIT licensed.
 - Formatting is enforced in CI: `swift format lint --strict` with the repo's `.swift-format`
-  config. Run `swift format --in-place --recursive Cheerio CheerioMCP CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests`
+  config. Run `swift format --in-place --recursive Cheerio CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests`
   before pushing. Release builds come from `.github/workflows/release.yml` on `v*` tags —
   Developer ID-signed and notarized, then EdDSA-signed for Sparkle and published as an
   `appcast.xml` asset on the GitHub Release itself — the app's `SUFeedURL` is

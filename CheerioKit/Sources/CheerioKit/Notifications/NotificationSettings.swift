@@ -2,7 +2,7 @@ import Foundation
 
 /// The two desktop notifications from issue #51, and whether the user wants them.
 ///
-/// Following ``TranscriptCallbackScope``'s pattern: the value lives directly in
+/// The value lives directly in
 /// `UserDefaults` so Settings can bind it with `@AppStorage`, and the accessors here
 /// give non-view code the same answer without a second copy of the key or the
 /// default.

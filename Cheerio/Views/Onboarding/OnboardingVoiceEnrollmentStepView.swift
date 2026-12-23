@@ -17,7 +17,7 @@ struct OnboardingVoiceEnrollmentStepView: View {
             subtitle:
                 "This is what turns “Speaker 1” into your name in every transcript — the single biggest upgrade you can make before your first meeting."
         ) {
-            VoiceEnrollmentRecorder(markAsMe: true) { _ in didSave = true }
+            VoiceEnrollmentRecorder(markAsMe: true, onSaved: { _ in didSave = true })
                 .frame(maxWidth: 380)
         } footer: {
             OnboardingNavBar(

@@ -1,0 +1,351 @@
+import CheerioKit
+import Foundation
+import Observation
+import SwiftData
+
+/// Lives with the app rather than a window. Capture only emits a local completion
+/// event. No network operation gates the recorder or processing.
+@MainActor
+@Observable
+final class MeetingSyncController {
+    private let context: ModelContext
+    private let capture: CaptureSession
+    private let login = ServerLogin()
+    private var connection: ServerConnection?
+    private static let connectedKey = "CheerioServer.connected"
+    private static let ledgerKey = "CheerioServer.ledger"
+    private static let cleanupKey = "CheerioServer.disconnectCleanupPending"
+    private(set) var busy = false
+    private(set) var status = ""
+    private(set) var voices: [TeamVoice] = []
+    private(set) var page: MeetingPage?
+    private(set) var offset = 0
+    private(set) var ledger = MeetingSyncLedger()
+    private(set) var needsSignIn = false
+    private(set) var needsUnlock = false
+    private(set) var needsCleanup = false
+    var account: Account? { connection?.account }
+    var server: String { connection?.config.resource.deletingLastPathComponent().absoluteString ?? "" }
+    var assistantURL: String { connection?.config.resource.deletingLastPathComponent().appending(path: "mcp").absoluteString ?? "" }
+    var enabled: Bool { ledger.enabledSince != nil }
+    var idle: Bool { capture.state == .idle && !capture.isProcessingInBackground }
+
+    init(context: ModelContext, capture: CaptureSession) {
+        self.context = context
+        self.capture = capture
+        capture.onMeetingFinished = { [weak self] meeting in
+            guard let self, self.enabled else { return }
+            self.ledger.finished(meeting)
+            self.persist()
+            Task { await self.retry() }
+        }
+        needsCleanup = UserDefaults.standard.bool(forKey: Self.cleanupKey)
+        if needsCleanup {
+            status = "Sync is off. Finish disconnecting to remove saved connection data."
+        } else if UserDefaults.standard.bool(forKey: Self.connectedKey) {
+            restore()
+        }
+        Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(120)) } catch { return }
+                guard let self else { return }
+                await self.retry()
+            }
+        }
+    }
+
+    private struct Saved: Codable {
+        let sessionID: UUID
+        let ledger: MeetingSyncLedger
+    }
+
+    private func persist() {
+        guard let connection else { return }
+        do {
+            let data = try JSONEncoder().encode(Saved(sessionID: connection.sessionID, ledger: ledger))
+            UserDefaults.standard.set(data, forKey: Self.ledgerKey)
+        } catch {
+            status = "Couldn’t save the sync queue. Your meetings remain on this Mac."
+        }
+    }
+
+    func restore() {
+        guard !needsCleanup, UserDefaults.standard.bool(forKey: Self.connectedKey) else { return }
+        do {
+            let saved = try ServerKeychain.load()
+            connection = saved
+            needsUnlock = false
+            if let data = UserDefaults.standard.data(forKey: Self.ledgerKey),
+                let prior = try? JSONDecoder().decode(Saved.self, from: data), prior.sessionID == saved.sessionID
+            {
+                ledger = prior.ledger
+            }
+            status = ""
+            Task { await retry() }
+        } catch {
+            needsUnlock = true
+            status = "Unlock your Keychain to reconnect, or disconnect this Mac."
+        }
+    }
+
+    func signIn(address: String) async {
+        guard !busy, !needsCleanup, connection == nil, idle else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let client = try await login.connect(address)
+            try ServerKeychain.save(client)
+            connection = client
+            needsSignIn = false
+            ledger = MeetingSyncLedger()
+            UserDefaults.standard.set(true, forKey: Self.connectedKey)
+            persist()
+            status = "Connected. Automatic uploads are off."
+        } catch {
+            report(error)
+        }
+    }
+
+    /// Never carry a queue across accounts or issuers, even if the same
+    /// display name or URL is reused. Preserve the ledger for a renewed grant.
+    func renew() async {
+        guard !busy, idle, needsSignIn, let previous = connection else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let fresh = try await login.connect(server)
+            let renewed = try previous.renewing(with: fresh)
+            try ServerKeychain.save(renewed)
+            connection = renewed
+            needsSignIn = false
+            status = "Signed in again."
+            Task { await retry() }
+        } catch { report(error) }
+    }
+
+    func disconnect() {
+        guard !busy else { return }
+        // Shut down automatic work even if the Keychain is locked or a file
+        // cannot be removed. A restart during cleanup must never restore it.
+        let defaults = UserDefaults.standard
+        defaults.set(true, forKey: Self.cleanupKey)
+        defaults.removeObject(forKey: Self.connectedKey)
+        defaults.removeObject(forKey: Self.ledgerKey)
+        connection = nil
+        needsSignIn = false
+        ledger = MeetingSyncLedger()
+        needsUnlock = false
+        needsCleanup = true
+        page = nil
+        offset = 0
+        voices = []
+
+        var cleaned = true
+        do {
+            try removeWithdrawn(keeping: [])
+        } catch {
+            cleaned = false
+        }
+        do {
+            try ServerKeychain.delete()
+        } catch {
+            cleaned = false
+        }
+        if cleaned {
+            defaults.removeObject(forKey: Self.cleanupKey)
+            needsCleanup = false
+            status = "Disconnected. Your meetings remain on this Mac and on the server."
+        } else {
+            status = "Sync is off. Some connection data could not be removed. Finish disconnecting to try again."
+        }
+    }
+
+    func setEnabled(_ value: Bool) {
+        guard connection != nil, !busy, !value || (idle && !needsSignIn) else { return }
+        ledger.enable(at: value ? .now : nil)
+        persist()
+        status = value ? "Only meetings started from now on will upload automatically." : "Automatic uploads are off."
+    }
+
+    /// Serialize sign-in, token rotation, uploads and account changes. Recheck
+    /// the idle gate after suspension before starting another request.
+    private func perform(_ action: (ServerConnection) async throws -> String) async {
+        guard !busy, !needsSignIn, let connection, idle else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let client = try await connection.verified()
+            if client.access != connection.access || client.refresh != connection.refresh {
+                try ServerKeychain.save(client)
+                self.connection = client
+            }
+            guard idle else { throw SyncError.busy }
+            status = try await action(client)
+        } catch {
+            report(error)
+        }
+    }
+
+    private func report(_ error: Error) {
+        if connection != nil, let reason = error as? SyncError, [.signIn, .forbidden, .identityChanged].contains(reason) {
+            needsSignIn = true
+        }
+        status =
+            switch error {
+            case SyncError.invalidServer: "Check your HTTPS server address and its sign-in settings."
+            case SyncError.signIn: connection == nil ? "Sign-in didn’t complete. Try again." : "Session expired. Sign in again to resume."
+            case SyncError.forbidden: "Access denied. Check your permissions with the server operator."
+            case SyncError.identityChanged: "Account or team changed. Sign in with the original account or disconnect to switch."
+            case SyncError.duplicate: "This Mac already has that meeting. Download a separate copy to compare."
+            case SyncError.conflict: "The server has a different version. Download a separate copy to compare. Both versions are intact."
+            case SyncError.rejected: "The server rejected the upload. Review the selected item before trying again."
+            case SyncError.tooLarge: "The meeting exceeds the server’s size limit. It remains on this Mac."
+            case SyncError.voice: "Record a clear sample lasting 5–60 seconds."
+            case SyncError.storage: "Check local storage and Keychain access, then try again."
+            case SyncError.busy: "Wait for recording and processing to finish."
+            case is URLError, SyncError.unavailable:
+                "Server unavailable. Pending uploads will retry while idle. Your library is still available."
+            default: "Couldn’t confirm the change. Refresh or try again. Your local meetings are safe."
+            }
+    }
+
+    func retry() async {
+        guard enabled, !ledger.pending.isEmpty else { return }
+        await upload(ledger.pending)
+    }
+
+    func uploadSelected(_ ids: [UUID]) async {
+        // A one-time selection does not grant ongoing permission to upload
+        // this meeting or future edits. Offline manual sends require a new click.
+        await upload(Array(Set(ids)))
+    }
+
+    private func upload(_ ids: [UUID]) async {
+        guard !ids.isEmpty else { return }
+        await perform { client in
+            let ownerNames = SpeakerLabeling.ownerNames(context: context)
+            var sent = 0
+            var conflicts = 0
+            var oversized = 0
+            var rejected = 0
+            for id in ids {
+                guard idle else { throw SyncError.busy }
+                let descriptor = FetchDescriptor<Meeting>(predicate: #Predicate { $0.uuid == id })
+                guard let entry = try context.fetch(descriptor).first, entry.isSyncEligible,
+                    let snapshot = entry.readOnlyExport(ownerNames: ownerNames)
+                else {
+                    ledger.skip(id)
+                    persist()
+                    continue
+                }
+                do {
+                    let version = try await client.upload(snapshot, version: ledger.versions[id] ?? 0)
+                    ledger.accepted(id, version: version)
+                    sent += 1
+                } catch SyncError.conflict {
+                    ledger.conflict(id)
+                    conflicts += 1
+                } catch SyncError.tooLarge {
+                    ledger.reject(id)
+                    oversized += 1
+                } catch SyncError.rejected {
+                    ledger.reject(id)
+                    rejected += 1
+                }
+                persist()
+            }
+            if conflicts > 0 { throw SyncError.conflict }
+            if oversized > 0 { throw SyncError.tooLarge }
+            if rejected > 0 { throw SyncError.rejected }
+            return "Uploaded \(sent) meeting(s)."
+        }
+    }
+
+    func refresh(_ start: Int = 0) async {
+        await perform { client in
+            page = try await client.meetings(offset: start)
+            offset = start
+            return "Server history refreshed."
+        }
+    }
+
+    func refreshVoices() async {
+        await perform { client in
+            voices = try await client.voices()
+            guard idle else { throw SyncError.busy }
+            try removeWithdrawn(keeping: Set(voices.filter { !$0.mine }.map(\.id)))
+            return "Team voices refreshed."
+        }
+    }
+
+    func download(_ id: UUID, asCopy: Bool) async {
+        await perform { client in
+            let result = try await client.meeting(id)
+            guard idle else { throw SyncError.busy }
+            let imported = try result.meeting.importIfAbsent(in: context, asCopy: asCopy)
+            if !asCopy {
+                ledger.accepted(imported, version: result.version)
+                persist()
+            }
+            return asCopy ? "Added a separate server copy to your library." : "Added to your library."
+        }
+    }
+
+    func share(name: String, pcm: Data) async {
+        await perform { client in
+            let voice = try await client.share(name: name, pcm: pcm)
+            voices.removeAll(where: \.mine)
+            voices.append(voice)
+            return "Your enrollment recording is available to your team."
+        }
+    }
+
+    func withdraw() async {
+        await perform { client in
+            try await client.withdraw()
+            voices.removeAll(where: \.mine)
+            return "Withdrawn. Teammates can no longer download this sample."
+        }
+    }
+
+    static func path(_ id: UUID) -> String { TeamSample.directory + id.uuidString + ".caf" }
+
+    func use(_ voice: TeamVoice) async {
+        guard !voice.mine else { return }
+        await perform { client in
+            let pcm = try await client.downloadVoice(voice.id)
+            guard idle else { throw SyncError.busy }
+            let path = Self.path(voice.id)
+            let name = voice.name + " (team)"
+            let enrolled = try context.fetch(FetchDescriptor<EnrolledSpeaker>())
+            guard !enrolled.contains(where: { $0.audioPath == path || $0.name.caseInsensitiveCompare(name) == .orderedSame })
+            else { return "A voice with this name is already enrolled. Check Participants." }
+            let file = try AudioStorage.url(forRelativePath: path)
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let speaker = EnrolledSpeaker(name: name, audioPath: path, duration: Double(pcm.count) / 32_000)
+            do {
+                try TeamSample.save(pcm, to: file)
+                context.insert(speaker)
+                try context.save()
+            } catch {
+                if speaker.modelContext != nil { context.delete(speaker) }
+                try? AudioStorage.removeFile(atRelativePath: path)
+                throw SyncError.storage
+            }
+            return "Added to Participants. Choose the team voice under “Who was here”."
+        }
+    }
+
+    private func removeWithdrawn(keeping ids: Set<UUID>) throws {
+        let paths = Set(ids.map(Self.path))
+        let enrolled = try context.fetch(FetchDescriptor<EnrolledSpeaker>())
+        for speaker in enrolled where speaker.isTeamSample && !paths.contains(speaker.audioPath) {
+            let file = String(speaker.audioPath.dropFirst(TeamSample.directory.count))
+            guard let id = UUID(uuidString: String(file.dropLast(4))), speaker.audioPath == Self.path(id) else { continue }
+            try AudioStorage.removeFile(atRelativePath: speaker.audioPath)
+            context.delete(speaker)
+        }
+        try context.save()
+    }
+}

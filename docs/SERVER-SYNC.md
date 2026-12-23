@@ -1,0 +1,107 @@
+# Optional Cheerio server connection
+
+**Development preview.** Requires a compatible deployment of [Cheerio Server](https://github.com/ObviosCo/cheerio/pull/193).
+The 26.11.1 download still uses the old integrations.
+
+## Moving from 26.11.1
+
+- Your existing library, local enrollments and retention settings stay in place.
+  Local transcription, summaries and Markdown export work without signing in.
+  The app does not scan old meetings for upload. Recovery of a stopped recording
+  finishes locally even if its old processing plan asked for a command.
+- No command runs on completion or from Settings or meeting detail. Preferences
+  for prior triggers remain untouched. Older builds may still run them if you
+  downgrade. Disable them in the old version before reverting if necessary.
+- Remove the old `cheerio-mcp` stdio command from your assistant. Quit any running
+  helper from the previous version. Ignore or remove the old discovery file at
+  `~/Library/Application Support/Cheerio/mcp-server.json`. The new app leaves
+  it alone and never edits another program’s configuration.
+- Authorize `https://meetings.example.org/cheerio/mcp` separately in a compatible
+  remote MCP client, substituting the operator’s host. Its own grant (default
+  `cheerio:mcp`) can only call `list_cheerio_meetings` and `get_cheerio_meeting`
+  for the signed-in account. It cannot read local data, write or access voices.
+  Review any assistant’s data policy. Custom processing is up to the deployment.
+  There is no callback translation, job submission or customer publication.
+
+## Connect
+
+Use **Settings → Sync** on a Mac with a compatible Cheerio server.
+The app accepts the HTTPS origin or its `/cheerio/` path. It has no default server.
+No network call or sign-in is necessary for recording, processing or export. Confirm the server and account. Choose individual meetings and confirm **Upload selected**, or enable **Upload new finished meetings** for future meetings. Manual sends are one-time. Reselect them after a failure.
+
+## Deployment contract
+
+Register a public OAuth client with the exact callback
+`co.obvios.cheerio:/oauth/callback` and enable authorization code with PKCE S256.
+The resource on authorization, token exchange and refresh is the absolute HTTPS
+URL ending in `/cheerio/api`. The Mac app uses no client secret.
+
+Serve public JSON metadata at `GET /cheerio/api/config` with `issuer`,
+`authorizationEndpoint`, `tokenEndpoint`, `resource` and the registered public
+`clientId`. Supply the provider’s exact space-separated `scope`, including the native grant
+(default server scope `cheerio:sync`). The client uses discovery verbatim and needs
+no ID token. The provider must issue an access token with a single API audience. Both OAuth endpoints must
+share the issuer's HTTPS origin. The API resource must match the entered server. Use a trusted server and check the identity provider in the
+browser before signing in.
+
+The app uses an ephemeral system sign-in session. Only the matching callback
+path and random state can complete the flow. REST requests use a dedicated
+access token. HTTP redirects, shared credentials, cookies and disk caching are
+disabled. Tokens and the connection identity live in the local macOS Keychain,
+typically the login keychain, with item synchronization disabled. The item
+inherits that keychain's access, backup and migration policies. A separate
+session-bound ledger stores meeting IDs, versions, conflicts and the time
+automatic uploads were enabled. Disconnect clears the queue and stops sync
+before removing local credentials. This does not revoke separate assistant grants or delete server data. If cleanup fails, finish disconnecting to
+remove any remaining connection data. Sign in with the same account on another
+Mac to see private server history.
+
+## Data handling
+
+The completion event enqueues an ID only for eligible meetings started after
+opt-in. The recorder never awaits a network request. The app checks for an idle
+session and rechecks the signed-in subject and team before each batch. An
+already started transfer can finish while a new meeting is recording. A pending
+automatic upload retries every two minutes while idle and on relaunch, using the latest
+local export. A meeting rejected by server validation leaves the queue for
+manual correction and selection while other pending meetings continue. A 401 on the identity check permits a refresh. A denied grant or changed identity pauses requests. Sign in again with the same server, issuer, client, account and team to resume the queue, or disconnect to clear it. The
+server accepts identical retries. A different stale update
+stops with a conflict. Refreshing history never advances the local write version.
+
+Use `GET /cheerio/api/me` to verify subject and team. PUT to
+`/cheerio/api/meetings/{uuid}` with `meeting` and `version` (zero on create,
+then the confirmed version). GET the same path to retrieve it. List the caller’s
+history at `GET /cheerio/api/meetings` with offset and limit. There is no
+delete propagation. Local retention never affects the server.
+
+`MeetingExport` carries UUID, title, UTC times, names, labeled segments, notes,
+summary and actions. The request is limited to 8 MiB. No calendar identifiers,
+meeting audio, file paths, directive sessions or stored voice models are included. Imports insert a new SwiftData
+meeting without audio and never trigger automatic uploads. A comparison
+copy gets a new UUID. Remote actions enter as follow-ups. Review the text before
+acting on it or making it available to a connected assistant.
+
+Team enrollment records a separate take. The recorder deletes the temporary
+CAF after conversion. The user confirms consent before sending signed 16-bit
+little-endian mono PCM at 16 kHz. Explicitly downloaded references live under
+`TeamVoices/` and appear in the ordinary participant roster with a team suffix.
+They cannot be marked as the local owner. Refreshing Team voices removes withdrawn references,
+including the old recording after a replacement. Offline copies may remain
+until their owner refreshes, removes the reference or disconnects.
+
+## Verification on a development installation
+
+1. Run the Swift package tests, including `ServerSyncTests`, then build with
+   the repository's documented Xcode setup. Use synthetic accounts and data.
+2. With no server configured, record and finish a meeting. Sign in and check
+   that the server is empty. Enable uploads and finish another meeting offline.
+   Restore connectivity and retry. Check one server copy and no audio.
+3. Select one earlier meeting and send it. Sign in on another test Mac, download
+   the meeting and check the transcript, labels, notes and follow-ups.
+4. Change the meeting separately on both Macs. Upload the first edit, then the
+   second. The second must show a conflict. Download a separate copy and verify
+   that both edits remain. Verify a different server account cannot read it.
+5. On one Mac record a test voice. Discard it before consent and check the roster
+   is unchanged. Repeat with consent, download from the other account and check
+   local recognition. Withdraw, refresh the other Mac and verify removal.
+6. Disconnect both Macs, confirm the upload queue is clear, then record offline.
