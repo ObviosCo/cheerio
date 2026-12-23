@@ -1,0 +1,208 @@
+// Package store persists private meeting exports and team voice enrollments.
+package store
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+//go:embed migrations/*.sql
+var Migrations embed.FS
+
+type Postgres struct {
+	pool *pgxpool.Pool
+}
+
+func NewPostgres(pool *pgxpool.Pool) *Postgres { return &Postgres{pool: pool} }
+
+const DateLayout = "2006-01-02T15:04:05Z"
+
+func date(t time.Time) string { return t.UTC().Format(DateLayout) }
+
+const meetingSearch = ` WHERE team=$1 AND owner_subject=$2 AND ($3='' OR strpos(lower(search_text), lower($3)) > 0)`
+
+func (s *Postgres) ListMeetings(ctx context.Context, who Actor, q string, offset, limit int64) (MeetingList, error) {
+	// Count and page share a snapshot even if a meeting syncs concurrently.
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return MeetingList{}, err
+	}
+	defer tx.Rollback(ctx)
+	result := MeetingList{Meetings: []MeetingSummary{}}
+	err = tx.QueryRow(ctx, "SELECT count(*) FROM cheerio_meetings"+meetingSearch, who.Team, who.Subject, q).Scan(&result.Total)
+	if err != nil {
+		return MeetingList{}, err
+	}
+	rows, err := tx.Query(ctx, `SELECT upper(uuid::text), title, started_at, ended_at, version, updated_at
+		FROM cheerio_meetings`+meetingSearch+` ORDER BY started_at DESC, uuid OFFSET $4 LIMIT $5`,
+		who.Team, who.Subject, q, offset, limit)
+	if err != nil {
+		return MeetingList{}, err
+	}
+	result.Meetings, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (MeetingSummary, error) {
+		var m MeetingSummary
+		var started, ended, updated time.Time
+		err := row.Scan(&m.UUID, &m.Title, &started, &ended, &m.Version, &updated)
+		m.StartedAt, m.EndedAt, m.UpdatedAt = date(started), date(ended), date(updated)
+		return m, err
+	})
+	return result, err
+}
+
+const ownerMeeting = ` WHERE team=$1 AND owner_subject=$2 AND uuid=$3::uuid`
+
+func (s *Postgres) GetMeeting(ctx context.Context, who Actor, uuid string) (MeetingRecord, error) {
+	return readMeeting(s.pool.QueryRow(ctx, "SELECT content, version, updated_at FROM cheerio_meetings"+ownerMeeting,
+		who.Team, who.Subject, uuid), nil)
+}
+
+func (s *Postgres) PutMeeting(ctx context.Context, who Actor, m Meeting, version int64) (MeetingRecord, error) {
+	payload, err := json.Marshal(m)
+	if err != nil {
+		return MeetingRecord{}, err
+	}
+	started, err := time.Parse(DateLayout, m.StartedAt)
+	if err != nil {
+		return MeetingRecord{}, err
+	}
+	ended, err := time.Parse(DateLayout, m.EndedAt)
+	if err != nil {
+		return MeetingRecord{}, err
+	}
+	search := searchable(m)
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return MeetingRecord{}, err
+	}
+	defer tx.Rollback(ctx)
+	if version == 0 {
+		row := tx.QueryRow(ctx, `INSERT INTO cheerio_meetings
+			(team, owner_subject, uuid, title, started_at, ended_at, content, search_text)
+			VALUES ($1, $2, $3::uuid, $4, $5, $6, $7::jsonb, $8)
+			ON CONFLICT (team, owner_subject, uuid) DO NOTHING
+			RETURNING content, version, updated_at`, who.Team, who.Subject, m.UUID, m.Title, started, ended, payload, search)
+		created, err := readMeeting(row, nil)
+		if err == nil {
+			return created, tx.Commit(ctx)
+		}
+		if !errors.Is(err, ErrNotFound) {
+			return MeetingRecord{}, err
+		}
+	}
+
+	// Lock before comparing versions. Retries of the stored content succeed
+	// with its existing version and timestamp, including duplicate creates.
+	var same bool
+	current, err := readMeeting(tx.QueryRow(ctx, `SELECT content, version, updated_at, content=$4::jsonb
+		FROM cheerio_meetings`+ownerMeeting+` FOR UPDATE`, who.Team, who.Subject, m.UUID, payload), &same)
+	if err != nil {
+		return MeetingRecord{}, err
+	}
+	if same {
+		return current, tx.Commit(ctx)
+	}
+	if version != current.Version {
+		return MeetingRecord{}, ErrConflict
+	}
+	updated, err := readMeeting(tx.QueryRow(ctx, `UPDATE cheerio_meetings
+		SET title=$4, started_at=$5, ended_at=$6, content=$7::jsonb, search_text=$8,
+		    version=version+1, updated_at=date_trunc('second', clock_timestamp())`+ownerMeeting+
+		` RETURNING content, version, updated_at`, who.Team, who.Subject, m.UUID, m.Title, started, ended, payload, search), nil)
+	if err != nil {
+		return MeetingRecord{}, err
+	}
+	return updated, tx.Commit(ctx)
+}
+
+func readMeeting(row pgx.Row, same *bool) (MeetingRecord, error) {
+	var m MeetingRecord
+	var payload []byte
+	var updated time.Time
+	fields := []any{&payload, &m.Version, &updated}
+	if same != nil {
+		fields = append(fields, same)
+	}
+	if err := row.Scan(fields...); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = ErrNotFound
+		}
+		return MeetingRecord{}, err
+	}
+	if err := json.Unmarshal(payload, &m.Meeting); err != nil {
+		return MeetingRecord{}, err
+	}
+	m.UpdatedAt = date(updated)
+	return m, nil
+}
+
+func searchable(m Meeting) string {
+	var fields []string
+	fields = append(fields, m.Title, *m.RoughNotes)
+	if m.EnhancedNotes != nil {
+		fields = append(fields, *m.EnhancedNotes)
+	}
+	if m.ParticipantNames != nil {
+		fields = append(fields, (*m.ParticipantNames)...)
+	}
+	for _, seg := range m.Segments {
+		fields = append(fields, *seg.DisplayLabel, *seg.Text)
+	}
+	for _, item := range m.ActionItems {
+		fields = append(fields, item.Text)
+		if item.Owner != nil {
+			fields = append(fields, *item.Owner)
+		}
+	}
+	return strings.Join(fields, "\n")
+}
+
+const voiceColumns = `upper(id::text), display_name, consented_at, octet_length(pcm), owner_subject=$2`
+
+func (s *Postgres) ListVoices(ctx context.Context, who Actor) ([]Voice, error) {
+	rows, err := s.pool.Query(ctx, "SELECT "+voiceColumns+` FROM cheerio_voices
+		WHERE team=$1 ORDER BY lower(display_name), id`, who.Team, who.Subject)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Voice, error) { return readVoice(row) })
+}
+
+func (s *Postgres) GetVoice(ctx context.Context, who Actor, id string) ([]byte, error) {
+	var pcm []byte
+	err := s.pool.QueryRow(ctx, "SELECT pcm FROM cheerio_voices WHERE team=$1 AND id=$2::uuid", who.Team, id).Scan(&pcm)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return pcm, err
+}
+
+func (s *Postgres) PutVoice(ctx context.Context, who Actor, name string, pcm []byte) (Voice, error) {
+	return readVoice(s.pool.QueryRow(ctx, `INSERT INTO cheerio_voices (team, owner_subject, display_name, pcm)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (team, owner_subject) DO UPDATE
+		SET id=EXCLUDED.id, display_name=EXCLUDED.display_name, pcm=EXCLUDED.pcm,
+		    consented_at=date_trunc('second', clock_timestamp())
+		RETURNING `+voiceColumns, who.Team, who.Subject, name, pcm))
+}
+
+func (s *Postgres) DeleteVoice(ctx context.Context, who Actor) error {
+	_, err := s.pool.Exec(ctx, "DELETE FROM cheerio_voices WHERE team=$1 AND owner_subject=$2", who.Team, who.Subject)
+	return err
+}
+
+func readVoice(row pgx.Row) (Voice, error) {
+	var v Voice
+	var at time.Time
+	var bytes int
+	err := row.Scan(&v.ID, &v.Name, &at, &bytes, &v.Mine)
+	v.UpdatedAt, v.Duration = date(at), float64(bytes)/PCMBytesPerSecond
+	return v, err
+}
