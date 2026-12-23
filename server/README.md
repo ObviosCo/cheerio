@@ -63,7 +63,9 @@ ES256 or EdDSA signing keys advertised by the provider. Configure TEAM_CLAIM
 to match your provider. A provider that only issues opaque tokens needs an
 adapter. There is no built-in sign-in bypass.
 
-Point the Mac at PUBLIC_URL. Discovery uses GET /cheerio/api/config. Connect
+The server runs independently. Mac sync requires a compatible desktop build.
+This module does not add sync settings to existing Mac installations. A sync
+client starts with GET /cheerio/api/config at PUBLIC_URL. Connect
 an assistant to PUBLIC_URL/cheerio/mcp with its own authorization. The
 standalone service is an API and MCP endpoint. Hosts can supply their own
 browser UI using the same API.

@@ -136,6 +136,17 @@ func TestServer(t *testing.T) {
 		call("GET", base+"api/me", raw, "", 401)
 	}
 	call("GET", base+"api/me", native, "", 200)
+	t.Run("BearerScheme", func(t *testing.T) {
+		for _, prefix := range []string{"bearer ", "BEARER ", "Bearer   "} {
+			req := httptest.NewRequestWithContext(ctx, "GET", c.origin+base+"api/me", nil)
+			req.Header.Set("Authorization", prefix+native)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Errorf("scheme %q: got HTTP %d", prefix, rec.Code)
+			}
+		}
+	})
 	call("GET", base+"api/voices", reader, "", 401)
 	call("POST", base+"mcp", native, "", 401)
 	tools := call("POST", base+"mcp", reader, `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`, 200)

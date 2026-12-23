@@ -110,8 +110,9 @@ func (g grant) authenticate(ctx context.Context, raw string) (caller, bool) {
 func (g grant) protect(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if ok && raw != "" && len(r.Header.Values("Authorization")) == 1 {
+		scheme, raw, ok := strings.Cut(r.Header.Get("Authorization"), " ")
+		raw = strings.TrimLeft(raw, " ")
+		if ok && strings.EqualFold(scheme, "Bearer") && raw != "" && len(r.Header.Values("Authorization")) == 1 {
 			if user, valid := g.authenticate(r.Context(), raw); valid {
 				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, user)))
 				return
