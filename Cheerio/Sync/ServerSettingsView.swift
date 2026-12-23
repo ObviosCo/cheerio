@@ -1,0 +1,295 @@
+import CheerioKit
+import SwiftData
+import SwiftUI
+
+struct ServerSettingsView: View {
+    @Environment(MeetingSyncController.self) private var sync
+    @Query(sort: \Meeting.startedAt, order: .reverse) private var meetings: [Meeting]
+    @Query private var speakers: [EnrolledSpeaker]
+    @State private var address = ""
+    @State private var selected = Set<UUID>()
+    @State private var showingRecording = false
+    @State private var consent = false
+    @State private var pcm: Data?
+    @State private var name = ""
+    @State private var confirmingUpload = false
+    @State private var confirmingDisconnect = false
+    @State private var confirmingWithdrawal = false
+    @State private var section = SectionChoice.thisMac
+
+    private enum SectionChoice: String, CaseIterable {
+        case thisMac = "This Mac"
+        case history = "Server history"
+        case voices = "Team voices"
+    }
+
+    private var ready: Bool { !sync.busy && sync.idle && !sync.needsSignIn }
+
+    var body: some View {
+        Form {
+            Section {
+                if let account = sync.account {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(account.name.isEmpty ? account.subject : account.name).font(.headline)
+                            Text(account.team).font(.caption)
+                            Text(sync.server).textSelection(.enabled)
+                        }
+                        Spacer()
+                        if sync.needsSignIn {
+                            Button("Sign in again") { Task { await sync.renew() } }
+                                .disabled(sync.busy || !sync.idle)
+                        } else if section != .thisMac {
+                            Button("Refresh") { refresh() }.disabled(!ready)
+                        }
+                        Button("Disconnect…") { confirmingDisconnect = true }
+                            .disabled(sync.busy || !sync.idle)
+                    }
+                } else if sync.needsCleanup {
+                    Button("Finish disconnecting") { sync.disconnect() }
+                        .disabled(!ready)
+                } else if sync.needsUnlock {
+                    Button("Reconnect") { sync.restore() }
+                        .disabled(!ready)
+                    Button("Disconnect…") { confirmingDisconnect = true }
+                        .disabled(!ready)
+                } else {
+                    Text("Connect to a Cheerio server").font(.headline)
+                    Text(
+                        "Enter your Cheerio server’s HTTPS address. You’ll sign in through its identity provider. Uploads start when you opt in."
+                    )
+                    TextField("Server", text: $address, prompt: Text("https://server.example/cheerio/"))
+                        .textFieldStyle(.roundedBorder)
+                    Button("Sign in") { Task { await sync.signIn(address: address) } }
+                        .disabled(address.isEmpty || !ready)
+                    Text(
+                        "Upgrading? Your library and saved callback settings stay on this Mac. Local commands no longer run. Remove the old cheerio-mcp entry in your assistant."
+                    ).font(.caption)
+                }
+                if sync.busy {
+                    ProgressView().controlSize(.small)
+                }
+                if !sync.status.isEmpty {
+                    Text(sync.status).textSelection(.enabled)
+                }
+                if !sync.idle {
+                    Text("Sync pauses while you record or process a meeting.")
+                }
+            }
+            if sync.account != nil {
+                Picker("View", selection: $section) {
+                    ForEach(SectionChoice.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .onChange(of: section) {
+                    if ready { refresh() }
+                }
+
+                switch section {
+                case .thisMac: uploads
+                case .history: history
+                case .voices: roster
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 550, height: 520)
+        .confirmationDialog("Upload \(selected.count) selected meeting(s) to \(sync.server)?", isPresented: $confirmingUpload) {
+            Button("Upload selected") {
+                let ids = Array(selected)
+                selected.removeAll()
+                Task { await sync.uploadSelected(ids) }
+            }
+        } message: {
+            Text("Sends meeting text, names, notes and actions to this account. A failed manual upload must be selected again.")
+        }
+        .confirmationDialog("Disconnect this Mac?", isPresented: $confirmingDisconnect) {
+            Button("Disconnect", role: .destructive) {
+                pcm = nil
+                consent = false
+                selected.removeAll()
+                section = .thisMac
+                sync.disconnect()
+            }
+        } message: {
+            Text(
+                "Stops uploads and removes credentials and downloaded team samples. Meetings stay in place. Withdraw your own shared recording first if you want to stop new downloads."
+            )
+        }
+        .confirmationDialog("Withdraw your voice sample?", isPresented: $confirmingWithdrawal) {
+            Button("Withdraw sample", role: .destructive) { Task { await sync.withdraw() } }
+        } message: {
+            Text("This blocks new downloads. Devices that already downloaded your recording may still have a copy.")
+        }
+        .sheet(isPresented: $showingRecording) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Record your own voice").font(.headline)
+                Text("Speak alone for 5–60 seconds. You’ll confirm sharing next. This won’t replace your personal enrollment.")
+                VoiceEnrollmentRecorder(
+                    markAsMe: true,
+                    onTeamTake: { recordedName, data in
+                        pcm = data
+                        name = recordedName
+                        consent = false
+                        showingRecording = false
+                    })
+                Button("Cancel") { showingRecording = false }.keyboardShortcut(.cancelAction)
+            }
+            .padding(20)
+            .frame(width: 420)
+        }
+        .onDisappear {
+            pcm = nil
+            consent = false
+        }
+    }
+
+    private func refresh() {
+        switch section {
+        case .history: Task { await sync.refresh() }
+        case .voices: Task { await sync.refreshVoices() }
+        case .thisMac: break
+        }
+    }
+
+    @ViewBuilder private var uploads: some View {
+        Section {
+            Toggle(
+                "Upload new finished meetings",
+                isOn: Binding(
+                    get: { sync.enabled }, set: { sync.setEnabled($0) })
+            )
+            .disabled(sync.enabled ? sync.busy : !ready)
+            Text(
+                "Send the title, times, names, transcript, notes, summary and action items for meetings started after you opt in. Turning this off clears pending uploads. Meeting audio and directives stay on this Mac."
+            )
+            .font(.caption)
+            if !sync.ledger.pending.isEmpty {
+                Button("Retry pending uploads (\(sync.ledger.pending.count))") { Task { await sync.retry() } }
+                    .disabled(!ready)
+            }
+        }
+        Section("Assistant access") {
+            Text(
+                "Authorize this address separately in an MCP client to search and read your synced meetings. Cheerio no longer runs local commands or provides a local MCP helper."
+            )
+            Text(sync.assistantURL).textSelection(.enabled)
+        }
+        Section("Choose existing meetings or send updated notes") {
+            Button("Upload selected (\(selected.count))") {
+                confirmingUpload = true
+            }
+            .disabled(!ready || selected.isEmpty)
+            ForEach(meetings, id: \.persistentModelID) { meeting in
+                if let id = meeting.uuid, meeting.isSyncEligible {
+                    Toggle(
+                        isOn: Binding(
+                            get: { selected.contains(id) },
+                            set: { chosen in
+                                if chosen { selected.insert(id) } else { selected.remove(id) }
+                            }
+                        )
+                    ) {
+                        VStack(alignment: .leading) {
+                            Text(meeting.title)
+                            Text(meeting.startedAt.formatted()).font(.caption)
+                            if sync.ledger.rejected.contains(id) {
+                                Text("The server rejected this version. Edit the meeting before selecting it again.").font(.caption)
+                            }
+                            if sync.ledger.conflicts.contains(id) {
+                                Text("Conflict · Download a separate copy from Server history.").font(.caption)
+                            } else if let version = sync.ledger.versions[id] {
+                                Text("Last synced version \(version)").font(.caption)
+                            }
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+                    .disabled(!ready)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var history: some View {
+        Section("Download to your library") {
+            Text("An existing meeting is never replaced. Imported action items are follow-ups for you to review.")
+                .font(.caption)
+            if let page = sync.page {
+                if page.meetings.isEmpty { Text("No meetings on this page.") }
+                ForEach(page.meetings, id: \.uuid) { row in
+                    let exists = meetings.contains { $0.uuid == row.uuid }
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(row.title)
+                            Text("\(row.startedAt.formatted()) · Version \(row.version)").font(.caption)
+                        }
+                        Spacer()
+                        Button(exists ? "Save separate copy" : "Download") {
+                            Task { await sync.download(row.uuid, asCopy: exists) }
+                        }
+                        .disabled(!ready)
+                    }
+                }
+                HStack {
+                    Button("Previous") { Task { await sync.refresh(max(0, sync.offset - 30)) } }
+                        .disabled(!ready || sync.offset == 0)
+                    Spacer()
+                    Text("\(page.total) meetings")
+                    Spacer()
+                    Button("Next") { Task { await sync.refresh(sync.offset + 30) } }
+                        .disabled(!ready || sync.offset + page.meetings.count >= page.total)
+                }
+            } else {
+                Text("Refresh to load your meetings.")
+            }
+        }
+    }
+
+    @ViewBuilder private var roster: some View {
+        Section("My team enrollment") {
+            Text(
+                "Other signed-in teammates can download your actual recording and name for local speaker recognition. Withdrawal stops future downloads, but can’t erase copies on offline devices."
+            )
+            let enrolled = sync.voices.contains(where: \.mine)
+            if let pcm {
+                Text("\(name) · \(pcm.count / 32_000)s")
+                Toggle("This is my voice and I agree to share this recording with my team.", isOn: $consent)
+                    .toggleStyle(.checkbox)
+                HStack {
+                    Button(enrolled ? "Replace my shared sample" : "Share my recording") {
+                        self.pcm = nil
+                        consent = false
+                        Task { await sync.share(name: name, pcm: pcm) }
+                    }
+                    .disabled(!ready || !consent)
+                    Button("Discard") { self.pcm = nil }
+                }
+            } else {
+                Button(enrolled ? "Record replacement…" : "Record my voice…") { showingRecording = true }
+                    .disabled(!ready)
+            }
+            if enrolled {
+                Button("Withdraw my sample…", role: .destructive) { confirmingWithdrawal = true }
+                    .disabled(!ready)
+            }
+        }
+        Section("Teammates") {
+            Text(
+                "Download individual recordings for recognition on this Mac. Remove them under Participants. Refresh to remove withdrawn samples."
+            )
+            .font(.caption)
+            ForEach(sync.voices.filter { !$0.mine }) { voice in
+                HStack {
+                    Text(voice.name)
+                    Spacer()
+                    if speakers.contains(where: { $0.audioPath == MeetingSyncController.path(voice.id) }) {
+                        Text("In Participants")
+                    } else {
+                        Button("Use on this Mac") { Task { await sync.use(voice) } }.disabled(!ready)
+                    }
+                }
+            }
+        }
+    }
+}

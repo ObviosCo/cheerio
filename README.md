@@ -6,8 +6,7 @@
 
 [![CI](https://github.com/ObviosCo/cheerio/actions/workflows/ci.yml/badge.svg)](https://github.com/ObviosCo/cheerio/actions/workflows/ci.yml)
 
-Open-source meeting transcripts for macOS, built to be acted on by the agents already running
-on your machine. Like Granola, but single-user, no subscription, and free.
+Free, open-source meeting transcripts and notes for macOS. Recording works offline.
 
 Cheerio records both sides of a meeting straight off your Mac's audio hardware, transcribes it
 on-device, tells the participants apart by name, and merges the transcript with the rough notes
@@ -15,10 +14,10 @@ you typed during the call into structured enhanced notes. No bot joins your call
 third-party service sits between the recording and the output — the transcript and notes stay
 in your library, ready to hand to whatever comes next.
 
-> **Status: works, lightly tested.** The app builds and runs, the package tests pass, and
-> speaker differentiation is verified for in-person meetings. A call played through speakers
-> no longer transcribes twice: post-processing detects the mic's duplicate of the far end
-> and keeps it out of the transcript — see [Current status](#current-status).
+> **Development preview.** The download for 26.11.1 still has local callbacks and
+> a bundled MCP helper. This branch replaces both with an optional authenticated
+> connection to a compatible Cheerio server. See [setup and migration](docs/SERVER-SYNC.md)
+> before upgrading.
 
 ## Why
 
@@ -29,18 +28,9 @@ for summarization, and Core Audio process taps for system audio. Cheerio is that
 plus one on-device model Apple doesn't provide, for telling speakers apart. That gets you a
 Granola alternative with no service to depend on and nothing to subscribe to.
 
-There's a second half to the story. People already use meeting transcripts as instructions for
-AI agents: record yourself thinking out loud, or record a meeting, then paste the transcript
-into Claude, Codex, or whatever agent is running, and let it act on what was said. That
-workflow already exists — it's just manual, and a chat box is the wrong container for it. Prompt
-boxes are size-limited and easy to overrun; a transcript is naturally long-form, which is
-exactly what makes it a good prompt. Cheerio's job is to make that loop first-class: produce the
-transcript locally, and let the agents already on your machine pick it up instead of you
-copying and pasting it in. The agent-facing surfaces for this all shipped in v26.8.9: a
-bundled MCP server (Settings → Agents), a transcript-ready callback (Settings → Callback),
-and a directive-capture mode ("Give Direction…" in the menu bar, and in the main window's
-recording controls — a recording can also be relabeled as one or the other afterward, from
-its context menu or detail view).
+Your Mac can keep the whole library local. For access from another device,
+choose which finished meetings to send to a server you trust. A separately
+authorized assistant can then look up those meetings while your Mac is offline.
 
 ## What it does
 
@@ -79,9 +69,7 @@ its context menu or detail view).
   recording stops it isn't processed on the spot: the meeting waits in a short review window
   (two minutes of idle time by default — every edit restarts it; configurable in Settings ›
   General, and directives skip it) where notes you didn't get to type live still make it into
-  the enhancement pass, and where you can set the meeting kind and decide whether the
-  transcript-ready callback runs for this meeting, with an optional per-meeting prompt for it —
-  and, when more than one callback trigger is configured, which one it goes to.
+  the enhancement pass, and where you can still set the meeting kind.
   Confirm to process immediately, or walk away and it processes itself. Notes stay editable
   from the meeting's detail view afterward too, for the follow-up thought that occurs to you
   once the call ends — but editing *there* doesn't re-run the enhancement pass below, which is
@@ -102,17 +90,10 @@ its context menu or detail view).
   that picks up a meeting a quit interrupted the next time you launch, and a re-identify pass
   you started by hand. The indicator is driven by the pipeline itself, so it goes when the work
   does, whether that work finished or failed.
-- **Ready for the agents already on your machine.** A bundled MCP server, a transcript-ready
-  callback, and a directive-capture mode — from the menu bar or the main window, and
-  convertible after the fact if you forgot to say so going in — turn a finished meeting into
-  something an agent can act on without you copying and pasting — see
-  [Use with Claude Desktop, Claude Code, or any MCP client](#use-with-claude-desktop-claude-code-or-any-mcp-client)
-  below. The callback isn't one command anymore: Settings → Callback manages several named
-  triggers — a directive session to Claude Code against a repo, a client meeting to a triage
-  prompt — with exactly one marked default. The default fires automatically; a different one
-  can be picked in the post-meeting review window; and any trigger can be run against an
-  already-processed meeting from its page, which is also how you re-process a meeting through
-  a different agent.
+- **Directives stay local.** Choose Give Direction in the menu bar or main window.
+  A recording marked as a directive is excluded from uploads.
+- **Optional remote access.** [Server sync](#optional-cheerio-server-sync) moves
+  finished meeting text to your account. Local Markdown export remains available.
 - **Calendar-aware, optionally.** EventKit supplies the current event to title a recording and
   link it back. Denying calendar access costs you only the convenience.
 - **Nothing to configure before your first recording.** First launch walks through the microphone,
@@ -155,102 +136,44 @@ its context menu or detail view).
 
 Full scope and non-goals: [`docs/SPEC.md`](docs/SPEC.md).
 
-## Use with Claude Desktop, Claude Code, or any MCP client
+## Optional Cheerio server sync
 
-Cheerio ships a small MCP server, `cheerio-mcp`, inside the app bundle — so the agents already
-running on your Mac can look up what was said in a meeting instead of you copy-pasting a
-transcript into them. It installs and updates with the app; there is nothing separate to
-download.
+Cheerio works without an account. **Settings → Sync** connects one Mac to a compatible
+Cheerio server. Enter its HTTPS address and choose **Sign in**. Confirm the account
+and server shown in Settings. Signing in leaves automatic uploads off.
 
-Five tools, all read-only:
+- **This Mac** → **Upload new finished meetings** sends private text exports of meetings
+  you start after enabling it. A text export includes the title, times, names, transcript,
+  notes, summary and action items. A separately authorized assistant can read it.
+  Meeting audio, calendar IDs and directives stay on the Mac.
+- To send earlier meetings or later edits, check individual rows and choose **Upload
+  selected** and confirm. This works with automatic uploads off. If a manual send fails,
+  choose it again. Automatic uploads queue while offline and retry while idle. Turning
+  them off clears pending uploads and leaves existing server copies in place.
+- **Server history** → **Download** adds a meeting to this Mac's library. You can also
+  choose **Save separate copy** to compare another device's changes without replacing
+  your work. Imported action items are follow-ups for human review. If the server has a
+  newer version, Cheerio stops the upload. Keep the local copy, download the server copy,
+  then make your edits in a separate copy if you want to upload a new meeting.
+- **Team voices** is independent of meeting uploads. Record 5–60 seconds of **your own**
+  voice, ideally about 30 seconds. Confirm consent and choose **Share my recording**.
+  Signed-in teammates can download the actual recording and your chosen display name.
+  Cheerio only shares this new microphone take. Other enrollments and excerpts are excluded.
+- Choose **Use on this Mac** beside a teammate to add their recording to Participants,
+  then select them under **Who was here**. Use **Refresh** to remove withdrawn samples
+  or **Participants** to remove a local one yourself. **Withdraw my sample** blocks new
+  downloads. It cannot erase copies already on other devices.
+- **Disconnect** removes the local credentials, queue and downloaded team samples.
+  Meetings remain on each side. Withdraw your shared sample first if you want to stop
+  distribution. Disconnect before switching accounts or servers.
 
-| Tool | What it does |
-| --- | --- |
-| `list_meetings` | Recent meetings, newest first. Filter by kind and date, paged. A recording is visible here from the moment it starts, marked `isInProgress`; finalized lines land within a couple of seconds of being spoken, though the line currently being spoken isn't there until transcription finalizes it. |
-| `search_meetings` | Free text across titles, notes, speaker names, and every transcript line — the same match the app's own search uses. |
-| `get_meeting` | One meeting in full: metadata, your rough notes, the enhanced notes, action items, transcript. |
-| `get_transcript` | Just the speaker-labelled lines, each flagged with whether it was you talking. |
-| `get_action_items` | Action items as structure, with `owner` and `disposition`. |
+To connect an assistant, use the HTTPS address shown under **Assistant access** in
+an MCP client that supports remote OAuth. It gets read-only search and lookup of
+your synced meetings. Remove the former `cheerio-mcp` command from your client.
+The Mac leaves callback settings in place and never runs them. Server sync does
+not run commands, publish meetings to customers or schedule processing jobs.
 
-Nothing can write, delete, start a recording, or run a command.
-
-**Adding it.** Cheerio's **Settings → Agents** shows the path to the helper *inside your actual
-copy* of the app and a copy button for each client's config — it reads its own bundle location
-rather than assuming one, so it's correct whether Cheerio is at `/Applications` (the default) or
-`~/Applications` (where a standard, non-admin account's copy ends up if it was ever offered the
-move — see [Download](#download)). The commands below are for the default
-location; if yours differs, copy from Settings → Agents instead of these.
-
-```sh
-claude mcp add cheerio -- /Applications/Cheerio.app/Contents/Helpers/cheerio-mcp
-```
-
-For Claude Desktop, add this to `claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "cheerio": {
-      "command": "/Applications/Cheerio.app/Contents/Helpers/cheerio-mcp"
-    }
-  }
-}
-```
-
-For Codex, in `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.cheerio]
-command = "/Applications/Cheerio.app/Contents/Helpers/cheerio-mcp"
-```
-
-Cheerio never edits those files for you — you paste the snippet in yourself.
-
-**Letting an agent find it on its own.** An agent already running on your Mac shouldn't need
-you in the loop to learn Cheerio exists. Every time Cheerio launches, it writes a small
-discovery manifest at a fixed per-user path:
-
-```
-~/Library/Application Support/Cheerio/mcp-server.json
-```
-
-```json
-{
-  "command" : "/Applications/Cheerio.app/Contents/Helpers/cheerio-mcp",
-  "description" : "Read-only access to Cheerio meeting transcripts, notes, and action items over MCP (stdio).",
-  "name" : "cheerio",
-  "transport" : {
-    "type" : "stdio"
-  },
-  "updatedAt" : "2026-08-09T17:00:00Z",
-  "version" : "1.4.0"
-}
-```
-
-To connect, launch `command` — an absolute path, no arguments — and speak MCP over its
-stdin/stdout, exactly what the snippets above configure by hand. `version` is Cheerio's own
-version and may be absent on development builds. Two rules for readers:
-
-- The manifest is rewritten on every launch, so it tracks wherever the app actually is —
-  including after a move from `~/Applications` to `/Applications`.
-- If nothing executable exists at `command`, the whole manifest is stale — Cheerio was moved
-  or uninstalled and hasn't run since. Ignore it rather than trusting any other field.
-
-This is one-directional advertising: the manifest is the only file Cheerio writes for
-discovery, in a location of its own, and the rule above stands — Cheerio still never edits
-another app's config. Whether an agent acts on the manifest is that agent's call.
-
-**A note on `disposition`.** Action items say who committed. `actionable` means *you* did, and
-an agent may carry it out; `followUp` means someone else committed, or nobody, so it's yours to
-track and never theirs to do on your behalf. That comes from who was speaking, so it's a
-permission rather than a priority — see below.
-
-**How it reaches your meetings.** It's launched by the client and talks over that pipe: stdio
-only, nothing listening, no networking path ever invoked, and no way for anything off your Mac
-to reach it.
-It opens Cheerio's store read-only and never writes to it. If you haven't run Cheerio yet, or
-you've just updated it, the first tool call says so and tells you what to do rather than
-failing cryptically. Details in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+See [server setup and verification](docs/SERVER-SYNC.md) for the deployment contract.
 
 ## No service required
 
@@ -259,11 +182,8 @@ on and nothing to pay for month to month — you run it, and you control it.
 
 - **Nothing needs the network while a meeting is recorded or processed.** That is the
   invariant, and it holds with the machine in airplane mode: capture, transcription, speaker
-  attribution and note generation all run on-device, start to finish. The bundled MCP server
-  is no exception — it talks over a pipe and never invokes a networking path. (The one
-  code-level asterisk: FluidAudio, the diarization dependency, ships model-download code
-  Cheerio never calls, because the model is bundled and its URL passed in.)
-- **The app's only network access is checking for its own updates.** Sparkle fetches the
+  attribution and note generation all run on-device. The diarization model is bundled.
+- **Update checks are separate from server sync.** Sparkle fetches the
   update feed at `https://github.com/ObviosCo/cheerio/releases/latest/download/appcast.xml` on a
   daily schedule, and the zip if you accept an update — two requests, not one, both to GitHub
   Releases. Neither a
@@ -275,14 +195,14 @@ on and nothing to pay for month to month — you run it, and you control it.
   version, CPU, model, language appended to the feed request — is off, and the updater
   delegate refuses to add any feed parameters at all. What GitHub sees is what any HTTPS
   download shows a server: connection metadata and a User-Agent naming the app and Sparkle
-  versions. No accounts, no telemetry, no analytics, no crash reporting.
+  versions. No telemetry, analytics or crash reporting.
 - **Both models run on-device.** Speech and summarization use Apple's local models; diarization
   runs the bundled Sortformer model on the Neural Engine. The diarization model is downloaded
   at *build* time by a script, never at runtime.
-- The only other network activity the app can cause is macOS itself fetching the speech model
+- macOS itself may also fetch the speech model
   for your locale on first run.
-- Nothing leaves the machine during a recording or while it's being processed — audio,
-  transcript, and notes all stay in the app's local store until you export them yourself.
+- Meeting processing always runs locally. Optional sync starts while idle. As with updates,
+  a transfer already underway can finish during a new recording.
 
 ## Download
 
@@ -371,11 +291,7 @@ macros.
   building under Obvios's), *and* `AudioStorage.appBundleIdentifier` in
   `CheerioKit/Sources/CheerioKit/Audio/AudioStorage.swift` — the one CheerioKit
   actually trusts as "the app's identifier," which doesn't follow `project.yml`
-  automatically: the bundled MCP helper resolves its store against that constant
-  rather than `Bundle.main` (see its doc comment for why). Leave it as
-  `co.obvios.cheerio.mac` and your fork's helper looks for the *official* Cheerio's
-  store, not yours. There's no shared-config system deriving one from the other —
-  change both by hand.
+  automatically. Change both by hand so your fork uses its own store.
 
   Do **not** change `AudioStorage.officialBundleIdentifier`, the other constant
   right next to it. It's a fixed `"co.obvios.cheerio.mac"` that exists only to gate
@@ -467,19 +383,18 @@ cheerio/
 │       ├── Transcription/    # SpeechAnalyzer/SpeechTranscriber wrapper
 │       ├── Diarization/      # Sortformer speaker attribution
 │       ├── Summarization/    # Foundation Models wrapper, @Generable output
-│       ├── Callback/         # Transcript-ready callback payload + settings
-│       ├── MCP/              # Read-only store access, tools, JSON-RPC responder
+│       ├── Sync/             # Authorization, queue and imports
 │       ├── Onboarding/       # First-run state, portable
 │       └── Calendar/         # EventKit wrapper
 ├── Cheerio/          # macOS app target
 │   ├── Audio/        # Mic capture, Core Audio process tap, capture session
-│   ├── Callback/     # Runs the transcript-ready callback command
 │   ├── Design/       # Colour, type, spacing, motion + speaker/recording/processing/status components
 │   ├── Resources/    # Models/ — fetched, never committed
-│   ├── Updates/      # Sparkle: the app's only network access
+│   ├── Updates/      # Sparkle update checks
+│   ├── Sync/         # Optional server sign-in, uploads and team references
 │   └── Views/        # SwiftUI, incl. Onboarding/ (first-run walkthrough)
 ├── CheerioScreenshotTests/  # UI tests that photograph the app; CI posts the result to the PR
-└── CheerioMCP/       # cheerio-mcp — stdio MCP server, bundled inside the app
+└── CheerioAccessibilityTests/ # UI audits
 ```
 
 The rule: anything that could run on iOS lives in `CheerioKit`. System-audio capture is
@@ -497,10 +412,6 @@ Near-term: an in-room vs. remote toggle per participant, and regenerating a meet
 after its transcript has been repaired (re-transcription itself shipped — #14 — but it leaves
 the notes above it as they were).
 
-The actionable-transcripts work ([epic #22](https://github.com/ObviosCo/cheerio/issues/22))
-shipped in v26.8.9: owner-attributed action items, the transcript-ready callback, directive
-mode, and the bundled MCP server are all in the app today.
-
 Both capture channels stay on for every recording, directives included. An earlier
 plan had recording modes skip the system tap for solo and in-person recording, on the
 assumption that nothing worth capturing comes out of the machine — but input and output can
@@ -509,17 +420,13 @@ worth keeping. Modes themselves are gone now too ([#167](https://github.com/Obvi
 every recording captures the same way, with nothing to pick before you start.
 
 Later: an iOS app for in-person meetings, pluggable summarization models via the `LanguageModel`
-protocol, semantic search, Obsidian folder auto-export, and a first-party CLI once the callback
-and MCP server prove out the shape agents actually want.
+protocol, semantic search, Obsidian folder auto-export and a first-party CLI.
 
 ## Contributing
 
-Issues and pull requests are welcome. Two constraints are not up for negotiation: **nothing
-may need the network while recording or processing a meeting** (the app's only networking is
-the Sparkle update check, against Cheerio's own distribution endpoints, and it steps aside
-while a recording is running — a one-time setup download would also be acceptable, a
-dependency during capture never is), and no analytics or accounts. Beyond that, keep portable
-logic in `CheerioKit`, do no work on realtime audio callbacks, and leave strict concurrency on.
+Issues and pull requests are welcome. Capture and processing must work fully offline.
+Confine network access to updates and optional server sync. Keep telemetry out of the app,
+portable logic in `CheerioKit`, work off realtime audio callbacks and strict concurrency on.
 
 CI runs `swift format lint --strict` (config in [`.swift-format`](.swift-format)), the package
 tests, and an app build on every PR. Two heavier jobs run **on request** instead
@@ -532,7 +439,7 @@ Previews are the one exception: they still run automatically when the harness it
 broken on a release day. Format locally before pushing:
 
 ```sh
-swift format --in-place --recursive Cheerio CheerioMCP CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests
+swift format --in-place --recursive Cheerio CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests
 ```
 
 ## License

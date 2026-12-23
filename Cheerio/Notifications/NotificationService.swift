@@ -14,7 +14,7 @@ import UserNotifications
 /// deserve an offer, and the never-ask-twice ledger) is portable and lives in
 /// `CheerioKit`'s `MeetingSuggestionPlanner`.
 ///
-/// A singleton, like `CalendarService` and `TranscriptCallbackStatus`, for two
+/// A singleton, like `CalendarService`, for two
 /// reasons that both come down to reach: `CaptureSession` has to be able to post
 /// from deep inside `stop()` without threading a dependency through, and the
 /// notification *delegate* has to exist before the app finishes launching so a click
@@ -510,10 +510,7 @@ final class NotificationService {
 
     /// Says that a finished recording has been transcribed and summarized.
     ///
-    /// Called from `CaptureSession.stop` at the same readiness point as the
-    /// transcript-ready callback, and deliberately after it. Returns immediately —
-    /// the posting happens on its own task — because nothing about a banner may
-    /// delay, gate, or fail the callback that external tooling is waiting on.
+    /// Enqueues a banner after local processing, independent of server sync.
     func notifyNotesReady(title: String, meetingID: UUID) {
         guard NotificationSettings.announcesNotesReady else { return }
         // Don't tell someone about something they're already looking at. The window

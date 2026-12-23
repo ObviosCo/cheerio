@@ -255,8 +255,7 @@ final class AccessibilityAuditTests: XCTestCase {
     func testRecordingDark() throws { try auditRecordingSurface(.recording, appearance: .dark) }
 
     /// The post-meeting holding state (#136), which carries controls and copy the
-    /// recording state doesn't: the countdown to auto-processing, the meeting-kind
-    /// switch, and the callback toggle with its per-meeting prompt.
+    /// recording state doesn't, including the countdown and meeting kind.
     func testRecordingHoldingLight() throws { try auditRecordingSurface(.holding, appearance: .light) }
     func testRecordingHoldingDark() throws { try auditRecordingSurface(.holding, appearance: .dark) }
 
@@ -278,24 +277,11 @@ final class AccessibilityAuditTests: XCTestCase {
             case .holding: "Recording finished. Processing starts in"
             }
         }
-
-        /// The holding state's callback toggle and prompt only render when a
-        /// trigger exists that could actually run, so this launch configures one
-        /// — the same argument `ScreenshotCaptureTests` uses for the Callback
-        /// tab. It leaves one trigger, which is the shape that hides the
-        /// per-meeting trigger picker (#137); that picker needs a trigger *list*,
-        /// and a list is a JSON blob no launch argument can carry.
-        var extraArguments: [String] {
-            switch self {
-            case .recording: []
-            case .holding: ["-transcriptCallbackCommand", #"claude -p "Turn my action items into tasks""#]
-            }
-        }
     }
 
     private func auditRecordingSurface(_ variant: RecordingVariant, appearance: Appearance) throws {
         let app = try launchSeeded(
-            Self.libraryArguments + ["-screenshotRecordingPreview", variant.rawValue] + variant.extraArguments,
+            Self.libraryArguments + ["-screenshotRecordingPreview", variant.rawValue],
             appearance: appearance
         )
         awaitWindow(of: app)
@@ -404,14 +390,11 @@ final class AccessibilityAuditTests: XCTestCase {
         )
     }
 
-    func testSettingsUpdatesLight() throws { try auditSettings(tab: 3, titled: "Updates", appearance: .light) }
-    func testSettingsUpdatesDark() throws { try auditSettings(tab: 3, titled: "Updates", appearance: .dark) }
+    func testSettingsUpdatesLight() throws { try auditSettings(tab: 4, titled: "Updates", appearance: .light) }
+    func testSettingsUpdatesDark() throws { try auditSettings(tab: 4, titled: "Updates", appearance: .dark) }
 
-    func testSettingsCallbackLight() throws { try auditSettings(tab: 4, titled: "Callback", appearance: .light) }
-    func testSettingsCallbackDark() throws { try auditSettings(tab: 4, titled: "Callback", appearance: .dark) }
-
-    func testSettingsAgentsLight() throws { try auditSettings(tab: 5, titled: "Agents", appearance: .light) }
-    func testSettingsAgentsDark() throws { try auditSettings(tab: 5, titled: "Agents", appearance: .dark) }
+    func testSettingsSyncLight() throws { try auditSettings(tab: 3, titled: "Sync", appearance: .light) }
+    func testSettingsSyncDark() throws { try auditSettings(tab: 3, titled: "Sync", appearance: .dark) }
 
     // MARK: - Onboarding
 
@@ -915,7 +898,7 @@ final class AccessibilityAuditTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["CFFIXED_USER_HOME"] = home.path
         app.launchEnvironment["HOME"] = home.path
-        app.launchArguments = arguments
+        app.launchArguments = arguments + ["-screenshotDisableSync", "YES"]
         app.launch()
         self.app = app
         return app

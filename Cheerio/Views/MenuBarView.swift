@@ -52,7 +52,7 @@ struct MenuBarView: View {
                     Text(meeting.title)
                 }
                 // The one action the holding state needs from the menu bar: the
-                // richer controls (notes, kind, callback) live in the window,
+                // richer controls (notes, kind) live in the window,
                 // which "Open Cheerio" below already reaches.
                 Button("Process now") {
                     Task { await session.confirmProcessing(context: context) }

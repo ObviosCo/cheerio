@@ -76,14 +76,9 @@ public enum StorageMigration {
 
     /// Gives every meeting still missing one a ``Meeting/uuid``, and saves.
     ///
-    /// ``Meeting/stableID`` backfills lazily, which is the right design for the app —
-    /// but "lazily" means a meeting only gets an identifier once something asks for
-    /// one, and before the bundled MCP helper nothing routinely did. A store carried
-    /// forward from an earlier build can therefore hold a full history where every row
-    /// has `uuid == nil`, and those rows are exactly the ones the helper cannot
-    /// address: minting an identifier is a write, and the helper never writes. Doing
-    /// it here, once, in the process that *is* allowed to write, is what turns "the
-    /// MCP server can't see any of your old meetings" into a non-problem.
+    /// Earlier builds generated IDs lazily. Save them locally so a later
+    /// explicit export can reuse the same ID across restarts. Assigning an
+    /// identifier never queues a meeting for upload.
     ///
     /// Returns how many rows were given one, so a caller can log it. Idempotent: the
     /// second run fetches nothing and saves nothing.
@@ -99,8 +94,7 @@ public enum StorageMigration {
             log.notice("Assigned identifiers to \(pending.count, privacy: .public) meeting(s)")
             return pending.count
         } catch {
-            // Not fatal: the app works without these, only the MCP helper's view of
-            // pre-existing meetings is degraded, and it says so per meeting.
+            // The library still works. Uploads require a successful local save.
             log.error("Couldn't backfill meeting identifiers: \(error)")
             return 0
         }
@@ -110,9 +104,7 @@ public enum StorageMigration {
     /// mid-call, since a normal ``CaptureSession/stop(context:)`` always sets
     /// ``Meeting/endedAt`` itself. Without this, that row's ``Meeting/endedAt``
     /// stays nil forever: `AudioRetentionService` only ever purges audio for a
-    /// meeting with `endedAt != nil`, and the MCP helper's `isInProgress`
-    /// (`endedAt == nil`) would report a call still going hours or days after
-    /// the app that was recording it is gone.
+    /// meeting with `endedAt != nil`. Recovered rows are marked abandoned.
     ///
     /// `excluding` is whatever meeting the caller is actually recording right now,
     /// if any. This runs once, from `CheerioApp.init()`, before either window

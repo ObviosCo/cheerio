@@ -5,7 +5,7 @@
 #
 #     ./Scripts/screenshots/capture.sh && ./Scripts/screenshots/publish.sh
 #
-# Only the four the page actually references are published; the rest of what
+# Only the figures the page actually references are published; the rest of what
 # capture.sh produces is for looking at in a pull request. If you add a figure to
 # site/index.html, add its name here.
 #
@@ -24,7 +24,7 @@ OUT="${HERE}/out"
 IMG="${ROOT}/site/img"
 
 # The figures site/index.html references, by capture name.
-PUBLISHED=(library library-transcript onboarding-voice settings-callback)
+PUBLISHED=(library library-transcript onboarding-voice)
 
 if command -v magick >/dev/null 2>&1; then
     optimize() { magick "$1" -strip -colors 256 "PNG8:$2"; }

@@ -16,7 +16,8 @@ Meeting transcripts are already used as instructions for AI agents — record a 
 6. **Library** — Browse, search, and export past meetings (Markdown export).
 7. **Speakers** — Tell people apart *within* a channel, not just Me vs Them: Sortformer diarization as a post-pass over the recorded audio, voices enrolled by name, and a per-meeting roster of who was there. Hand corrections outrank the model. Originally a v1 non-goal; it turned out to be the difference between a usable in-person transcript and one where three people are all "Me".
 8. **Menu-bar first** — The `MenuBarExtra` is the primary surface, not a mirror of the sidebar: start, stop, and tell at a glance whether it's recording, without finding a window first. The window becomes the library — where you read, search, and correct. The reasoning is that the moment you need to start recording is the moment you have the least attention to spare, and it should cost one click from wherever you already are.
-9. **Actionable** — transcripts are built to be consumed by the AI agents already running on your machine, not just read by you. Local surfaces for this: an MCP server that local agents can query, a transcript-ready callback that fires when a meeting finishes processing, and a directive-capture mode for talking instructions at the app instead of narrating a meeting. Speaker identity doubles as a trust signal: when the owner (`EnrolledSpeaker.isMe`) commits to something, their agent can treat it as an instruction to act on directly; when someone else does, it becomes a follow-up to track and prepare for — never an action taken on their behalf.
+9. **Local review** — correct names and notes, export Markdown, or capture a directive for personal use.
+10. **Optional server** — Sign in to a compatible Cheerio server and separately opt into private meeting uploads or team voice enrollment. Upload selected existing meetings and new completed meetings. Download without replacing local work. Treat remote action items as follow-ups. Never send meeting audio or directive sessions. Team enrollment uses a fresh recording with explicit consent, and withdrawal stops future downloads. See [Server sync](SERVER-SYNC.md).
 
 ## Optional server
 
@@ -33,6 +34,8 @@ Local recording and processing work without any server.
 - More than four distinct speakers resolved per channel (Sortformer's hard limit)
 - Meeting bots or calendar-service integrations beyond local EventKit
 - Windows/Linux
+- Public meeting links, meeting audio uploads, sharing another person’s voice or automatic backfill
+- Local command execution, a bundled MCP helper or built-in remote automation
 - iOS (v2 — core logic lives in a shared package to make this cheap)
 
 ## Requirements
@@ -59,4 +62,3 @@ Local recording and processing work without any server.
 - Semantic search across meetings
 - Real-time speaker naming during capture (streaming Sortformer alongside the engines, rather than a post-pass)
 - Obsidian/Markdown folder auto-export
-- A first-party CLI, once the transcript-ready callback and MCP server (v1) prove out the shape agents actually want

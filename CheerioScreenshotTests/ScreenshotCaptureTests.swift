@@ -135,15 +135,10 @@ final class ScreenshotCaptureTests: XCTestCase {
         capture(soleWindow(of: app), named: "recording")
     }
 
-    /// The post-meeting holding state (#136) — countdown, kind switch, callback
-    /// decision. The callback command is passed for the same reason the Callback
-    /// tab's shot passes it: the toggle and prompt only render when a trigger
-    /// exists that could run.
     func testRecordingHolding() throws {
         let app = try launchSeeded(
             Self.libraryArguments + [
                 "-screenshotRecordingPreview", "holding",
-                "-transcriptCallbackCommand", #"claude -p "Turn my action items into tasks""#,
             ]
         )
         capture(soleWindow(of: app), named: "recording-holding")
@@ -187,20 +182,11 @@ final class ScreenshotCaptureTests: XCTestCase {
     }
 
     func testSettingsUpdates() throws {
-        try captureSettings(tab: 3, titled: "Updates", named: "settings-updates")
+        try captureSettings(tab: 4, titled: "Updates", named: "settings-updates")
     }
 
-    func testSettingsCallback() throws {
-        try captureSettings(
-            tab: 4,
-            titled: "Callback",
-            named: "settings-callback",
-            extraArguments: ["-transcriptCallbackCommand", #"claude -p "Turn my action items into tasks""#]
-        )
-    }
-
-    func testSettingsAgents() throws {
-        try captureSettings(tab: 5, titled: "Agents", named: "settings-agents")
+    func testSettingsSync() throws {
+        try captureSettings(tab: 3, titled: "Sync", named: "settings-sync")
     }
 
     // MARK: - Onboarding
@@ -262,7 +248,14 @@ final class ScreenshotCaptureTests: XCTestCase {
                 "-com_apple_SwiftUI_Settings_selectedTabIndex", String(tab),
             ] + extraArguments
         )
-        capture(window(of: app, titled: title), named: name)
+        let settings = window(of: app, titled: title)
+        if title == "Sync" {
+            let signIn = settings.buttons["Sign in"]
+            XCTAssertTrue(signIn.waitForExistence(timeout: 5))
+            XCTAssertFalse(signIn.isEnabled, "A blank server address must not start sign-in.")
+            XCTAssertFalse(settings.buttons["Disconnect…"].exists)
+        }
+        capture(settings, named: name)
     }
 
     /// Attaches the element's picture under a deterministic name.
@@ -335,7 +328,8 @@ final class ScreenshotCaptureTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["CFFIXED_USER_HOME"] = home.path
         app.launchEnvironment["HOME"] = home.path
-        app.launchArguments = arguments
+        // The Keychain is shared even when the fixture home is isolated.
+        app.launchArguments = arguments + ["-screenshotDisableSync", "YES"]
         app.launch()
         self.app = app
         return app

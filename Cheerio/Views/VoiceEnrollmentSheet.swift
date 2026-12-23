@@ -17,10 +17,12 @@ struct VoiceEnrollmentSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Add your voice")
                 .font(.headline)
-            VoiceEnrollmentRecorder(markAsMe: true) { _ in
-                onSaved()
-                dismiss()
-            }
+            VoiceEnrollmentRecorder(
+                markAsMe: true,
+                onSaved: { _ in
+                    onSaved()
+                    dismiss()
+                })
             Button("Done") { dismiss() }
                 .buttonStyle(.bordered)
         }

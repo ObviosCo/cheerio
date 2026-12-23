@@ -1,8 +1,7 @@
 import Foundation
 
 /// How long a stopped recording waits in the post-meeting holding state (issue
-/// #136) before processing — note generation, then the transcript-ready callback —
-/// starts on its own.
+/// #136) before local processing starts on its own.
 ///
 /// Following ``AudioRetention``'s pattern: the raw value (seconds) is stored
 /// directly in `UserDefaults` so the Settings UI can bind it with `@AppStorage`,

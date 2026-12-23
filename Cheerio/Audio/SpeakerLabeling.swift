@@ -64,7 +64,7 @@ enum SpeakerLabeling {
                 // Never truncate quietly: someone who was in the room coming back as
                 // "Speaker 2" with no explanation is what the roster exists to prevent.
                 log.error(
-                    "Speaker cap left \(dropped.map(\.name).joined(separator: ", "), privacy: .public) out of the \(channel.rawValue, privacy: .public) channel — deselect someone in this meeting's roster"
+                    "Speaker cap left \(dropped.count, privacy: .public) participant(s) out of the \(channel.rawValue, privacy: .public) channel — deselect someone in this meeting's roster"
                 )
             }
 
@@ -154,7 +154,7 @@ enum SpeakerLabeling {
             guard let url = try? AudioStorage.url(forRelativePath: speaker.audioPath),
                 FileManager.default.fileExists(atPath: url.path)
             else {
-                log.error("Voice sample missing for \(speaker.name, privacy: .public)")
+                log.error("Voice sample missing")
                 return false
             }
             return true

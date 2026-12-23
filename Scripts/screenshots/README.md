@@ -134,14 +134,14 @@ size and fails, naming the mismatch, rather than let that through.
 | `library-transcript` | A shorter meeting, so the attributed transcript is on screen under the notes |
 | `library-empty-state` | Nothing selected — the empty-state dashboard (#124): upcoming events, this week's activity, the two start actions, a rotating tip |
 | `onboarding-welcome` … `onboarding-finish` | All seven walkthrough steps, in order |
-| `settings-participants`, `settings-updates`, `settings-callback` | Three of the six Settings tabs — the site uses these three; CI shoots all six |
+| `settings-participants`, `settings-updates`, `settings-sync` | Three of the five Settings tabs. CI shoots all five |
 | `settings-participants-confirmed` | The same tab with `VoiceEnrollmentRecorder`'s post-save acknowledgment (issue #128) forced on via `ScreenshotMode` — nothing here saves a real sample, so this is the only way that state gets photographed |
 
 Each one twice: `<name>-2x.png` straight off the Retina display, and `<name>.png`
 at half that, which is the 1×/2× pair `site/index.html`'s `srcset` wants.
 
 The CI pass shoots a different, overlapping set: `library`, `library-transcript`,
-`library-empty-state`, all six Settings tabs, `settings-participants-confirmed`,
+`library-empty-state`, all five Settings tabs, `settings-participants-confirmed`,
 `recording`, `recording-holding`, and
 `onboarding-welcome` — one test per surface in `CheerioScreenshotTests`. The two
 recording shots are the surface neither harness could reach until #164 — it renders
@@ -173,6 +173,10 @@ by uid and writes to your real preferences whatever the environment says. So
 `capture.sh` exports the app's preferences before it starts and imports them back
 afterwards, and everything it needs the app to *read* is passed as a launch argument
 — the argument domain, which is read-only and dies with the process.
+
+The login Keychain also remains shared. Both capture harnesses and the accessibility
+audit pass `-screenshotDisableSync YES` so the app skips credential restoration,
+connection cleanup, completion events and retries for the entire demo launch.
 
 Windows are found by the pid of the process the script started, so a real Cheerio
 running at the same time is never captured and never killed.

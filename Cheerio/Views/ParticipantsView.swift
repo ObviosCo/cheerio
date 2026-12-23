@@ -70,8 +70,10 @@ struct ParticipantsView: View {
             Spacer()
             // You're in every meeting you record, so this voice is pre-selected and is
             // the last one the speaker cap drops.
-            Button(speaker.isMe ? "Not me" : "This is me") { setMe(speaker, isMe: !speaker.isMe) }
-                .buttonStyle(.borderless)
+            if !speaker.isTeamSample {
+                Button(speaker.isMe ? "Not me" : "This is me") { setMe(speaker, isMe: !speaker.isMe) }
+                    .buttonStyle(.borderless)
+            }
             Button("Remove", role: .destructive) { remove(speaker) }
                 .buttonStyle(.borderless)
         }
@@ -79,6 +81,7 @@ struct ParticipantsView: View {
 
     /// Only one voice can be you, so claiming it clears whoever held it before.
     private func setMe(_ speaker: EnrolledSpeaker, isMe: Bool) {
+        guard !speaker.isTeamSample else { return }
         // Snapshot exactly what this call is about to flip, so a failed save can
         // restore precisely that — not everything in the context.
         let previousIsMe = speaker.isMe

@@ -5,8 +5,7 @@ import SwiftUI
 
 // `SpeakerSlot` and `SpeakerSlotAssigner` themselves live in CheerioKit
 // (`Models/SpeakerSlot.swift`): `SpeakerSlotAssigner` is what gets persisted on
-// `Meeting`, and CheerioKit stays free of SwiftUI so it can build for the MCP
-// helper and for package tests with no UI at all. This extension is the one
+// `Meeting`, and CheerioKit stays free of SwiftUI. This extension is the one
 // place the slot meets an actual `Color`, resolved from the asset catalog that
 // only exists in this app target.
 extension SpeakerSlot {

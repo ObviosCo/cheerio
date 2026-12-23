@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct CheerioApp: App {
     @State private var captureSession: CaptureSession
+    @State private var meetingSync: MeetingSyncController
 
     /// Sparkle. Created with the session because it asks the session whether a
     /// recording is in progress before letting a scheduled check run.
@@ -109,8 +110,6 @@ struct CheerioApp: App {
         // first moment something would actually be posted.
         NotificationService.shared.start(session: session, container: container)
 
-        MCPManifestRefresh.runAtLaunch()
-
         // After `closeAbandonedRecordings` above, which owns the crashed-mid-
         // recording rows; this owns the quit-or-crashed-mid-*holding* ones —
         // meetings whose capture finished but whose processing was still waiting
@@ -126,6 +125,9 @@ struct CheerioApp: App {
         // `init` must not capture the still-mutating `self` that reading
         // `container` directly would.
         let launchContext = container.mainContext
+        _meetingSync = State(
+            initialValue: MeetingSyncController(
+                context: launchContext, capture: session, preview: UserDefaults.standard.bool(forKey: "screenshotDisableSync")))
         Task { await session.resumeInterruptedProcessing(context: launchContext) }
     }
 
@@ -221,9 +223,7 @@ struct CheerioApp: App {
 
         Settings {
             SettingsView()
-                // Settings needs the session too: the callback tab's "run now"
-                // button has to stay disabled while a recording is still being
-                // finished — see `TranscriptCallbackSettingsView`.
+                .environment(meetingSync)
                 .environment(captureSession)
                 .environment(updater)
                 .tint(Theme.Colors.accent)
@@ -360,8 +360,7 @@ struct ContentView: View {
             // Only moves directories listed on a Meeting, never anything else in the
             // shared folder we used to write into.
             StorageMigration.migrateAudioIfNeeded(context: context)
-            // Legacy rows carry no uuid, and the bundled MCP helper can't mint one
-            // for them because it never writes. This process can.
+            // Assign stable IDs before users can select older meetings for sync.
             StorageMigration.backfillMeetingIDs(context: context)
             // `StorageMigration.closeAbandonedRecordings` used to run here too, but
             // this `.task` only fires once the library renders, which never happens
@@ -418,7 +417,7 @@ struct ContentView: View {
     /// binding and rename alert don't count as holding activity, so during
     /// `.holding` the idle deadline could expire mid-edit — and `completeHold`'s
     /// notes sync from the session's scratchpad would then overwrite what was
-    /// typed there — while the countdown and callback controls the hold exists
+    /// typed there — while the countdown and kind controls the hold exists
     /// for aren't visible at all. `RecordingView` *is* that meeting's detail
     /// while the session owns it.
     ///

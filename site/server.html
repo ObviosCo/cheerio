@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cheerio Server preview and upgrade guide</title>
+<meta name="description" content="Preview optional meeting sync, authenticated server setup, and the move from local commands to remote read-only MCP.">
+<link rel="icon" href="logo/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="wordmark" href="./">Cheeri<svg class="wordmark-ring" viewBox="0 0 100 100" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="50" cy="50" r="37" fill="none" stroke="currentColor" stroke-width="26"/></svg><span class="visually-hidden">o</span></a>
+    <nav class="site-nav" aria-label="Main">
+      <ul>
+        <li><a href="./">Overview</a></li>
+        <li><a href="download.html">Download</a></li>
+        <li><a href="server.html" aria-current="page">Server preview</a></li>
+        <li><a href="faq.html">FAQ</a></li>
+        <li><a href="releases.html">Release notes</a></li>
+        <li><a href="https://github.com/ObviosCo/cheerio">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="section">
+    <div class="wrap stack stack--6">
+      <div class="stack stack--3">
+        <p class="label">Development preview</p>
+        <h1 class="claim">Cheerio Server</h1>
+        <p class="lede">Look up a decision from another Mac, even when the Mac that recorded it is asleep.</p>
+      </div>
+      <p class="notice small">This connection is in development. The <a href="download.html">26.11.1 download</a> still uses local callbacks and a bundled MCP helper.</p>
+      <div class="server-roles">
+        <div>
+          <h2 class="sub-title">Your Mac records</h2>
+          <p>It transcribes, identifies speakers and writes notes offline. You can keep your entire library local without signing in.</p>
+        </div>
+        <div>
+          <h2 class="sub-title">Your server stores text</h2>
+          <p>Only finished meetings you choose go to your account. Another Mac can download them. An assistant needs its own permission to read them.</p>
+        </div>
+      </div>
+      <nav class="button-row small" aria-label="On this page">
+        <a href="#setup">Connect a Mac</a>
+        <a href="#data">What gets sent</a>
+        <a href="#upgrade">Upgrade from local tools</a>
+        <a href="#operate">Run a server</a>
+      </nav>
+    </div>
+  </section>
+
+  <section class="section" id="setup">
+    <div class="wrap wrap--narrow stack stack--6">
+      <h2 class="section-title">Connect a Mac</h2>
+      <p>You’ll need a Mac build with Settings&nbsp;→ Sync, a compatible server and an account with permission to sync. Get the HTTPS address from your operator.</p>
+      <ol class="stack stack--4 server-steps">
+        <li>Open <strong>Settings&nbsp;→ Sync</strong>. Enter the server address, for example <code>https://meetings.example.org</code>. The same address ending in <code>/cheerio/</code> works too.</li>
+        <li>Choose <strong>Sign in</strong>. Check the identity provider in the browser before continuing. Confirm the account, team and server shown back in Cheerio. Automatic uploads are off.</li>
+        <li>Under <strong>This Mac</strong>, select one finished meeting, choose <strong>Upload selected</strong> and confirm. Or turn on <strong>Upload new finished meetings</strong> to include ordinary meetings started from then on. Earlier meetings and subsequent edits require selection.</li>
+        <li>On another Mac, sign in to the same account. Open <strong>Server history</strong> and choose <strong>Download</strong>. If you already have that meeting, choose <strong>Save separate copy</strong> to compare edits.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section" id="data">
+    <div class="wrap wrap--narrow stack stack--4">
+      <h2 class="section-title">What gets sent?</h2>
+      <p>An export contains the meeting ID, title, times, participant names, speaker labels, transcript, notes, summary and action items. Meeting audio, calendar IDs, directives and existing voice samples stay on your Mac.</p>
+      <p class="muted">Teammates don’t gain access to your meetings. Check the operator’s storage, backup and retention policies before uploading. Local deletion and audio retention settings have no effect on server copies.</p>
+      <h3 class="sub-title">Team voices are a separate choice</h3>
+      <p class="muted">In Team voices, record a fresh 5–60 second sample of your own voice. Confirm consent to share the actual recording and name with signed-in teammates. They can choose to download it for local speaker recognition. Withdrawal blocks future downloads. Someone who downloaded it earlier may still have a copy.</p>
+      <h3 class="sub-title">If the connection drops</h3>
+      <p class="muted">Keep recording locally. Pending automatic uploads retry while the Mac app is idle, using your latest edits. Reselect a failed manual upload. If access expires, sign in again with the same account. A conflicting edit stops the upload and leaves both versions intact.</p>
+      <p class="muted">Turning off automatic uploads clears pending transfers. <strong>Disconnect</strong> removes local credentials and downloaded team samples and keeps meetings on both sides. Withdraw your own shared sample first if you want to stop downloads.</p>
+    </div>
+  </section>
+
+  <section class="section" id="upgrade">
+    <div class="wrap wrap--narrow stack stack--4">
+      <h2 class="section-title">Moving from local tools</h2>
+      <p>The preview keeps your library, enrollments and settings. It leaves saved commands inactive, including commands attached to unfinished processing. Older builds may still run them if you switch back. Markdown export remains available.</p>
+      <p class="muted">Quit the old helper and remove the <code>cheerio-mcp</code> command from your assistant. The Mac stops maintaining <code>~/Library/Application Support/Cheerio/mcp-server.json</code>. Ignore or remove that stale file.</p>
+      <h3 class="sub-title">Connect an assistant separately</h3>
+      <p class="muted">In an MCP client that supports remote OAuth, enter the address shown under <strong>Assistant access</strong>, such as <code>https://meetings.example.org/cheerio/mcp</code> and authorize that client separately. Keep your Mac sign-in credentials private.</p>
+      <p class="muted">The assistant can search and read your synced meetings. It has no write or voice tools. Check its own data policy and revoke its access separately. Any custom follow-up workflow needs its own integration. Uploading a transcript won’t run a command or publish it to a customer.</p>
+    </div>
+  </section>
+
+  <section class="section" id="operate">
+    <div class="wrap wrap--narrow stack stack--4">
+      <h2 class="section-title">Run a server</h2>
+      <p>The standalone service needs Go 1.26, PostgreSQL 15 or later, a TLS proxy and a compatible OpenID Connect provider. It serves an API and a remote MCP endpoint. There’s no built-in staff website.</p>
+      <p class="muted">Register the public Mac client for authorization code with PKCE S256, refresh tokens and the exact callback <code>co.obvios.cheerio:/oauth/callback</code>. Serve discovery at <code>/cheerio/api/config</code>. The Mac uses the advertised client, issuer, endpoints and scope. Grant a single API audience ending in <code>/cheerio/api</code>.</p>
+      <p class="muted">Configure a separate assistant grant for <code>/cheerio/mcp</code>. The standalone defaults are <code>cheerio:sync</code> for the Mac and <code>cheerio:mcp</code> for assistants. Each installation controls its own membership and permissions.</p>
+      <p><a href="https://github.com/ObviosCo/cheerio/pull/193">Review the proposed server and deployment instructions on GitHub</a></p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap stack stack--4">
+    <nav aria-label="Footer">
+      <ul>
+        <li><a href="./">Overview</a></li>
+        <li><a href="download.html">Download</a></li>
+        <li><a href="releases.html">Release notes</a></li>
+        <li><a href="https://github.com/ObviosCo/cheerio">GitHub</a></li>
+        <li><a href="https://github.com/ObviosCo/cheerio/issues">Report a problem</a></li>
+      </ul>
+    </nav>
+    <p class="caption">Cheerio is MIT-licensed. It bundles the Sortformer diarization model (© NVIDIA, CC BY 4.0); the attribution travels in THIRD-PARTY-NOTICES.md with any build.</p>
+  </div>
+</footer>
+
+</body>
+</html>

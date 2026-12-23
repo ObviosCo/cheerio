@@ -100,42 +100,11 @@ public final class Meeting {
     /// processed-transcript-only — see `CaptureSession.completeHold`'s claim
     /// discipline). See ``endedCleanly``, the read side.
     ///
-    /// A primitive with a default, not a composite, so existing stores migrate
-    /// additively (the ``kindRaw`` pattern; contrast
-    /// ``speakerSlotAssignerStorage``'s trap). Old rows — including ones an
-    /// earlier build closed as abandoned — read `false`; that bias is chosen:
-    /// hiding the callback affordance on a legacy library's genuinely processed
-    /// meetings would be the worse failure, and a legacy abandoned row wrongly
-    /// offering it is both rare and harmless (the export carries whatever
-    /// exists).
+    /// Legacy rows default to false. They never enter automatic sync.
     public var wasAbandoned: Bool = false
-    /// Whether this recording reached an actual stop *and* is no longer owed a
-    /// processing pass. This is the honest stand-in for "processing completed,
-    /// successfully or conclusively not", and it takes all three terms to say
-    /// that:
-    ///
-    /// - `endedAt != nil` — recording is over.
-    /// - `!wasAbandoned` — it ended by an actual stop, not by
-    ///   `StorageMigration.closeAbandonedRecordings`' backfill, which never ran
-    ///   the pipeline at all.
-    /// - `pendingProcessingPlan == nil` — nothing still owes this meeting a
-    ///   pipeline. A held meeting (issue #136) has `endedAt` set from the moment
-    ///   the recording stops, minutes before its plan is claimed, and a launch
-    ///   recovering one (``awaitingProcessing(in:)``) can be showing it in the
-    ///   library before the claim lands or after a claim save fails. Without
-    ///   this term those rows read as ready, and the manual callback surfaces
-    ///   would hand an agent a transcript that hasn't been diarized or enhanced
-    ///   — the half-processed export the callback contract exists to rule out.
-    ///   The claim is what clears the plan, and it is durable *before* any
-    ///   pipeline work runs (`CaptureSession.completeHold`), so "no plan" is the
-    ///   marker that the pipeline has had, or is having, its chance; a run
-    ///   already underway is excluded separately, by the session's processing
-    ///   marks, since nothing on the row distinguishes mid-pipeline from done.
-    ///
-    /// Surfaces that hand the meeting to external tooling as "ready" gate on
-    /// this rather than on `enhancedNotes != nil`, which is also nil when
-    /// enhancement conclusively failed — a state the callback contract
-    /// explicitly ships as-is.
+    /// Require a real stop with no processing owed. Once the plan is
+    /// claimed, the session's processing marks exclude in-flight work.
+    /// A failed enhancement still leaves a usable transcript.
     public var endedCleanly: Bool {
         endedAt != nil && !wasAbandoned && pendingProcessingPlan == nil
     }
@@ -234,7 +203,7 @@ public final class Meeting {
 
     /// A stable identifier for this meeting, usable across processes — unlike
     /// SwiftData's `persistentModelID`, which is only valid within the process that
-    /// minted it and can't be handed to the transcript-ready callback or MCP server.
+    /// minted it and cannot identify a server export.
     ///
     /// Backfills on first access: assigning `UUID()` here, rather than giving `uuid` a
     /// non-optional default, is what keeps every meeting already in the store from
@@ -262,8 +231,7 @@ public final class Meeting {
         // Bleed lines don't count: their words exist on the Them line they duplicate
         // — searchably — except where the mic *misheard* them, and a hit on text that
         // exists only in a hidden copy opens a meeting whose visible transcript
-        // doesn't contain it. This is the app's own search and MCP's
-        // `search_meetings` alike.
+        // doesn't contain it.
         return segments.contains {
             !$0.isBleed
                 && ($0.text.localizedCaseInsensitiveContains(query)

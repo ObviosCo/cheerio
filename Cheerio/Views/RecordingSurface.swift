@@ -46,9 +46,6 @@ struct RecordingSurface: View {
 
     @Binding var roughNotes: String
     @Binding var holdKind: MeetingKind
-    @Binding var holdRunsCallback: Bool
-    @Binding var holdTriggerID: UUID?
-    @Binding var holdCallbackPrompt: String
 
     let onProcessNow: () -> Void
     let onStop: () -> Void
@@ -61,17 +58,6 @@ struct RecordingSurface: View {
     /// moment a scroll leaves the bottom edge, resumed only once one returns to
     /// it — see ``liveTranscriptScroll``.
     @State private var isPinnedToBottom = true
-    /// The raw trigger-list blob, observed so the holding controls re-render
-    /// when Settings edits triggers while a hold is on screen — a plain
-    /// `TranscriptCallbackSettings.triggers` read in `body` is invisible to
-    /// SwiftUI's invalidation, so the toggle and picker would keep showing a
-    /// configuration that no longer exists. Never decoded here: the *value*
-    /// still comes from `TranscriptCallbackSettings`, which owns normalization
-    /// and the legacy-command migration; this property exists to be read (see
-    /// ``holdingControls``) purely as the dependency that triggers the refresh.
-    /// Settings writes the blob on every edit, including ones that only change
-    /// the mirrored legacy key's value, so observing the blob alone suffices.
-    @AppStorage(TranscriptCallbackSettings.triggersDefaultsKey) private var observedTriggersData: Data?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -164,12 +150,7 @@ struct RecordingSurface: View {
         }
     }
 
-    /// The post-meeting holding state's controls (issue #136): the countdown to
-    /// auto-processing, the meeting-kind switch, and the callback decision with
-    /// its per-meeting prompt. Everything binds through the session's `hold*`
-    /// accessors rather than the meeting directly, so each edit also restarts the
-    /// grace window — the countdown measures idle time, and touching a control is
-    /// not idle.
+    /// Changing the meeting kind restarts the post-meeting review window.
     private var holdingControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -178,10 +159,7 @@ struct RecordingSurface: View {
                 if let holdDeadline {
                     // `.timer` counts down on its own — no TimelineView needed —
                     // and the deadline moving on each edit is picked up because
-                    // `holdDeadline` is observed state. "Processing", not "notes
-                    // and callback": whether the callback is part of processing
-                    // is exactly what the toggle to the right decides, and this
-                    // line has to stay true in every position of it.
+                    // `holdDeadline` is observed state.
                     Text(
                         "Recording finished. Processing starts in \(Text(holdDeadline, style: .timer).fontWeight(.semibold)) — editing anything here keeps it waiting."
                     )
@@ -203,48 +181,6 @@ struct RecordingSurface: View {
                 .pickerStyle(.segmented)
                 .fixedSize()
                 .labelsHidden()
-
-                // Reading the observed blob is what makes a Settings edit
-                // mid-hold re-evaluate everything below — see
-                // ``observedTriggersData``.
-                let _ = observedTriggersData
-                // Only offered when a trigger exists that could run — a toggle
-                // that controls nothing would read as broken, and Settings ›
-                // Callback is where triggers get configured in the first place.
-                // `hasRunnableTrigger`, not `command != nil`: a blank default
-                // with a usable second trigger still leaves something to choose.
-                if TranscriptCallbackSettings.hasRunnableTrigger {
-                    Toggle("Run callback", isOn: $holdRunsCallback)
-                        .toggleStyle(.checkbox)
-                    // The per-meeting trigger choice (#137). Hidden with one
-                    // trigger configured, when there's nothing to choose — the
-                    // single-command experience stays exactly what it was.
-                    let triggers = TranscriptCallbackSettings.triggers
-                    if triggers.count > 1 {
-                        Picker("Trigger", selection: $holdTriggerID) {
-                            ForEach(triggers) { trigger in
-                                // Blank-command triggers stay visible but can't
-                                // be chosen, matching the manual-run menus:
-                                // picking one would leave "Run callback" checked
-                                // while the fire decision deterministically
-                                // no-ops on the blank command.
-                                Text(trigger.displayName)
-                                    .tag(trigger.id as UUID?)
-                                    .selectionDisabled(trigger.trimmedCommand == nil)
-                            }
-                        }
-                        .fixedSize()
-                        .labelsHidden()
-                        .accessibilityLabel("Callback trigger")
-                        .disabled(!holdRunsCallback)
-                    }
-                    TextField(
-                        "Additional prompt for the callback (CHEERIO_ADDITIONAL_PROMPT)",
-                        text: $holdCallbackPrompt
-                    )
-                    .textFieldStyle(.roundedBorder)
-                    .disabled(!holdRunsCallback)
-                }
             }
         }
         .padding(.horizontal, 12)
@@ -340,7 +276,8 @@ struct RecordingSurface: View {
                     }
                     if let volatileLine {
                         transcriptLine(volatileLine, showsTimestamp: false)
-                            .opacity(0.5)
+                            .foregroundStyle(Theme.Colors.textSecondary)
+                            .italic()
                     }
                     // Zero-height and always last, so there's one stable id to
                     // scroll to regardless of whether a volatile line exists right

@@ -18,12 +18,17 @@
 	     other build (local, CI, workflow_dispatch dry runs) ships it as-is. -->
 	<key>CFBundleShortVersionString</key>
 	<string>0.0.0</string>
-	<!-- Not a general-purpose deep-link surface — the one thing Cheerio does with
-	     it is CheckForUpdatesRequest.url, so a different, DMG-or-translocated
-	     launch of this same app can hand off "check for updates" to a copy
-	     that's already stable (see Launch/ActivateInstalledCopy.swift). -->
+	<!-- The update handoff and the in-session OAuth callback use separate schemes. -->
 	<key>CFBundleURLTypes</key>
 	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>co.obvios.cheerio.oauth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>co.obvios.cheerio</string>
+			</array>
+		</dict>
 		<dict>
 			<key>CFBundleURLName</key>
 			<string>co.obvios.cheerio.mac.checkForUpdates</string>
@@ -38,11 +43,11 @@
 	<key>LSMinimumSystemVersion</key>
 	<string>27.0</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Cheerio captures system audio so it can transcribe the other participants in your meetings. Nothing leaves this Mac.</string>
+	<string>Cheerio captures system audio so it can transcribe the other participants in your meetings. Meeting audio stays on this Mac.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Cheerio reads your calendar to suggest recording when a meeting starts and to attach notes to events.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Cheerio records your side of meetings so it can transcribe them on-device.</string>
+	<string>Cheerio transcribes your side of meetings on-device. You can separately record a voice sample to share with your team.</string>
 	<key>SUAutomaticallyUpdate</key>
 	<false/>
 	<key>SUEnableAutomaticChecks</key>

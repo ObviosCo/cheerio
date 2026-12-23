@@ -124,7 +124,7 @@ swiftc -O -o "${SCRATCH}/capture-window" "${HERE}/capture-window.swift"
 launch() {
     env CFFIXED_USER_HOME="$SCRATCH" HOME="$SCRATCH" \
         "${APP}/Contents/MacOS/Cheerio" \
-        -SUEnableAutomaticChecks NO -SUAutomaticallyUpdate NO \
+        -SUEnableAutomaticChecks NO -SUAutomaticallyUpdate NO -screenshotDisableSync YES \
         "$@" >/dev/null 2>&1 &
     APP_PID=$!
 }
@@ -191,13 +191,10 @@ done
 
 step "Settings"
 # Tab order is the order of `SettingsView`'s TabView: General, Privacy,
-# Participants, Updates, Callback, Agents. SwiftUI stores the selection in this
+# Participants, Sync, Updates. SwiftUI stores the selection in this
 # default, so passing it as a launch argument opens the tab without a click. The
 # Settings window takes the selected tab's name as its title, which is also how
 # it's told apart from the library window behind it.
-#
-# Agents (index 5) isn't shot here yet — it has nothing to show but a helper path
-# and a copy button, and it joins this gallery once capture runs on CI (issue #61).
 settings_shot() { # <name> <tab index> <window title> [extra app arguments...]
     local name="$1" tab="$2" title="$3"; shift 3
     shot "$name" --title-contains "$title" -- "${LIBRARY_ARGS[@]}" \
@@ -209,8 +206,7 @@ settings_shot settings-participants 2 Participants
 # only exists to photograph via this flag. Kept separate from the shot above
 # so the one the site publishes keeps showing the ordinary empty form.
 settings_shot settings-participants-confirmed 2 Participants -screenshotVoiceEnrollmentConfirmed YES
-settings_shot settings-updates 3 Updates
-settings_shot settings-callback 4 Callback \
-    -transcriptCallbackCommand 'claude -p "Turn my action items into tasks"'
+settings_shot settings-sync 3 Sync
+settings_shot settings-updates 4 Updates
 
 printf '\n\033[32m✓\033[0m %s\n\n' "Wrote $(ls -1 "${OUT}"/*.png | wc -l | tr -d ' ') files to ${OUT}"
