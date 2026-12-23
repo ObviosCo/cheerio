@@ -19,7 +19,7 @@
       <ul>
         <li><a href="./">Overview</a></li>
         <li><a href="download.html">Download</a></li>
-        <li><a href="server.html">Server preview</a></li>
+        <li><a href="server.html">Server sync</a></li>
         <li><a href="faq.html" aria-current="page">FAQ</a></li>
         <li><a href="releases.html">Release notes</a></li>
         <li><a href="https://github.com/ObviosCo/cheerio">GitHub</a></li>
@@ -43,19 +43,19 @@
 
       <div class="stack stack--3" id="uploads">
         <h2 class="sub-title">What gets uploaded?</h2>
-        <p class="muted">The 26.11.1 download keeps the meeting on your Mac. Recording, transcription, speaker identification and notes work offline after macOS fetches the speech model. Cheerio checks GitHub Releases for updates while idle. Turn that off in Settings&nbsp;→ Updates.</p>
-        <p class="muted">The <a href="server.html">server preview</a> adds optional text sync. Signing in sends no past meetings. You choose individual exports or opt into uploads for new meetings. Meeting recordings and existing voice samples stay local.</p>
+        <p class="muted">Cheerio processes meetings on your Mac. Recording, transcription, speaker identification and notes work offline after macOS fetches the speech model. Cheerio checks GitHub Releases for updates while idle. Turn that off in Settings&nbsp;→ Updates.</p>
+        <p class="muted"><a href="server.html">Optional text sync</a> needs a separate server and an account from its operator. Signing in sends no past meetings. You choose individual exports or opt into uploads for new meetings. Meeting recordings and existing voice samples stay local.</p>
       </div>
 
       <div class="stack stack--3" id="agents">
         <h2 class="sub-title">Can my own AI agents read my meetings?</h2>
-        <p class="muted">In 26.11.1, you can configure a local command under Callback or connect the bundled read-only MCP helper under Agents. Check what those tools do with the data, especially if they use cloud models.</p>
-        <p class="muted">The development build retires both local integrations. A compatible assistant can request separate read-only access to meetings in your server account. See the <a href="server.html#upgrade">upgrade guide</a> before switching.</p>
+        <p class="muted">Local callback commands no longer run. If you used the bundled MCP helper, remove its entry from your assistant configuration.</p>
+        <p class="muted">A compatible assistant can request separate read-only access to meetings in your server account. See the <a href="server.html#upgrade">upgrade guide</a> before switching.</p>
       </div>
 
       <div class="stack stack--3" id="tension">
         <h2 class="sub-title">Does signing in share my library with the team?</h2>
-        <p class="muted">No. In the preview, your synced meetings belong to your account. Sharing a new recording of your own voice for team recognition is a separate choice. Teammates can download that recording. Withdrawing it stops future downloads.</p>
+        <p class="muted">No. Your synced meetings belong to your account. Sharing a new recording of your own voice for team recognition is a separate choice. Teammates can download that recording. Withdrawing it stops future downloads.</p>
       </div>
 
     </div>
@@ -97,13 +97,13 @@
 
       <div class="stack stack--3" id="export">
         <h2 class="sub-title">Where can I send a finished meeting?</h2>
-        <p class="muted">Export a meeting as Markdown to a folder you choose. In the preview, you can also send meeting text to a compatible Cheerio Server. Any additional processing depends on what your operator has set up.</p>
+        <p class="muted">Export a meeting as Markdown to a folder you choose. You can also send meeting text to a compatible Cheerio Server. Any additional processing depends on what your operator has set up.</p>
       </div>
 
       <div class="stack stack--3" id="leaving">
         <h2 class="sub-title">What happens if I stop using it?</h2>
         <p class="muted">Back up <code>~/Library/Application Support/co.obvios.cheerio.mac</code> or export the meetings you want to keep. Removing the app leaves the library in place.</p>
-        <p class="muted">In the preview, disconnect before uninstalling to remove this Mac’s credentials. Server copies and separately authorized assistants have their own retention and access controls. Ask your operator about removal.</p>
+        <p class="muted">If you connected a server, disconnect before uninstalling to remove this Mac’s credentials. Server copies and separately authorized assistants have their own retention and access controls. Ask your operator about removal.</p>
       </div>
     </div>
   </section>

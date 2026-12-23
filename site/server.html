@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cheerio Server preview and upgrade guide</title>
-<meta name="description" content="Preview optional meeting sync, authenticated server setup, and the move from local commands to remote read-only MCP.">
+<title>Cheerio Server setup and upgrade guide</title>
+<meta name="description" content="Set up optional meeting sync, authenticated server setup, and the move from local commands to remote read-only MCP.">
 <link rel="icon" href="logo/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="site.css">
 </head>
@@ -19,7 +19,7 @@
       <ul>
         <li><a href="./">Overview</a></li>
         <li><a href="download.html">Download</a></li>
-        <li><a href="server.html" aria-current="page">Server preview</a></li>
+        <li><a href="server.html" aria-current="page">Server sync</a></li>
         <li><a href="faq.html">FAQ</a></li>
         <li><a href="releases.html">Release notes</a></li>
         <li><a href="https://github.com/ObviosCo/cheerio">GitHub</a></li>
@@ -33,11 +33,11 @@
   <section class="section">
     <div class="wrap stack stack--6">
       <div class="stack stack--3">
-        <p class="label">Development preview</p>
+        <p class="label">Optional sync</p>
         <h1 class="claim">Cheerio Server</h1>
         <p class="lede">Look up a decision from another Mac, even when the Mac that recorded it is asleep.</p>
       </div>
-      <p class="notice small">This connection is in development. The <a href="download.html">26.11.1 download</a> still uses local callbacks and a bundled MCP helper.</p>
+      <p class="notice small">The <a href="download.html">Mac download</a> includes no hosted service. Use a server your organization runs or <a href="#operate">set up your own</a>. You can keep using Cheerio without signing in.</p>
       <div class="server-roles">
         <div>
           <h2 class="sub-title">Your Mac records</h2>
@@ -86,7 +86,7 @@
   <section class="section" id="upgrade">
     <div class="wrap wrap--narrow stack stack--4">
       <h2 class="section-title">Moving from local tools</h2>
-      <p>The preview keeps your library, enrollments and settings. It leaves saved commands inactive, including commands attached to unfinished processing. Older builds may still run them if you switch back. Markdown export remains available.</p>
+      <p>The upgrade keeps your library, enrollments and settings. It leaves saved commands inactive, including commands attached to unfinished processing. Older builds may still run them if you switch back. Markdown export remains available.</p>
       <p class="muted">Quit the old helper and remove the <code>cheerio-mcp</code> command from your assistant. The Mac stops maintaining <code>~/Library/Application Support/Cheerio/mcp-server.json</code>. Ignore or remove that stale file.</p>
       <h3 class="sub-title">Connect an assistant separately</h3>
       <p class="muted">In an MCP client that supports remote OAuth, enter the address shown under <strong>Assistant access</strong>, such as <code>https://meetings.example.org/cheerio/mcp</code> and authorize that client separately. Keep your Mac sign-in credentials private.</p>
@@ -98,9 +98,9 @@
     <div class="wrap wrap--narrow stack stack--4">
       <h2 class="section-title">Run a server</h2>
       <p>The standalone service needs Go 1.26, PostgreSQL 15 or later, a TLS proxy and a compatible OpenID Connect provider. It serves an API and a remote MCP endpoint. There’s no built-in staff website.</p>
-      <p class="muted">Register the public Mac client for authorization code with PKCE S256, refresh tokens and the exact callback <code>co.obvios.cheerio:/oauth/callback</code>. Serve discovery at <code>/cheerio/api/config</code>. The Mac uses the advertised client, issuer, endpoints and scope. Grant a single API audience ending in <code>/cheerio/api</code>.</p>
+      <p class="muted">Register the public Mac client for authorization code with PKCE S256, refresh tokens and the exact callback <code>co.obvios.cheerio:/oauth/callback</code>. Serve discovery at <code>/cheerio/api/config</code>. The Mac uses the advertised client, issuer, endpoints and scope. Grant a single API audience ending in <code>/cheerio/api</code>. Forward <code>X-Cheerio-Subject</code> and <code>X-Cheerio-Team</code> so the server can check the account before each read or write.</p>
       <p class="muted">Configure a separate assistant grant for <code>/cheerio/mcp</code>. The standalone defaults are <code>cheerio:sync</code> for the Mac and <code>cheerio:mcp</code> for assistants. Each installation controls its own membership and permissions.</p>
-      <p><a href="https://github.com/ObviosCo/cheerio/pull/193">Review the proposed server and deployment instructions on GitHub</a></p>
+      <p><a href="https://github.com/ObviosCo/cheerio/tree/v26.12.1/server">Read the server deployment instructions on GitHub</a></p>
     </div>
   </section>
 
