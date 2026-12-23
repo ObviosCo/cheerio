@@ -56,7 +56,7 @@ public struct ServerConfiguration: Codable, Sendable {
 
 public enum SyncError: Error, Sendable, Equatable {
     case invalidServer, signIn, forbidden, identityChanged, unavailable, invalidResponse, conflict, rejected, tooLarge, voice, duplicate,
-        storage, busy
+        storage, busy, retrySession, voiceUnavailable, notFound
 }
 
 public struct ServerAuthorization: Sendable {

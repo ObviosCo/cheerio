@@ -26,7 +26,7 @@ final class MeetingSyncController {
     private(set) var needsSignIn = false
     private(set) var needsUnlock = false
     private(set) var needsCleanup = false
-    var account: Account? { connection?.account }
+    var account: ServerAccount? { connection?.account }
     var server: String { connection?.config.resource.deletingLastPathComponent().absoluteString ?? "" }
     var assistantURL: String { connection?.config.resource.deletingLastPathComponent().appending(path: "mcp").absoluteString ?? "" }
     var enabled: Bool { ledger.enabledSince != nil }
@@ -217,6 +217,11 @@ final class MeetingSyncController {
             switch error {
             case SyncError.invalidServer: "Check your HTTPS server address and its sign-in settings."
             case SyncError.signIn: connection == nil ? "Sign-in didn’t complete. Try again." : "Session expired. Sign in again to resume."
+            case SyncError.retrySession:
+                "The session expired during this request. Pending uploads will retry while idle. Try manual actions again."
+            case SyncError.voiceUnavailable:
+                "This voice sample is no longer available. Refresh Team voices to update the list and remove old samples."
+            case SyncError.notFound: "The server couldn’t find the requested item. Refresh the list or check the server settings."
             case SyncError.forbidden: "Access denied. Check your permissions with the server operator."
             case SyncError.identityChanged: "Account or team changed. Sign in with the original account or disconnect to switch."
             case SyncError.duplicate: "This Mac already has that meeting. Download a separate copy to compare."
@@ -336,7 +341,7 @@ final class MeetingSyncController {
         }
     }
 
-    static func path(_ id: UUID) -> String { TeamSample.directory + id.uuidString + ".caf" }
+    static func path(_ id: UUID) -> String { TeamSample.path(id) }
 
     func use(_ voice: TeamVoice) async {
         guard !voice.mine else { return }
@@ -366,12 +371,12 @@ final class MeetingSyncController {
     }
 
     private func removeWithdrawn(keeping ids: Set<UUID>) throws {
-        let paths = Set(ids.map(Self.path))
+        // Files can outlive their row after a crash or a failed removal in
+        // Participants. Scan the dedicated directory even if there are no rows.
+        try TeamSample.removeWithdrawnFiles(keeping: ids)
         let enrolled = try context.fetch(FetchDescriptor<EnrolledSpeaker>())
-        for speaker in enrolled where speaker.isTeamSample && !paths.contains(speaker.audioPath) {
-            let file = String(speaker.audioPath.dropFirst(TeamSample.directory.count))
-            guard let id = UUID(uuidString: String(file.dropLast(4))), speaker.audioPath == Self.path(id) else { continue }
-            try AudioStorage.removeFile(atRelativePath: speaker.audioPath)
+        for speaker in enrolled {
+            guard let id = TeamSample.id(for: speaker.audioPath), !ids.contains(id) else { continue }
             context.delete(speaker)
         }
         try context.save()

@@ -64,7 +64,10 @@ session and rechecks the signed-in subject and team before each batch. An
 already started transfer can finish while a new meeting is recording. A pending
 automatic upload retries every two minutes while idle and on relaunch, using the latest
 local export. A meeting rejected by server validation leaves the queue for
-manual correction and selection while other pending meetings continue. A 401 on the identity check permits a refresh.
+manual correction and selection while other pending meetings continue. If a data
+request returns 401 after identity verification, pending uploads stay queued for
+the next idle attempt. Manual actions still require a new click. A 401 on the
+identity check permits a refresh.
 A rotated token is saved against the original account before checking identity
 again. If the Keychain write fails, the app retains the replacement in memory
 and pauses data requests until it can save it. Quitting before the save may
@@ -91,7 +94,9 @@ CAF after conversion. The user confirms consent before sending signed 16-bit
 little-endian mono PCM at 16 kHz. Explicitly downloaded references live under
 `TeamVoices/` and appear in the ordinary participant roster with a team suffix.
 They cannot be marked as the local owner. Refreshing Team voices removes withdrawn references,
-including the old recording after a replacement. Offline copies may remain
+including the old recording after a replacement. If a listed sample is gone,
+refresh the list. Refresh and disconnect check for leftover downloads even if
+their participant rows are already gone. Offline copies may remain
 until their owner refreshes, removes the reference or disconnects.
 
 ## Verification on a development installation

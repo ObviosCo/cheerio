@@ -199,6 +199,62 @@ import Testing
         #expect(try context.fetchCount(FetchDescriptor<Meeting>()) == 2)
     }
 
+    @Test func dataExpiryDoesNotBlockNextIdentityCheck() {
+        #expect(ServerHTTP.Purpose.data.failure(for: 401) == .retrySession)
+        #expect(ServerHTTP.Purpose.voiceSample.failure(for: 401) == .retrySession)
+        #expect(ServerHTTP.Purpose.authentication.failure(for: 401) == .signIn)
+        #expect(ServerHTTP.Purpose.data.failure(for: 403) == .forbidden)
+        #expect(ServerHTTP.Purpose.data.failure(for: 409) == .conflict)
+    }
+
+    @Test func staleVoiceIsDistinctFromMissingServerAndMeeting() {
+        #expect(ServerHTTP.Purpose.voiceSample.failure(for: 404) == .voiceUnavailable)
+        #expect(ServerHTTP.Purpose.discovery.failure(for: 404) == .invalidServer)
+        #expect(ServerHTTP.Purpose.data.failure(for: 404) == .notFound)
+    }
+
+    @Test func teamCleanupFindsFilesWithoutRowsAndKeepsUnrelatedFiles() throws {
+        let manager = FileManager.default
+        let folder = manager.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try TeamSample.removeWithdrawnFiles(in: folder, keeping: [])
+        try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: folder) }
+        let retained = UUID()
+        let stale = UUID()
+        let keep = retained.uuidString + ".caf"
+        let orphan = stale.uuidString + ".caf"
+        let unrelated = ["personal.caf", stale.uuidString + ".txt", "." + orphan, "notes-" + orphan]
+        for name in [keep, orphan] + unrelated {
+            try Data([1]).write(to: folder.appending(path: name))
+        }
+        #expect(TeamSample.id(for: TeamSample.path(stale)) == stale)
+        #expect(TeamSample.id(for: "Speakers/" + orphan) == nil)
+        #expect(TeamSample.id(for: TeamSample.directory + "../" + orphan) == nil)
+        try TeamSample.removeWithdrawnFiles(in: folder, keeping: [retained])
+        #expect(Set(try manager.contentsOfDirectory(atPath: folder.path)) == Set(unrelated + [keep]))
+        try TeamSample.removeWithdrawnFiles(in: folder, keeping: [])
+        try TeamSample.removeWithdrawnFiles(in: folder, keeping: [])
+        #expect(Set(try manager.contentsOfDirectory(atPath: folder.path)) == Set(unrelated))
+    }
+
+    @Test func unsafeTeamCleanupFailsWithoutFollowingLinksOrRemovingDirectories() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let folder = root.appending(path: "TeamVoices", directoryHint: .isDirectory)
+        let target = root.appending(path: "Other", directoryHint: .isDirectory)
+        let file = target.appending(path: UUID().uuidString + ".caf")
+        try manager.createDirectory(at: target, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: root) }
+        try Data([1]).write(to: file)
+        try manager.createSymbolicLink(at: folder, withDestinationURL: target)
+        #expect(throws: SyncError.storage) { try TeamSample.removeWithdrawnFiles(in: folder, keeping: []) }
+        #expect(manager.fileExists(atPath: file.path))
+        try manager.removeItem(at: folder)
+        try manager.createDirectory(at: folder.appending(path: file.lastPathComponent), withIntermediateDirectories: true)
+        #expect(throws: SyncError.storage) { try TeamSample.removeWithdrawnFiles(in: folder, keeping: []) }
+        #expect(manager.fileExists(atPath: folder.appending(path: file.lastPathComponent).path))
+    }
+
     @Test func syntheticVoiceIsBoundedAndCanPrimeTheLocalReader() throws {
         for size in [0, 159_998, 160_001, TeamSample.maximumBytes + 2] {
             #expect(throws: SyncError.voice) { try TeamSample.validate(Data(count: size)) }
