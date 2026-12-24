@@ -167,9 +167,11 @@ func routes(c config, provider *oidc.Provider, repo api.Repository) (http.Handle
 	}
 	native, assistant := newGrant("api", c.syncScope), newGrant("mcp", c.readScope)
 	mux := http.NewServeMux()
-	nativeConfig := map[string]string{
+	nativeConfig := map[string]any{
 		"issuer": c.issuer, "clientId": c.client, "resource": native.audience, "scope": "openid profile email offline_access " + native.scope,
 		"authorizationEndpoint": endpoint.AuthURL, "tokenEndpoint": endpoint.TokenURL,
+		// Apps offer identity sharing only to servers that advertise it.
+		"people": true,
 	}
 	if c.iphoneClient != "" {
 		nativeConfig["iphoneClientId"] = c.iphoneClient

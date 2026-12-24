@@ -124,6 +124,10 @@ refresh the list. Refresh and disconnect check for leftover downloads even if
 their participant rows are already gone. Offline copies may remain
 until their owner refreshes, removes the reference or disconnects.
 
+The server can also store each account's own name and people without an
+account. [Its API](../server/README.md#behavior) describes both. The Mac and
+iPhone apps do not use these routes yet.
+
 ## Verification on a development installation
 
 1. Run the Swift package tests, including `ServerSyncTests`, then build with

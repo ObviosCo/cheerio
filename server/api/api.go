@@ -22,6 +22,15 @@ type Repository interface {
 	GetVoice(context.Context, store.Actor, string) ([]byte, error)
 	PutVoice(context.Context, store.Actor, string, []byte) (store.Voice, error)
 	DeleteVoice(context.Context, store.Actor) error
+	ListPeople(context.Context, store.Actor) ([]store.Person, error)
+	PutPerson(context.Context, store.Actor, string, int64) (store.Person, error)
+	DeletePerson(context.Context, store.Actor) error
+	ListGuests(context.Context, store.Actor) ([]store.Guest, error)
+	PutGuest(context.Context, store.Actor, string, string, int64) (store.Guest, error)
+	PutGuestVoice(context.Context, store.Actor, string, int64, []byte) (store.Guest, error)
+	DeleteGuestVoice(context.Context, store.Actor, string) error
+	DeleteGuest(context.Context, store.Actor, string) error
+	ClaimGuest(context.Context, store.Actor, string, int64) error
 }
 
 type API struct {
@@ -112,6 +121,15 @@ func (a *API) Routes(mux *http.ServeMux, base string, protect func(http.Handler)
 		return err
 	})
 	route("PUT", "meetings/{uuid}", a.putMeeting)
+	route("GET", "people", a.listPeople)
+	route("PUT", "people/me", a.putPerson)
+	route("DELETE", "people/me", a.deletePerson)
+	route("GET", "guests", a.listGuests)
+	route("PUT", "guests/{id}", a.putGuest)
+	route("DELETE", "guests/{id}", a.deleteGuest)
+	route("PUT", "guests/{id}/voice", a.putGuestVoice)
+	route("DELETE", "guests/{id}/voice", a.deleteGuestVoice)
+	route("POST", "guests/{id}/claim", a.claimGuest)
 	route("GET", "voices", func(w http.ResponseWriter, r *http.Request, who store.Actor) error {
 		voices, err := a.store.ListVoices(r.Context(), who)
 		if err == nil {
@@ -249,15 +267,23 @@ func (a *API) putVoice(w http.ResponseWriter, r *http.Request, who store.Actor) 
 	if !nonblankText(input.Name) || len(input.Name) > 512 {
 		return invalid("include an enrollment name")
 	}
-	pcm, err := base64.StdEncoding.Strict().DecodeString(input.PCM)
-	if size := len(pcm); err != nil || size%2 != 0 || size < 5*store.PCMBytesPerSecond || size > 60*store.PCMBytesPerSecond {
-		return invalid("provide 5 to 60 seconds of 16 kHz signed 16-bit little-endian mono PCM")
+	pcm, err := decodePCM(input.PCM)
+	if err != nil {
+		return err
 	}
 	voice, err := a.store.PutVoice(r.Context(), who, input.Name, pcm)
 	if err == nil {
 		reply(w, http.StatusOK, voice)
 	}
 	return err
+}
+
+func decodePCM(encoded string) ([]byte, error) {
+	pcm, err := base64.StdEncoding.Strict().DecodeString(encoded)
+	if size := len(pcm); err != nil || size%2 != 0 || size < 5*store.PCMBytesPerSecond || size > 60*store.PCMBytesPerSecond {
+		return nil, invalid("provide 5 to 60 seconds of 16 kHz signed 16-bit little-endian mono PCM")
+	}
+	return pcm, nil
 }
 
 func (a *API) public(ctx context.Context, err error) (int, error) {
@@ -273,6 +299,8 @@ func (a *API) public(ctx context.Context, err error) (int, error) {
 		return http.StatusNotFound, store.ErrNotFound
 	case errors.Is(err, store.ErrConflict):
 		return http.StatusConflict, store.ErrConflict
+	case errors.Is(err, store.ErrPersonConflict):
+		return http.StatusConflict, store.ErrPersonConflict
 	default:
 		// PostgreSQL error detail can contain values from the user's export.
 		a.log.ErrorContext(ctx, "cheerio storage operation failed")

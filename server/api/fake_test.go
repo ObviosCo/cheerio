@@ -19,6 +19,10 @@ type fakeRepository struct {
 	voice   store.Voice
 	speaker store.Actor
 	pcm     []byte
+	person  store.Person
+	named   store.Actor
+	guest   store.Guest
+	calls   []string
 }
 
 func (f *fakeRepository) ListMeetings(_ context.Context, who store.Actor, q string, offset, _ int64) (store.MeetingList, error) {
@@ -85,5 +89,62 @@ func (f *fakeRepository) DeleteVoice(_ context.Context, who store.Actor) error {
 	if who == f.speaker {
 		f.pcm = nil
 	}
+	return nil
+}
+
+func (f *fakeRepository) ListPeople(_ context.Context, who store.Actor) ([]store.Person, error) {
+	if f.person.Name == "" || who.Team != f.named.Team {
+		return nil, nil
+	}
+	p := f.person
+	p.Mine = f.named == who
+	return []store.Person{p}, nil
+}
+
+func (f *fakeRepository) PutPerson(_ context.Context, who store.Actor, name string, version int64) (store.Person, error) {
+	if f.person.Version != version {
+		return store.Person{}, store.ErrPersonConflict
+	}
+	f.named = who
+	f.person = store.Person{ID: testUUID, Name: name, Version: version + 1, UpdatedAt: testTime, Mine: true}
+	return f.person, nil
+}
+
+func (f *fakeRepository) DeletePerson(_ context.Context, who store.Actor) error {
+	if who == f.named {
+		f.person = store.Person{}
+	}
+	return nil
+}
+
+func (f *fakeRepository) ListGuests(context.Context, store.Actor) ([]store.Guest, error) {
+	if f.guest.ID == "" {
+		return nil, nil
+	}
+	return []store.Guest{f.guest}, nil
+}
+
+func (f *fakeRepository) PutGuest(_ context.Context, _ store.Actor, id, name string, version int64) (store.Guest, error) {
+	f.guest = store.Guest{ID: id, Name: name, Version: version + 1, UpdatedAt: testTime}
+	return f.guest, nil
+}
+
+func (f *fakeRepository) PutGuestVoice(_ context.Context, _ store.Actor, id string, version int64, _ []byte) (store.Guest, error) {
+	f.guest.Version, f.guest.VoiceID = version+1, &id
+	return f.guest, nil
+}
+
+func (f *fakeRepository) DeleteGuestVoice(_ context.Context, _ store.Actor, id string) error {
+	f.calls = append(f.calls, "voice "+id)
+	return nil
+}
+
+func (f *fakeRepository) DeleteGuest(_ context.Context, _ store.Actor, id string) error {
+	f.calls = append(f.calls, "guest "+id)
+	return nil
+}
+
+func (f *fakeRepository) ClaimGuest(_ context.Context, _ store.Actor, id string, _ int64) error {
+	f.calls = append(f.calls, "claim "+id)
 	return nil
 }

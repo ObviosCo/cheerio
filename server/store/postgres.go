@@ -164,11 +164,20 @@ func searchable(m Meeting) string {
 	return strings.Join(fields, "\n")
 }
 
-const voiceColumns = `upper(id::text), display_name, consented_at, octet_length(pcm), owner_subject=$2`
+// A shared identity names its owner's voice too. The name typed with the sample
+// applies only to accounts that have not shared one.
+const voiceName = `coalesce((SELECT p.display_name FROM cheerio_people p
+	WHERE p.team=cheerio_voices.team AND p.owner_subject=cheerio_voices.owner_subject), cheerio_voices.display_name)`
+
+const voiceColumns = `upper(id::text), ` + voiceName + `, consented_at, octet_length(pcm), owner_subject=$2`
 
 func (s *Postgres) ListVoices(ctx context.Context, who Actor) ([]Voice, error) {
-	rows, err := s.pool.Query(ctx, "SELECT "+voiceColumns+` FROM cheerio_voices
-		WHERE team=$1 ORDER BY lower(display_name), id`, who.Team, who.Subject)
+	// Guests appear here too, so existing apps can use and withdraw them.
+	rows, err := s.pool.Query(ctx, `SELECT * FROM (SELECT `+voiceColumns+` FROM cheerio_voices WHERE team=$1
+		UNION ALL
+		SELECT upper(voice_id::text), display_name, voice_confirmed_at, octet_length(pcm), false
+		FROM cheerio_guests WHERE team=$1 AND voice_id IS NOT NULL) AS roster (id, name, shared, bytes, mine)
+		ORDER BY lower(name), id`, who.Team, who.Subject)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +186,8 @@ func (s *Postgres) ListVoices(ctx context.Context, who Actor) ([]Voice, error) {
 
 func (s *Postgres) GetVoice(ctx context.Context, who Actor, id string) ([]byte, error) {
 	var pcm []byte
-	err := s.pool.QueryRow(ctx, "SELECT pcm FROM cheerio_voices WHERE team=$1 AND id=$2::uuid", who.Team, id).Scan(&pcm)
+	err := s.pool.QueryRow(ctx, `SELECT pcm FROM cheerio_voices WHERE team=$1 AND id=$2::uuid
+		UNION ALL SELECT pcm FROM cheerio_guests WHERE team=$1 AND voice_id=$2::uuid`, who.Team, id).Scan(&pcm)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotFound
 	}
