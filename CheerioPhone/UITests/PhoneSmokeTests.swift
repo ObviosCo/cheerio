@@ -2,6 +2,65 @@ import XCTest
 
 final class PhoneSmokeTests: XCTestCase {
     @MainActor
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "\(name).png"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    private func checkAutomaticSync(_ app: XCUIApplication) {
+        let toggle = app.switches["Automatic sync"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "1")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+    }
+
+    @MainActor
+    func testCanOptOutBeforeConnecting() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-phoneSetup", "YES"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Library"].waitForExistence(timeout: 20))
+        app.buttons["Library"].tap()
+        app.segmentedControls.buttons["Server"].tap()
+        app.buttons["Connect Cheerio Server"].tap()
+        XCTAssertTrue(app.buttons["Sign in with browser"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Sign in with browser"].isEnabled)
+        checkAutomaticSync(app)
+    }
+
+    @MainActor
+    func testMeetingUploadAndServerSettings() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-phoneSetup", "YES", "-previewMeetingSync"]
+        app.launch()
+        let upload = app.buttons["Upload meeting"]
+        XCTAssertTrue(upload.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.staticTexts["Server history refreshed."].exists)
+        capture("phone-meeting")
+        upload.tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.staticTexts["Upload this meeting?"].exists)
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "work.example")).firstMatch.exists)
+        let ids = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "123456789012345678", "/cheerio/")
+        XCTAssertFalse(app.staticTexts.matching(ids).firstMatch.exists)
+        capture("phone-upload")
+        alert.buttons["Cancel"].tap()
+        app.buttons["Meeting options"].tap()
+        app.buttons["Server settings"].tap()
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Casey Lee")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts.matching(ids).firstMatch.exists)
+        capture("phone-server")
+        checkAutomaticSync(app)
+    }
+
+    @MainActor
     func testConsentAndLocalNavigationWithoutStartingMicrophone() throws {
         let app = XCUIApplication()
         let languages = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]

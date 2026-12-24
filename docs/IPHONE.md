@@ -20,11 +20,13 @@ For a device build, open the generated project, select the CheerioPhone scheme a
 2. Ask everyone to agree to recording, transcription and any sharing. Tap **Everyone agrees · Record**. Check the actual input and level. **Starting** changes to **Recording** after the first synchronized write. Add rough notes, mark a moment or open Transcript for a live preview.
 3. Lock the phone. The Live Activity shows state and elapsed time. Pause and Stop are authenticated actions. Resume in the app after a pause or interruption. Open Cheerio directly if Live Activities are disabled. The Control Center control and the Open recorder shortcut for the Action button bring up the app for consent.
 4. Stop to save. Keep Cheerio open for transcription, speaker labeling and notes. The work can resume after reopening and waits during Low Power Mode or high thermal pressure. Tap a timestamp to play audio, tap a speaker to correct a line or matching lines, or share Markdown from the meeting menu. The default audio retention is three days. Shortening retention affects existing meetings.
-5. Optional [server setup](../server/README.md#identity) requires a public iPhone registration. In Settings → Cheerio Server, enter the HTTPS address and sign in. Verify account and team. Upload an individual meeting from its detail screen or separately opt in to future automatic uploads. In Meetings → Server, search and download text. A comparison copy preserves the local edit on conflict. Disconnecting clears the queue, credentials and downloaded voices. Deleting locally leaves server copies intact.
+5. Optional [server setup](../server/README.md#identity) requires a public iPhone registration. In **Settings → Cheerio Server**, enter the HTTPS address. **Automatic sync** starts on for new connections. You can switch it off before signing in or later in settings. Confirm the server and account after sign-in. In **Meetings → Server**, search and download meeting text. A comparison copy preserves the local edit on conflict.
 6. Team voices has a separate consent flow. Only a dedicated 5–60 second take can be shared. Teammates can download the recording for local recognition. Choose up to four voices under Who’s here, including any references. Withdrawal stops future downloads. Refresh removes stale copies on other devices when they reconnect.
 
 ## Data and recovery
 
+- Automatic sync uploads text once when a new meeting finishes its first transcription. Older meetings, recovered recordings and later edits require a manual upload. Tap the cloud button on a meeting to upload just that meeting. The **Server settings** item in the meeting menu opens the same sync switch.
+- Turning sync off cancels pending uploads. The app keeps the saved setting across launches, upgrades and sign-in renewals. Disconnecting clears the queue, credentials and downloaded voices. Deleting a local meeting leaves its server copy intact.
 - The app owns the protected, backup-excluded library and Keychain session. A [WidgetKit Live Activity](https://developer.apple.com/documentation/widgetkit/adding-interactivity-to-widgets-and-live-activities) receives an opaque token, revision, recording state and clock. It needs no shared library entitlement. The [Control Center control](https://developer.apple.com/documentation/widgetkit/creating-controls-to-perform-actions-across-the-system) opens the foreground consent flow.
 - Each draft has a persistent UUID, a journal and a mono 16 kHz PCM16 WAV file (about 115 MB/hour). The bounded writer synchronizes the first write, then roughly every four seconds and at close. A new microphone route gets a fresh converter. The saved sample count excludes gaps. Recovery checks the format, repairs stale lengths and drops a partial last sample before offering Resume, Finish or Discard. A recovered draft always requires manual upload.
 - A room microphone does not establish identity. Unlabeled segments read **Room**. Follow-ups require review. The ordinary server export excludes audio, device paths, route information and journal entries. Team voice data uses a separate endpoint.
@@ -42,8 +44,9 @@ Recheck `ITSAppUsesNonExemptEncryption` when changing dependencies or networking
 
 The CI workflow also checks the embedded extension, model and device family.
 Manual CI runs exercise the account and team boundaries with disposable PostgreSQL.
-When the runner has an iOS 27 Simulator, the UI test launches onboarding and
-checks the library and settings without requesting microphone access.
+When the runner has an iOS 27 Simulator, UI tests check onboarding, navigation,
+the sync switch and manual upload confirmation without requesting microphone access.
+The `iphone-sync` artifact contains screenshots from a synthetic account and meeting.
 
 Use disposable accounts and synthetic fixtures. Record the device, OS, locale, asset readiness and power settings for each run. An unsigned build alone cannot establish these results.
 

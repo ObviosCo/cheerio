@@ -41,15 +41,13 @@ struct TeamVoicesView: View {
     @State private var withdraw = false
     @State private var removal: EnrolledSpeaker?
 
-    private var team: String { sync.account?.team ?? "" }
     private var canSend: Bool { sync.idle && !sync.busy && !sync.needsSignIn }
     private var displayName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         Form {
             Section {
-                Text(sync.server)
-                LabeledContent("Team", value: team)
+                LabeledContent("Server", value: sync.serverHost)
                 Text(
                     "Teammates can download your recording to recognize your voice offline. Withdrawal stops future downloads. Copies may remain on devices until they reconnect and refresh."
                 )
@@ -130,7 +128,7 @@ struct TeamVoicesView: View {
             Text("Past transcripts and the team’s shared sample stay in place.")
         }
         .task {
-            name = sync.account?.name ?? ""
+            name = sync.account?.displayName ?? ""
             await refresh()
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
@@ -146,14 +144,15 @@ struct TeamVoicesView: View {
                 if let player, !player.isPlaying { releasePlayer() }
             }
         }
-        .confirmationDialog("Share your recording with \(team)?", isPresented: $consent, titleVisibility: .visible) {
-            Button("I agree · Share sample") { share() }
+        .alert("Share your voice sample?", isPresented: $consent) {
+            Button("Cancel", role: .cancel) {}
+            Button("Share") { share() }
         } message: {
             Text(
-                "\(displayName) · \(sync.server)\nThis replaces your shared sample. Everyone on this team can download your voice recording."
+                "Your team on \(sync.serverHost) can download this recording under the name \(displayName). It replaces your previous sample."
             )
         }
-        .confirmationDialog("Stop sharing with \(team)?", isPresented: $withdraw, titleVisibility: .visible) {
+        .confirmationDialog("Stop sharing with your team?", isPresented: $withdraw, titleVisibility: .visible) {
             Button("Withdraw", role: .destructive) { Task { await sync.withdraw() } }
         } message: {
             Text("Existing offline copies may remain until teammates refresh.")

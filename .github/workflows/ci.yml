@@ -159,7 +159,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             | xcbeautify --renderer github-actions
 
-      - name: Check iPhone onboarding and offline navigation in Simulator
+      - name: Check iPhone onboarding, navigation and sync in Simulator
         if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 12
         run: |
@@ -176,5 +176,17 @@ jobs:
           fi
           xcodebuild test -project Cheerio.xcodeproj -scheme CheerioPhone \
             -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/phone.xcresult" \
             -derivedDataPath "$RUNNER_TEMP/iPhone" -clonedSourcePackagesDirPath SourcePackages \
             | xcbeautify --renderer github-actions
+          ./Scripts/screenshots/ci/extract-screenshots.sh \
+            --xcresult "$RUNNER_TEMP/phone.xcresult" --out "$RUNNER_TEMP/phone-screens"
+
+      - name: Save synthetic iPhone sync screenshots
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: iphone-sync
+          path: ${{ runner.temp }}/phone-screens/phone-*.png
+          if-no-files-found: ignore
+          retention-days: 3

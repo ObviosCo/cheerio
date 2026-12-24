@@ -24,12 +24,52 @@ struct CheerioShortcuts: AppShortcutsProvider {
 
     init() throws {
         let schema = Schema([Meeting.self, TranscriptSegment.self, EnrolledSpeaker.self])
+        #if DEBUG && targetEnvironment(simulator)
+            if CommandLine.arguments.contains("-previewMeetingSync") {
+                let memory = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+                store = try ModelContainer(for: schema, configurations: [memory])
+                capture = CaptureSession(context: store.mainContext)
+                sync = MeetingSyncController(context: store.mainContext, capture: capture, preview: true)
+                try loadSyncPreview()
+                return
+            }
+        #endif
         let configuration = ModelConfiguration(schema: schema, url: try AudioStorage.storeURL(), cloudKitDatabase: .none)
         let container = try ModelContainer(for: schema, configurations: [configuration])
         store = container
         capture = CaptureSession(context: container.mainContext)
         sync = MeetingSyncController(context: container.mainContext, capture: capture)
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+        private func loadSyncPreview() throws {
+            let fixture = """
+                {
+                    "config": {
+                        "issuer": "https://login.example", "authorizationEndpoint": "https://login.example/authorize",
+                        "tokenEndpoint": "https://login.example/token", "resource": "https://work.example/cheerio/api",
+                        "clientId": "preview", "scope": "preview"
+                    },
+                    "account": { "subject": "user-123", "team": "123456789012345678", "name": "Casey Lee" },
+                    "sessionID": "\(UUID())", "access": "preview"
+                }
+                """
+            sync.previewServer(try JSONDecoder().decode(ServerConnection.self, from: Data(fixture.utf8)))
+            let meeting = Meeting(title: "Planning the spring launch")
+            meeting.uuid = UUID()
+            meeting.endedAt = meeting.startedAt.addingTimeInterval(754)
+            meeting.enhancedNotes = """
+                ## Summary
+                The team agreed to open the beta in March and review feedback every Friday.
+
+                ## Next steps
+                - Prepare the onboarding guide
+                - Schedule the first feedback session
+                """
+            store.mainContext.insert(meeting)
+            capture.page = .detail(meeting)
+        }
+    #endif
 }
 
 @main struct CheerioPhone: App {
@@ -81,6 +121,10 @@ struct PhoneRoot: View {
             }
         }
         .task {
+            #if DEBUG && targetEnvironment(simulator)
+                // Never run on-disk recovery or audio cleanup with the in-memory fixture.
+                if CommandLine.arguments.contains("-previewMeetingSync") { return }
+            #endif
             capture.boot()
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
@@ -163,7 +207,7 @@ struct SetupView: View {
                         "Explain recording, transcription and any sharing. Get everyone’s agreement each time.")
                     feature(
                         "iphone", "Keep audio on iPhone",
-                        "Audio expires after three days by default. Your text stays here unless you choose to share it.")
+                        "Audio expires after three days by default. Connect a server to sync meeting text.")
                 case .speech:
                     Text("Speech on iPhone").font(.largeTitle.bold())
                     Text("Prepare speech for offline transcription or record now and transcribe later.").foregroundStyle(.secondary)

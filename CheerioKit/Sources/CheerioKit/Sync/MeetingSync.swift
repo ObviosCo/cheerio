@@ -12,7 +12,9 @@ public struct MeetingSyncLedger: Codable, Sendable {
     private var rejectedIDs: Set<UUID>?
     public var rejected: Set<UUID> { rejectedIDs ?? [] }
 
-    public init() {}
+    public init(enabledSince: Date? = nil) {
+        self.enabledSince = enabledSince
+    }
 
     /// The local queue may receive completions while the Keychain is locked.
     /// Keep its original session binding until that session can be restored.

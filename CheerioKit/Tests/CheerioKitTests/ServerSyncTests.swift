@@ -34,6 +34,22 @@ import Testing
         #expect(throws: SyncError.invalidServer) { try foreign.validate(api: api) }
     }
 
+    @Test func serverLabelsShowTheDestinationWithoutOpaqueIDs() throws {
+        #expect(config.displayHost == "team.example")
+        let custom = ServerConfiguration(
+            issuer: config.issuer, authorizationEndpoint: config.authorizationEndpoint, tokenEndpoint: config.tokenEndpoint,
+            resource: try ServerConfiguration.api(for: "https://team.example:8443/cheerio/"),
+            clientId: config.clientId, scope: config.scope)
+        #expect(custom.displayHost == "team.example:8443")
+
+        let team = "123456789012345678"
+        let subject = "oidc|abc"
+        for opaque in [team, subject, "  55555555 ", ""] {
+            #expect(ServerAccount(subject: subject, team: team, name: opaque).displayName == nil)
+        }
+        #expect(ServerAccount(subject: subject, team: team, name: " Casey ").displayName == "Casey")
+    }
+
     @Test func onlineOnlyScopeLeavesConsentToTheProvider() throws {
         let online = ServerConfiguration(
             issuer: config.issuer, authorizationEndpoint: config.authorizationEndpoint, tokenEndpoint: config.tokenEndpoint,
@@ -147,6 +163,34 @@ import Testing
         }
         let renewed = try original.renewing(with: connection(subject: "café", team: "résumé"))
         #expect(renewed.sessionID == original.sessionID)
+    }
+
+    @Test func newConnectionSyncStartsAtSignInAndTurningItOffSurvivesRestore() throws {
+        let connected = Date.now
+        let session = UUID()
+        let old = Meeting(title: "Before", startedAt: connected.addingTimeInterval(-10))
+        old.uuid = UUID()
+        old.endedAt = connected
+        let new = Meeting(title: "After", startedAt: connected.addingTimeInterval(1))
+        let id = UUID()
+        new.uuid = id
+        new.endedAt = connected.addingTimeInterval(2)
+
+        var ledger = MeetingSyncLedger(enabledSince: connected)
+        ledger.finished(old)
+        ledger.finished(new)
+        #expect(ledger.pending == [id])
+        ledger.enable(at: nil)
+        let saved = MeetingSyncLedger.Saved(sessionID: session, ledger: ledger)
+        let data = try JSONEncoder().encode(saved)
+        let decoded = try JSONDecoder().decode(MeetingSyncLedger.Saved.self, from: data)
+        var restored = try #require(decoded.restore(for: session))
+        #expect(restored.enabledSince == nil)
+        restored.finished(new)
+        #expect(restored.pending.isEmpty)
+        restored.enable(at: connected.addingTimeInterval(3))
+        restored.finished(new)
+        #expect(restored.pending.isEmpty)
     }
 
     @Test func completionQueueDoesNotBackfillOrOverwrite() throws {

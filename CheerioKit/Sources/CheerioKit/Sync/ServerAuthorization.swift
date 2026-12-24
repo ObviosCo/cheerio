@@ -12,6 +12,13 @@ public struct ServerConfiguration: Codable, Sendable {
     public let iphoneClientId: String?
     public let scope: String
 
+    /// A validated resource always uses HTTPS and the fixed /cheerio/api path.
+    public var displayHost: String {
+        guard let host = resource.host() else { return "Cheerio Server" }
+        guard let port = resource.port, port != 443 else { return host }
+        return "\(host):\(port)"
+    }
+
     init(issuer: URL, authorizationEndpoint: URL, tokenEndpoint: URL, resource: URL, clientId: String, scope: String) {
         self.issuer = issuer
         self.authorizationEndpoint = authorizationEndpoint

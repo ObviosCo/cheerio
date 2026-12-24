@@ -31,10 +31,14 @@ struct PhoneSettings: View {
                     NavigationLink {
                         ServerView()
                     } label: {
-                        LabeledContent("Cheerio Server", value: sync.account?.name ?? "Connect")
+                        LabeledContent("Cheerio Server", value: sync.account == nil ? "Connect" : sync.serverHost)
                     }
                 } footer: {
-                    Text("Connect to browse private meeting history or share voice samples with your team. Meeting uploads are optional.")
+                    if sync.account == nil {
+                        Text("Connect to sync new meetings and browse your private library.")
+                    } else {
+                        Text(sync.enabled ? "Automatic sync is on." : "Automatic sync is off.")
+                    }
                 }
             }
             .navigationTitle("Settings")
@@ -53,75 +57,74 @@ struct ServerView: View {
     @Environment(CaptureSession.self) private var capture
     @Environment(MeetingSyncController.self) private var sync
     @State private var address = ""
-    @State private var enable = false
+    @State private var syncOnConnect = true
     @State private var disconnect = false
+    private var trimmedAddress: String { address.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var automaticSync: Binding<Bool> {
+        guard sync.account != nil else { return $syncOnConnect }
+        return Binding(get: { sync.enabled }, set: { sync.setEnabled($0) })
+    }
 
     var body: some View {
         Form {
             if !sync.idle { Text("Server actions are available after recording and processing finish.") }
             if sync.busy { ProgressView() }
-            if !sync.status.isEmpty { Text(sync.status).font(.subheadline).foregroundStyle(.secondary) }
+            if let issue = sync.issue { Text(issue).font(.subheadline).foregroundStyle(.secondary) }
             Group {
                 if let account = sync.account {
-                    Section("Signed in") {
-                        Text(sync.server).textSelection(.enabled)
-                        LabeledContent("Account", value: account.name)
-                        LabeledContent("Team", value: account.team)
-                        if sync.needsSignIn { Button("Sign in again") { Task { await sync.renew() } } }
-                    }
                     Section {
-                        Toggle(
-                            "Upload new meetings",
-                            isOn: Binding(
-                                get: { sync.enabled },
-                                set: { value in
-                                    if value { enable = true } else { sync.setEnabled(false) }
-                                })
-                        ).disabled(sync.needsSignIn && !sync.enabled)
-                        if !sync.ledger.pending.isEmpty {
-                            Button("Retry \(sync.ledger.pending.count) pending") { Task { await sync.retry() } }
-                        }
-                    } footer: {
-                        Text(
-                            "You can always choose a single meeting to upload. Turning this off clears pending automatic uploads. Existing server copies stay where they are."
-                        )
+                        LabeledContent("Server", value: sync.serverHost).textSelection(.enabled)
+                        if let name = account.displayName { LabeledContent("Signed in as", value: name) }
+                        if sync.needsSignIn { Button("Sign in again") { Task { await sync.renew() } } }
                     }
                 } else if sync.needsUnlock {
                     Button("Retry Keychain") { sync.restore() }
                 } else if !sync.needsCleanup {
-                    Section {
+                    Section("Server address") {
                         TextField("https://your-server.example", text: $address)
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Button("Sign in with browser") {
-                            Task { await sync.signIn(address: address.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                        }
-                        .disabled(address.isEmpty)
-                    } footer: {
-                        Text(
-                            "Enter your organization’s HTTPS server. Signing in enables private history and team voices. You choose what to upload. Recording works offline."
-                        )
                     }
                 }
-                if sync.account != nil || sync.needsUnlock || sync.needsCleanup {
+                if !sync.needsUnlock && !sync.needsCleanup {
+                    Section {
+                        Toggle("Automatic sync", isOn: automaticSync)
+                            .disabled(sync.needsSignIn && !sync.enabled)
+                        if !sync.ledger.pending.isEmpty {
+                            Button("Retry pending uploads (\(sync.ledger.pending.count))") { Task { await sync.retry() } }
+                                .disabled(sync.needsSignIn)
+                        }
+                    } footer: {
+                        if automaticSync.wrappedValue {
+                            Text(
+                                "Save notes, names, transcripts and follow-ups from new meetings to your private library. Audio stays on this iPhone."
+                            )
+                            if !sync.ledger.pending.isEmpty {
+                                Text("Turning this off cancels pending uploads.")
+                            }
+                        } else {
+                            Text("Upload individual meetings from their notes. Existing server copies stay in your library.")
+                        }
+                    }
+                }
+                if sync.account != nil {
+                    NavigationLink("Team voices") { TeamVoicesView() }.disabled(sync.needsSignIn)
+                }
+                if sync.account == nil && !sync.needsUnlock && !sync.needsCleanup {
+                    Button("Sign in with browser") {
+                        Task { await sync.signIn(address: trimmedAddress, automaticSync: syncOnConnect) }
+                    }.disabled(trimmedAddress.isEmpty)
+                } else {
                     Button(sync.needsCleanup ? "Finish disconnecting" : "Disconnect", role: .destructive) { disconnect = true }
                 }
             }.disabled(sync.busy || !sync.idle)
-            if sync.account != nil {
-                NavigationLink("Team voices") { TeamVoicesView() }.disabled(sync.needsSignIn || capture.active != nil)
-            }
         }
         .navigationTitle("Cheerio Server")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Upload future meetings?", isPresented: $enable, titleVisibility: .visible) {
-            Button("Enable automatic uploads") { sync.setEnabled(true) }
-        } message: {
-            Text(
-                "\(sync.server)\n\(sync.account?.name ?? "") · \(sync.account?.team ?? "")\nNew meetings will send notes, names, transcripts and follow-ups to your private server library. Offline sends queue for later. Meeting audio stays on iPhone. Get everyone’s consent first."
-            )
-        }
         .confirmationDialog("Disconnect from Cheerio Server?", isPresented: $disconnect, titleVisibility: .visible) {
             Button("Disconnect", role: .destructive) {
                 sync.disconnect()
+                syncOnConnect = true
                 capture.voiceSelection.removeAll()
             }
         } message: {

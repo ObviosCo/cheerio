@@ -13,6 +13,7 @@ struct MeetingView: View {
     @State private var speaker: TranscriptSegment?
     @State private var newName = ""
     @State private var upload = false
+    @State private var transferMessage: String?
     @State private var server = false
     @State private var player: AVAudioPlayer?
     @State private var playhead = 0.0
@@ -29,10 +30,17 @@ struct MeetingView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 15) {
-                    Text(meeting.title).font(.largeTitle.bold())
-                    Text("\(meeting.startedAt.formatted()) · \(elapsed(meeting.recordedDuration ?? 0))")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(meeting.title).font(.largeTitle.bold())
+                        Text(
+                            "\(meeting.startedAt.formatted(date: .abbreviated, time: .shortened)) · \(elapsed(meeting.recordedDuration ?? 0))"
+                        )
                         .font(.subheadline).foregroundStyle(.secondary)
-                    Text(sync.indicator(meeting)).font(.footnote.weight(.medium)).foregroundStyle(Color.copper)
+                        if sync.account != nil && !pending {
+                            Text(transferMessage ?? sync.indicator(meeting))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
                     if pending {
                         if capture.processing === meeting {
                             ProgressView(capture.progress)
@@ -46,9 +54,13 @@ struct MeetingView: View {
                     }
                     if let id = meeting.uuid, sync.ledger.conflicts.contains(id) {
                         Text("This meeting changed on another device. Save its version separately to compare.")
-                        Button("Save comparison copy") { Task { await sync.download(id, asCopy: true) } }
+                        Button("Save comparison copy") {
+                            Task {
+                                await sync.download(id, asCopy: true)
+                                transferMessage = sync.status
+                            }
+                        }.disabled(!sync.idle || sync.busy || sync.needsSignIn)
                     }
-                    if sync.account != nil && !sync.status.isEmpty { Text(sync.status).font(.footnote).foregroundStyle(.secondary) }
                     Picker("Meeting", selection: $transcript) {
                         Text("Notes").tag(false)
                         Text("Transcript").tag(true)
@@ -61,16 +73,20 @@ struct MeetingView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Meetings", systemImage: "chevron.left") { capture.page = .library }
                 }
-                ToolbarItem(placement: .principal) {
-                    Button("Upload", systemImage: "icloud.and.arrow.up") {
-                        if sync.account == nil { server = true } else { upload = true }
-                    }.disabled(pending || sync.busy || !sync.idle)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if sync.account != nil && !sync.needsSignIn {
+                        Button("Upload meeting", systemImage: "icloud.and.arrow.up") { upload = true }
+                            .disabled(!meeting.isSyncEligible || sync.busy || !sync.idle)
+                    } else {
+                        Button("Cheerio Server", systemImage: "icloud") { server = true }
+                    }
                     Menu {
                         Button("Edit title and notes", systemImage: "square.and.pencil") { edit = true }
                         ShareLink(item: markdown, subject: Text(meeting.title)) {
                             Label("Share Markdown", systemImage: "square.and.arrow.up")
+                        }
+                        if sync.account != nil {
+                            Button("Server settings", systemImage: "gearshape") { server = true }
                         }
                         if meeting.room != nil && meeting.audioDirectory != nil {
                             Button("Retry transcription and notes", systemImage: "arrow.clockwise") { capture.retry(meeting) }
@@ -87,7 +103,9 @@ struct MeetingView: View {
                 if capture.active != nil { ReturnToRecording().padding() } else { playback }
             }
             .sheet(isPresented: $edit) { EditNote(meeting: meeting) }
-            .sheet(isPresented: $server) { NavigationStack { ServerView() }.presentationDragIndicator(.visible) }
+            .sheet(isPresented: $server, onDismiss: { transferMessage = nil }) {
+                NavigationStack { ServerView() }.presentationDragIndicator(.visible)
+            }
             .alert("Correct speaker", isPresented: Binding(get: { speaker != nil }, set: { if !$0 { speaker = nil } })) {
                 TextField("Name", text: $newName)
                 Button("This line") { rename(all: false) }
@@ -96,19 +114,19 @@ struct MeetingView: View {
             } message: {
                 Text("Corrections are kept when you transcribe again.")
             }
-            .confirmationDialog(
-                "Upload to \(sync.account?.name ?? "") · \(sync.account?.team ?? "")?", isPresented: $upload, titleVisibility: .visible
-            ) {
-                Button("Upload meeting") {
+            .alert("Upload this meeting?", isPresented: $upload) {
+                Button("Cancel", role: .cancel) {}
+                Button("Upload") {
                     guard let id = meeting.uuid else { return }
                     capture.save()
-                    Task { await sync.uploadSelected([id]) }
+                    Task {
+                        transferMessage = "Uploading…"
+                        await sync.uploadSelected([id])
+                        transferMessage = sync.issue
+                    }
                 }
-                Button("Cancel", role: .cancel) {}
             } message: {
-                Text(
-                    "\(sync.server)\n\(meeting.title)\nIncludes your notes, names, transcript and follow-ups. Audio stays here. Deleting this meeting locally won’t remove the server copy."
-                )
+                Text("Send notes, names, transcript and follow-ups to \(sync.serverHost). Audio stays on this iPhone.")
             }
             .confirmationDialog("Delete this meeting from iPhone?", isPresented: $delete, titleVisibility: .visible) {
                 Button("Delete local notes and audio", role: .destructive) { remove() }

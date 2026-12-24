@@ -18,7 +18,9 @@ final class MeetingSyncController {
     private static let ledgerKey = "CheerioServer.ledger"
     private static let cleanupKey = "CheerioServer.disconnectCleanupPending"
     private(set) var busy = false
-    private(set) var status = ""
+    private(set) var issue: String?
+    private var notice = ""
+    var status: String { issue ?? notice }
     private(set) var voices: [TeamVoice] = []
     private(set) var page: MeetingPage?
     private(set) var offset = 0
@@ -27,10 +29,20 @@ final class MeetingSyncController {
     private(set) var needsUnlock = false
     private(set) var needsCleanup = false
     var account: ServerAccount? { connection?.account }
+    var serverHost: String { connection?.config.displayHost ?? "Cheerio Server" }
     var server: String { connection?.config.resource.deletingLastPathComponent().absoluteString ?? "" }
     var assistantURL: String { connection?.config.resource.deletingLastPathComponent().appending(path: "mcp").absoluteString ?? "" }
     var enabled: Bool { ledger.enabledSince != nil }
     var idle: Bool { capture.state == .idle && !capture.isProcessingInBackground }
+
+    #if DEBUG && targetEnvironment(simulator)
+        func previewServer(_ client: ServerConnection) {
+            guard preview else { return }
+            connection = client
+            ledger = MeetingSyncLedger(enabledSince: .now)
+            confirm("Server history refreshed.")
+        }
+    #endif
 
     init(context: ModelContext, capture: CaptureSession, preview: Bool = false) {
         self.context = context
@@ -41,7 +53,7 @@ final class MeetingSyncController {
         capture.onMeetingFinished = { [weak self] meeting in self?.finished(meeting) }
         needsCleanup = UserDefaults.standard.bool(forKey: Self.cleanupKey)
         if needsCleanup {
-            status = "Sync is off. Finish disconnecting to remove saved connection data."
+            issue = "Sync is off. Finish disconnecting to remove saved connection data."
         } else if UserDefaults.standard.bool(forKey: Self.connectedKey) {
             restore()
         }
@@ -76,7 +88,7 @@ final class MeetingSyncController {
     }
 
     private func persist() {
-        guard let connection else { return }
+        guard !preview, let connection else { return }
         persist(.init(sessionID: connection.sessionID, ledger: ledger))
     }
 
@@ -85,7 +97,7 @@ final class MeetingSyncController {
             let data = try JSONEncoder().encode(saved)
             UserDefaults.standard.set(data, forKey: Self.ledgerKey)
         } catch {
-            status = "Couldn’t save the sync queue. Your meetings remain on this device."
+            issue = "Couldn’t save the sync queue. Your meetings remain on this device."
         }
     }
 
@@ -96,15 +108,15 @@ final class MeetingSyncController {
             connection = saved
             needsUnlock = false
             ledger = savedLedger()?.restore(for: saved.sessionID) ?? MeetingSyncLedger()
-            status = ""
+            confirm("")
             Task { await retry() }
         } catch {
             needsUnlock = true
-            status = "Unlock your Keychain to reconnect. Disconnecting clears pending uploads."
+            issue = "Unlock your Keychain to reconnect. Disconnecting clears pending uploads."
         }
     }
 
-    func signIn(address: String) async {
+    func signIn(address: String, automaticSync: Bool = false) async {
         guard !preview, !busy, !needsCleanup, !needsUnlock, connection == nil, idle else { return }
         busy = true
         defer { busy = false }
@@ -113,10 +125,12 @@ final class MeetingSyncController {
             try ServerKeychain.save(client)
             connection = client
             needsSignIn = false
-            ledger = MeetingSyncLedger()
+            // Only a new connection takes the setup switch's value. Restore and
+            // renewal keep the saved choice and original eligibility boundary.
+            ledger = MeetingSyncLedger(enabledSince: automaticSync ? .now : nil)
             UserDefaults.standard.set(true, forKey: Self.connectedKey)
+            confirm(automaticSync ? "Automatic sync is on." : "Connected. Automatic uploads are off.")
             persist()
-            status = "Connected. Automatic uploads are off."
         } catch {
             report(error)
         }
@@ -135,7 +149,7 @@ final class MeetingSyncController {
             connection = renewed
             pendingRotation = nil
             needsSignIn = false
-            status = "Signed in again."
+            confirm("Signed in again.")
             Task { await retry() }
         } catch { report(error) }
     }
@@ -178,17 +192,17 @@ final class MeetingSyncController {
         if cleaned {
             defaults.removeObject(forKey: Self.cleanupKey)
             needsCleanup = false
-            status = "Disconnected. Your meetings remain on this device and on the server."
+            confirm("Disconnected. Your meetings remain on this device and on the server.")
         } else {
-            status = "Sync is off. Some connection data could not be removed. Finish disconnecting to try again."
+            issue = "Sync is off. Some connection data could not be removed. Finish disconnecting to try again."
         }
     }
 
     func setEnabled(_ value: Bool) {
         guard connection != nil, !busy, !value || (idle && !needsSignIn) else { return }
         ledger.enable(at: value ? .now : nil)
+        confirm(value ? "Only meetings started from now on will upload automatically." : "Automatic uploads are off.")
         persist()
-        status = value ? "Only meetings started from now on will upload automatically." : "Automatic uploads are off."
     }
 
     /// Keep an unsaved rotation separate. A locked Keychain must block every
@@ -203,7 +217,7 @@ final class MeetingSyncController {
     /// Serialize sign-in, token rotation, uploads and account changes. Recheck
     /// the idle gate after suspension before starting another request.
     private func perform(_ action: (ServerConnection) async throws -> String) async {
-        guard !busy, !needsSignIn, idle else { return }
+        guard !preview, !busy, !needsSignIn, idle else { return }
         busy = true
         defer { busy = false }
         do {
@@ -214,17 +228,22 @@ final class MeetingSyncController {
                 try self.persistRotation()
             }
             guard idle else { throw SyncError.busy }
-            status = try await action(client)
+            confirm(try await action(client))
         } catch {
             report(error)
         }
+    }
+
+    private func confirm(_ message: String) {
+        issue = nil
+        notice = message
     }
 
     private func report(_ error: Error) {
         if connection != nil, let reason = error as? SyncError, [.signIn, .forbidden, .identityChanged].contains(reason) {
             needsSignIn = true
         }
-        status =
+        issue =
             switch error {
             case SyncError.phoneRegistration:
                 "This server needs an iPhone sign-in registration. Ask its operator to configure OIDC_IPHONE_CLIENT_ID."
@@ -303,7 +322,7 @@ final class MeetingSyncController {
             if conflicts > 0 { throw SyncError.conflict }
             if oversized > 0 { throw SyncError.tooLarge }
             if rejected > 0 { throw SyncError.rejected }
-            return "Uploaded \(sent) meeting(s)."
+            return sent == 1 ? "Meeting uploaded." : "Uploaded \(sent) meetings."
         }
     }
 

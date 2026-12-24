@@ -5,6 +5,13 @@ public struct ServerAccount: Codable, Sendable {
     public let team: String
     public let name: String
 
+    /// Some providers fall back to an opaque identifier when a profile has no name.
+    public var displayName: String? {
+        let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, value != team, value != subject, !value.allSatisfy(\.isNumber) else { return nil }
+        return value
+    }
+
     // Identifiers are opaque. Match the server's byte comparison even when
     // two spellings would compare equal as normalized Swift strings.
     func matches(_ other: Self) -> Bool {
