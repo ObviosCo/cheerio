@@ -106,7 +106,7 @@
       <ol class="stack stack--4 server-steps">
         <li>Choose a public HTTPS origin such as <code>https://meetings.example.org</code>. Set <code>PUBLIC_URL</code> to that origin. Keep the app listener private behind your TLS proxy.</li>
         <li>Create a dedicated PostgreSQL 15 or newer database. Require <code>sslmode=verify-full</code> for TCP. Supply the connection string through a private file. Set <code>OIDC_ISSUER</code> and <code>TEAM_ID</code> before the first start. The database remembers the issuer, team claim and team ID.</li>
-        <li>Build a local versioned image from <a href="https://github.com/ObviosCo/cheerio/tree/main/server">the server source</a> and follow the <a href="https://github.com/ObviosCo/cheerio/blob/main/server/compose.yaml">Compose example</a>, or build the Go 1.26 executable. Supply your own database and login service.</li>
+        <li>Build a local image from the <a href="https://github.com/ObviosCo/cheerio/tree/server/v0.1.0/server">Cheerio Server 0.1.0 source</a> and follow the <a href="https://github.com/ObviosCo/cheerio/blob/server/v0.1.0/server/compose.yaml">Compose example</a>, or build the Go 1.26 executable. Supply your own database and login service.</li>
       </ol>
       <h3 class="sub-title">Register two permissions</h3>
       <p>Register <code>cheerio-mac</code> as a public native client with the exact callback <code>co.obvios.cheerio:/oauth/callback</code>. Enable authorization code, PKCE S256, consent and refresh. Allow <code>openid profile email offline_access cheerio:sync</code>. The resource is your public origin followed by <code>/cheerio/api</code>.</p>
