@@ -149,7 +149,10 @@ names directly from `CheerioScreenshotTests/ScreenshotCaptureTests.swift`.
 
 - **Reading a meeting.** The library, notes and transcript appear in light,
   dark and compact high-contrast windows. The pilot call checks that dialogue
-  aligns across speakers. The dark design review checks the accessible name
+  aligns across speakers, next to their names at full width and below them
+  in the narrow window. A search for “symbolicated log” in the release meeting
+  checks the jump to a matching line, the way back and clearing search.
+  The dark design review checks the accessible name
   and assignment status of both a short name and a wrapped one. The tests
   also cover renaming, empty search results and returning to notes.
 - **Dashboard.** CI includes the empty selection with and without voice

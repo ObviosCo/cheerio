@@ -29,7 +29,7 @@ struct MarkdownNotesView: View {
             Text(Self.inline(text))
                 .font(Self.font(forHeadingLevel: level))
                 .accessibilityAddTraits(.isHeader)
-                .padding(.top, isFirst ? 0 : Theme.Space.x4)
+                .padding(.top, isFirst ? 0 : (level <= 2 ? Theme.Space.x4 : Theme.Space.x2))
 
         case .listItem(let marker, let text):
             // Render Markdown task syntax without suggesting that the generated
@@ -75,9 +75,9 @@ struct MarkdownNotesView: View {
 
     private static func font(forHeadingLevel level: Int) -> Font {
         switch level {
-        case 1: .title2.weight(.semibold)
-        case 2: .title3.weight(.semibold)
-        default: .subheadline.weight(.semibold)
+        case 1: .title.weight(.semibold)
+        case 2: .title2.weight(.semibold)
+        default: .title3.weight(.semibold)
         }
     }
 

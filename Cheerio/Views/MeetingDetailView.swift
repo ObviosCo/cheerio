@@ -4,6 +4,7 @@ import SwiftUI
 
 struct MeetingDetailView: View {
     let meeting: Meeting
+    let searchQuery: String
     /// Run after this meeting is deleted, so the caller can clear whatever
     /// selection was pointing at it — this view owns no binding to that itself,
     /// since `ContentView` passes it a plain `Meeting`, not a `Binding<Meeting?>`.
@@ -74,32 +75,27 @@ struct MeetingDetailView: View {
     /// beside the text, not the line itself.
     @State private var hoveredSegmentID: PersistentIdentifier?
 
-    /// Bleed lines stay persisted but never render: showing the far end's words a
-    /// second time under "Me" is the duplication the post-processing marks exist
-    /// to remove — see `TranscriptSegment.isBleed`.
-    private var hasTranscript: Bool {
-        meeting.segments.contains { !$0.isBleed }
+    private enum Destination: Hashable {
+        case notes, transcript
+        case line(PersistentIdentifier)
     }
 
-    private var sortedSegments: [TranscriptSegment] {
-        meeting.segments
-            .filter { !$0.isBleed }
-            .sorted { $0.startTime < $1.startTime }
-    }
-
-    private enum Destination: Hashable { case transcript }
-
-    @State private var position = ScrollPosition(idType: Destination.self)
+    @State private var destination: Destination?
     @FocusState private var editingNotes: Bool
+    @ScaledMetric(relativeTo: .body) private var minimumDialogueWidth = Theme.Layout.minimumDialogueWidth
+    @State private var stackTranscript = false
 
-    var body: some View {
-        ScrollView {
+    private var document: some View {
+        // Use the same visible lines for the jump, count and rendered turns.
+        let segments = meeting.visibleTranscript
+        let match = searchQuery.isEmpty ? nil : segments.first { $0.text.localizedCaseInsensitiveContains(searchQuery) }
+        return ScrollView {
             // One rule between every section (#104b): the same boundary
             // `RecordingView` already draws between its header and its panes,
             // applied consistently here instead of leaving some sections
             // touching and others not.
             VStack(alignment: .leading, spacing: Theme.Space.x6) {
-                header
+                header(hasTranscript: !segments.isEmpty, match: match)
 
                 notes
 
@@ -149,22 +145,37 @@ struct MeetingDetailView: View {
                     retranscribeSection
                 }
 
-                Divider()
                 MeetingSpeakersSection(meeting: meeting)
 
                 Divider()
-                transcript.id(Destination.transcript)
+                transcript(segments).id(Destination.transcript)
             }
-            .scrollTargetLayout()
             .frame(maxWidth: Theme.Layout.readingWidth, alignment: .leading)
             .padding(.horizontal, Theme.Space.x8)
             .padding(.top, Theme.Space.x6)
             .padding(.bottom, Theme.Space.x12)
             .frame(maxWidth: .infinity)
+            .id(Destination.notes)
         }
-        .scrollPosition($position)
-        .onChange(of: meeting.persistentModelID) {
-            position.scrollTo(edge: .top)
+    }
+
+    var body: some View {
+        ScrollViewReader { reader in
+            document
+                .onChange(of: meeting.persistentModelID) {
+                    destination = .notes
+                }
+                // Resolve a jump after expanding the disclosure so even a
+                // distant lazy row is part of the target collection.
+                .onChange(of: destination) {
+                    guard let destination else { return }
+                    if case .line = destination {
+                        reader.scrollTo(destination, anchor: .center)
+                    } else {
+                        reader.scrollTo(destination, anchor: .top)
+                    }
+                    self.destination = nil
+                }
         }
         .renameMeetingAlert(renamingMeeting: $renamingMeeting, text: $renameText, context: context)
         // Slot assignment is call-order dependent by design (Theme's speaker-identity
@@ -311,7 +322,7 @@ struct MeetingDetailView: View {
     /// The line's wording therefore describes the pass, not the whole of what each
     /// control waits for; a control disabled during recording is disabled for a
     /// reason the line doesn't claim to give.
-    private var header: some View {
+    private func header(hasTranscript: Bool, match: TranscriptSegment?) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.x2) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x2) {
                 Text(meeting.title)
@@ -343,23 +354,36 @@ struct MeetingDetailView: View {
                 // typed.
                 .disabled(session.isProcessing(meeting))
             }
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x3) {
-                Text(subtitle)
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(Theme.Colors.textSecondary)
-                Spacer(minLength: 0)
-                if hasTranscript {
-                    Button {
-                        isTranscriptExpanded = true
-                        position.scrollTo(id: Destination.transcript, anchor: .top)
-                    } label: {
+            let metadata = Text(subtitle)
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(Theme.Colors.textSecondary)
+            if hasTranscript {
+                let jump = Button {
+                    isTranscriptExpanded = true
+                    destination = match.map { .line($0.persistentModelID) } ?? .transcript
+                } label: {
+                    if match != nil {
+                        Label("Transcript match", systemImage: "text.magnifyingglass")
+                    } else {
                         Label("Transcript", systemImage: "quote.bubble")
                     }
-                    .fixedSize()
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Show transcript")
-                    .help("Jump to the transcript")
                 }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(match == nil ? "Show transcript" : "Show first transcript match")
+                .help(match == nil ? "Jump to the transcript" : "Jump to the first matching line")
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x3) {
+                        metadata
+                        Spacer(minLength: 0)
+                        jump
+                    }
+                    VStack(alignment: .leading, spacing: Theme.Space.x2) {
+                        metadata
+                        jump
+                    }
+                }
+            } else {
+                metadata
             }
             if let phase = session.processingPhase(for: meeting) {
                 ProcessingIndicator(label: phase.label, prominence: .section)
@@ -386,11 +410,12 @@ struct MeetingDetailView: View {
     }
 
     @ViewBuilder private var notes: some View {
-        let blocks = MarkdownBlock.blocks(in: meeting.enhancedNotes ?? "")
-        if !blocks.isEmpty {
+        switch meeting.notesPresentation(isProcessing: session.isProcessing(meeting)) {
+        case .available(let blocks):
             MarkdownNotesView(blocks: blocks)
-        } else if !session.isProcessing(meeting) {
-            // Recording and the review hold can still produce notes too.
+        case .pending:
+            EmptyView()
+        case .missing(let hasTranscript):
             Label(
                 hasTranscript
                     ? "No enhanced notes. You can read the transcript below."
@@ -495,8 +520,9 @@ struct MeetingDetailView: View {
         }
     }
 
-    private var transcript: some View {
-        let segments = sortedSegments
+    private func transcript(_ segments: [TranscriptSegment]) -> some View {
+        let rail = Theme.Layout.speakerRailWidth + Theme.Space.x3
+        let minimumRowWidth = rail + minimumDialogueWidth + (playerModel.isReady ? Theme.Space.x16 : 0)
         return DisclosureGroup(isExpanded: $isTranscriptExpanded) {
             if segments.isEmpty {
                 Text("No transcript for this meeting.")
@@ -504,19 +530,8 @@ struct MeetingDetailView: View {
                     .padding(.top, Theme.Space.x2)
             } else {
                 let marked = TranscriptTimestamp.markedIndices(startTimes: segments.map(\.startTime))
-                VStack(alignment: .leading, spacing: Theme.Space.x3) {
-                    HStack {
-                        Text(meeting.startedAt.formatted(date: .abbreviated, time: .shortened))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(Theme.Colors.textSecondary)
-                        Spacer()
-                        Button("Back to notes") { position.scrollTo(edge: .top) }
-                            .buttonStyle(.borderless)
-                    }
-
-                    // Lazy: a long meeting runs to hundreds of lines, and each one
-                    // carries a menu now.
-                    LazyVStack(alignment: .leading, spacing: Theme.Space.x3) {
+                LazyVStack(alignment: .leading, spacing: Theme.Space.x3, pinnedViews: [.sectionHeaders]) {
+                    Section {
                         ForEach(segments.enumerated(), id: \.element.persistentModelID) { index, segment in
                             VStack(alignment: .leading, spacing: Theme.Space.x2) {
                                 if marked.contains(index) {
@@ -533,34 +548,9 @@ struct MeetingDetailView: View {
                                         VStack { Divider() }
                                     }
                                 }
-                                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x3) {
-                                    speakerMenu(for: segment)
-                                    Text(segment.text)
-                                        .chText(.transcriptLine)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        // VoiceOver's route to tap-to-seek: it
-                                        // can't hover, and the button below is
-                                        // invisible (and unfocusable) until
-                                        // something does. Purged audio offers no
-                                        // action, like the button; and because a
-                                        // custom action can't be *disabled*, only
-                                        // absent, the recording gate the button
-                                        // expresses as `.disabled` has to remove
-                                        // this action entirely — otherwise
-                                        // VoiceOver could restart playback
-                                        // mid-capture (never both at once, #14/#5).
-                                        .accessibilityActions {
-                                            if playerModel.isReady && session.state == .idle {
-                                                Button(seekActionName(for: segment)) {
-                                                    playerModel.playFrom(segment.startTime)
-                                                }
-                                            }
-                                        }
-                                    if playerModel.isReady {
-                                        seekButton(for: segment)
-                                    }
-                                }
+                                transcriptRow(segment)
                             }
+                            .id(Destination.line(segment.persistentModelID))
                             .onHover { hovering in
                                 // Entering the next row can fire before exiting
                                 // this one, so an exit only clears its own claim
@@ -572,18 +562,84 @@ struct MeetingDetailView: View {
                                 }
                             }
                         }
+                    } header: {
+                        HStack {
+                            Text(meeting.startedAt.formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(Theme.Colors.textSecondary)
+                            Spacer()
+                            Button("Back to notes") { destination = .notes }
+                                .buttonStyle(.borderless)
+                        }
+                        .padding(.vertical, Theme.Space.x2)
+                        .background(Theme.Colors.surfaceRaised)
                     }
                 }
                 .padding(.top, Theme.Space.x2)
+                // Measure the disclosure's actual content width. All rows
+                // switch together, including when the sidebar is resized.
+                .onGeometryChange(for: Bool.self) { geometry in
+                    geometry.size.width < minimumRowWidth
+                } action: { compact in
+                    stackTranscript = compact
+                }
             }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x2) {
                 Text("Transcript")
                     .chText(.documentHeading)
-                Text(segments.count == 1 ? "1 segment" : "\(segments.count) segments")
+                Text(segments.count == 1 ? "1 line" : "\(segments.count) lines")
                     .chText(.caption)
             }
             .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Preserve a single selectable string. Only visible rows pay for styling.
+    private func transcriptText(_ text: String) -> Text {
+        guard !searchQuery.isEmpty else { return Text(text) }
+        var line = AttributedString(text)
+        var start = line.startIndex
+        while let range = line[start...].range(of: searchQuery, options: .caseInsensitive, locale: .current),
+            !range.isEmpty
+        {
+            line[range].backgroundColor = Theme.Colors.accentSelection
+            line[range].inlinePresentationIntent = .stronglyEmphasized
+            start = range.upperBound
+        }
+        return Text(line)
+    }
+
+    @ViewBuilder private func transcriptRow(_ segment: TranscriptSegment) -> some View {
+        let words = transcriptText(segment.text)
+            .chText(.transcriptLine)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // VoiceOver can't hover. Mirror the seek button's availability
+            // here so this action can't start playback during capture.
+            .accessibilityActions {
+                if playerModel.isReady && session.state == .idle {
+                    Button(seekActionName(for: segment)) {
+                        playerModel.playFrom(segment.startTime)
+                    }
+                }
+            }
+
+        if stackTranscript {
+            VStack(alignment: .leading, spacing: Theme.Space.x1) {
+                HStack(spacing: Theme.Space.x2) {
+                    speakerMenu(for: segment)
+                    Spacer(minLength: 0)
+                    if playerModel.isReady { seekButton(for: segment) }
+                }
+                words
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x3) {
+                speakerMenu(for: segment)
+                    .frame(width: Theme.Layout.speakerRailWidth, alignment: .leading)
+                words
+                if playerModel.isReady { seekButton(for: segment) }
+            }
         }
     }
 
@@ -643,11 +699,13 @@ struct MeetingDetailView: View {
     /// wrong person.
     private func speakerMenu(for segment: TranscriptSegment) -> some View {
         SpeakerRailLabel(speaker(for: segment)) {
-            ForEach(candidateLabels(for: segment), id: \.self) { label in
-                Button(label) {
-                    let prior = SegmentLabelState(segment)
-                    segment.assignSpeaker(label)
-                    save(restoring: segment, to: prior)
+            Section("Change speaker for this line") {
+                ForEach(candidateLabels(for: segment), id: \.self) { label in
+                    Button(label) {
+                        let prior = SegmentLabelState(segment)
+                        segment.assignSpeaker(label)
+                        save(restoring: segment, to: prior)
+                    }
                 }
             }
             if segment.isSpeakerLabelManual {

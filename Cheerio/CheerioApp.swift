@@ -255,6 +255,7 @@ struct ContentView: View {
     /// otherwise the placeholder" — the split view's detail column owns this, because
     /// pushing onto a stack inside the sidebar only ever filled the sidebar.
     @State private var selectedMeeting: Meeting?
+    @State private var searchText = ""
     /// Session-only dismissal for ``VoiceEnrollmentPrompt`` (#125) — a plain `@State`
     /// rather than `@AppStorage`, since the prompt is supposed to come back on every
     /// launch for as long as ``enrolledSpeakers`` stays empty. Shared between the
@@ -310,7 +311,7 @@ struct ContentView: View {
 
     private var library: some View {
         NavigationSplitView {
-            MeetingListView(selection: $selectedMeeting)
+            MeetingListView(selection: $selectedMeeting, searchText: $searchText)
                 // The default sidebar is narrow enough that the two start buttons
                 // truncate and read as one control — which is how a one-off session
                 // got recorded against a calendar event.
@@ -443,7 +444,10 @@ struct ContentView: View {
                     .padding(Theme.Space.x3)
                     Divider()
                 }
-                MeetingDetailView(meeting: selectedMeeting) { self.selectedMeeting = nil }
+                MeetingDetailView(
+                    meeting: selectedMeeting,
+                    searchQuery: searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+                ) { self.selectedMeeting = nil }
             }
         } else if [.recording, .holding, .finishing].contains(session.state) {
             RecordingView()

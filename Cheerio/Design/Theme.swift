@@ -70,10 +70,10 @@ public enum Theme {
         public static let notesLeading: CGFloat = 4
         public static let sidebarWidth: CGFloat = 300
 
-        /// The transcript speaker rail. A *minimum*, never a fixed width — a
-        /// pinned 72 pt clips at larger Dynamic Type sizes.
-        public static let speakerRailMinWidth: CGFloat = 72
-        public static let speakerRailMaxWidth: CGFloat = 136
+        /// Reserve the same space for every speaker until the dialogue
+        /// would be squeezed below roughly 50 characters per line.
+        public static let speakerRailWidth: CGFloat = 136
+        public static let minimumDialogueWidth: CGFloat = 328
         public static let chipDiameter: CGFloat = 22
         public static let chipRingInset: CGFloat = -3
         /// The menu-bar template image. Single-colour by definition, so the

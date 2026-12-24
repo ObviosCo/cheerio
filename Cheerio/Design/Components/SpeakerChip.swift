@@ -104,14 +104,6 @@ public struct SpeakerRailLabel<Actions: View>: View {
                 }
             }
         }
-        // Give every turn the same flexible column so a different name
-        // doesn't move the left edge of the words on the next line.
-        .frame(
-            minWidth: Theme.Layout.speakerRailMinWidth,
-            maxWidth: Theme.Layout.speakerRailMaxWidth,
-            alignment: .leading
-        )
-        .layoutPriority(1)
     }
 
     // A long name wraps as text beside the menu. Speak the full name and

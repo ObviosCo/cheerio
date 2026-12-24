@@ -6,12 +6,12 @@ struct MeetingListView: View {
     /// Bound to the split view's detail column, which is what actually has room to
     /// show a meeting.
     @Binding var selection: Meeting?
+    @Binding var searchText: String
 
     @Environment(CaptureSession.self) private var session
     @Environment(\.modelContext) private var context
     @Query(sort: \Meeting.startedAt, order: .reverse) private var meetings: [Meeting]
 
-    @State private var searchText = ""
     /// Drives `meetingSections`' "now" instead of sampling `Date.now` directly in
     /// the computed property. A computed property only re-evaluates when SwiftUI
     /// re-renders the view, which happens on state changes — not on the wall

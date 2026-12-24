@@ -123,9 +123,44 @@ final class ScreenshotCaptureTests: XCTestCase {
         XCTAssertTrue(transcript.isHittable)
     }
 
+    /// The match comes near the end of the release meeting, below the
+    /// first screen of dialogue. Opening a result still starts on notes.
+    func testTranscriptSearch() throws {
+        let app = try launchSeeded(Self.libraryArguments)
+        let window = soleWindow(of: app)
+        let field = window.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.click()
+        field.typeText("symbolicated log")
+
+        let title = "Wednesday sync — release planning"
+        let row = window.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@ OR value == %@ OR title == %@", title, title, title)
+        ).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.click()
+        let jump = window.buttons["Show first transcript match"]
+        XCTAssertTrue(jump.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        jump.click()
+        let phrase = "symbolicated log"
+        let quote = window.staticTexts.matching(
+            NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", phrase, phrase)
+        ).firstMatch
+        XCTAssertTrue(quote.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        let back = window.buttons["Back to notes"]
+        XCTAssertTrue(back.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        capture(window, named: "library-transcript-search")
+        back.click()
+        XCTAssertTrue(jump.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        field.click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssertTrue(window.buttons["Show transcript"].waitForExistence(timeout: 5))
+    }
+
     /// The two names have different intrinsic widths. Check the rendered words,
     /// since a native macOS menu can discard layout inside its SwiftUI label.
-    private func assertAlignedTranscript(in window: XCUIElement) {
+    private func assertAlignedTranscript(in window: XCUIElement, stacked: Bool = false) {
         func line(startingWith prefix: String) -> XCUIElement {
             window.staticTexts.matching(
                 NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", prefix, prefix)
@@ -136,6 +171,14 @@ final class ScreenshotCaptureTests: XCTestCase {
         XCTAssertTrue(sam.waitForExistence(timeout: 5))
         XCTAssertTrue(dana.waitForExistence(timeout: 5))
         XCTAssertEqual(sam.frame.minX, dana.frame.minX, accuracy: 1)
+        let speaker = window.descendants(matching: .any).matching(identifier: "transcript-speaker").firstMatch
+        XCTAssertTrue(speaker.waitForExistence(timeout: 5))
+        if stacked {
+            XCTAssertLessThan(speaker.frame.midY, sam.frame.minY)
+            XCTAssertLessThan(sam.frame.minX, speaker.frame.midX)
+        } else {
+            XCTAssertGreaterThan(sam.frame.minX, speaker.frame.maxX)
+        }
     }
 
     /// The empty-state dashboard (#124): no `-screenshotSelectMeeting` argument, so
@@ -174,7 +217,7 @@ final class ScreenshotCaptureTests: XCTestCase {
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         XCTAssertTrue(back.wait(for: \.isHittable, toEqual: true, timeout: 5))
         capture(window, named: "library-transcript-compact-contrast")
-        assertAlignedTranscript(in: window)
+        assertAlignedTranscript(in: window, stacked: true)
     }
 
     func testTranscriptDark() throws {

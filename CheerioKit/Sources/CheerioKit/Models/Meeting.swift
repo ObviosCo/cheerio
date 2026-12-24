@@ -239,6 +239,26 @@ public final class Meeting {
         }
     }
 
+    /// The transcript a reader can see. Hidden microphone bleed remains in
+    /// the store and must never count as a search destination or a visible line.
+    public var visibleTranscript: [TranscriptSegment] {
+        segments.filter { !$0.isBleed }.sorted { $0.startTime < $1.startTime }
+    }
+
+    public enum NotesPresentation: Equatable {
+        case available([MarkdownBlock])
+        case pending
+        case missing(hasTranscript: Bool)
+    }
+
+    public func notesPresentation(isProcessing: Bool) -> NotesPresentation {
+        let blocks = MarkdownBlock.blocks(in: enhancedNotes ?? "")
+        if !blocks.isEmpty { return .available(blocks) }
+        // The active recording and its review hold can still produce notes.
+        if isProcessing { return .pending }
+        return .missing(hasTranscript: segments.contains { !$0.isBleed })
+    }
+
     /// Full transcript in chronological order, formatted for display or summarization.
     ///
     /// Uses diarized speaker labels when available, falling back to the capture
@@ -250,9 +270,7 @@ public final class Meeting {
     /// otherwise see each remote utterance twice, once mis-attributed to "Me",
     /// which is exactly the summary skew issue #5 describes.
     public var transcriptText: String {
-        segments
-            .filter { !$0.isBleed }
-            .sorted { $0.startTime < $1.startTime }
+        visibleTranscript
             .map { "[\($0.displayLabel)] \($0.text)" }
             .joined(separator: "\n")
     }
