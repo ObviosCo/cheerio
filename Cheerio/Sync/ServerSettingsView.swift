@@ -70,6 +70,15 @@ struct ServerSettingsView: View {
                         )
                         .buttonStyle(.link)
                         .accessibilityIdentifier("server-setup-guide")
+                        Toggle("Upload new finished meetings", isOn: $uploadOnConnect)
+                            .disabled(!ready)
+                        Text(
+                            uploadOnConnect
+                                ? "After you sign in, new meetings send their title, times, names, transcript, notes, summary and action items to this server. Meeting audio stays on this Mac."
+                                : "Choose which meetings to upload after you sign in. Meeting audio stays on this Mac."
+                        )
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                         HStack {
                             TextField("Server", text: $address, prompt: Text(verbatim: "https://server.example/cheerio/"))
                                 .textFieldStyle(.roundedBorder)
@@ -85,15 +94,6 @@ struct ServerSettingsView: View {
                             }
                             .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !ready)
                         }
-                        Toggle("Upload new finished meetings", isOn: $uploadOnConnect)
-                            .disabled(!ready)
-                        Text(
-                            uploadOnConnect
-                                ? "After you sign in, new meetings send their title, times, names, transcript, notes, summary and action items to this server. Meeting audio stays on this Mac."
-                                : "Choose which meetings to upload after you sign in. Meeting audio stays on this Mac."
-                        )
-                        .foregroundStyle(Theme.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.vertical, Theme.Space.x2)
                     VStack(alignment: .leading, spacing: Theme.Space.x1) {
