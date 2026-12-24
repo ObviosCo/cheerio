@@ -103,8 +103,13 @@ authorized assistant can then look up those meetings while your Mac is offline.
 - **Library, search, and export.** Browse past meetings grouped by day — Today, Yesterday,
   then the weekday or the date — search across titles, notes, transcripts, and speaker names,
   rename or delete a meeting from the list or the meeting itself, and export any meeting as
-  Markdown. Choose **Transcript** by the date to jump to the conversation and **Back to
-  notes** to return. **Meeting actions** (•••) in the toolbar holds Convert and Delete.
+  Markdown. Choose **Transcript** by the date to jump to the conversation. When your search
+  matches spoken words, **Transcript match** jumps to the first matching line and highlights
+  the phrase throughout the transcript. **Back to notes** returns to the top. Choose a name
+  in the transcript to correct one line or use **Speakers** to rename someone throughout
+  the meeting. If Cheerio quit during recording, the recovered meeting shows
+  **Recording interrupted** in place of a duration. **Meeting actions** (•••) in
+  the toolbar holds Convert and Delete.
   Renaming, exporting, and editing a meeting's notes wait while that meeting is
   being processed — the indicator above says which stage it's in — so nothing ships half of a
   pipeline's output or edits a meeting out from under the pass rewriting it.

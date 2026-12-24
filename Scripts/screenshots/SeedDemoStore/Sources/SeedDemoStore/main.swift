@@ -108,6 +108,7 @@ struct Demo {
     /// Stay at `daysAgo` ≤ 2 with it: a 3-day-old meeting straddles the cutoff
     /// depending on what time of day the capture runs.
     var hasAudio = false
+    var wasAbandoned = false
 }
 
 let demos: [Demo] = [
@@ -392,21 +393,21 @@ let demos: [Demo] = [
                 owner: "Sam Whitfield", disposition: .actionable),
             ActionItemDraft(
                 task: "Redraw the enrollment screen with the warning state included",
-                owner: "Wren Halliday", disposition: .followUp),
+                owner: "Wren Halliday-Fernández", disposition: .followUp),
         ],
         lines: [
             Line(
-                speaker: "Wren Halliday", channel: .them,
+                speaker: "Wren Halliday-Fernández", channel: .them,
                 text: "Watch what people actually do — they press record, say their name, and stop. Four seconds."),
             Line(speaker: owner, channel: .me, text: "And then it fails three meetings later and looks like the model is bad."),
             Line(
-                speaker: "Wren Halliday", channel: .them,
+                speaker: "Wren Halliday-Fernández", channel: .them,
                 text: "Right. So show them the thirty seconds filling up. Don't tell them about it in a paragraph they won't read."),
             Line(
                 speaker: owner, channel: .me,
                 text: "I'll put the counter in. And a short sample should still save — just with the warning on it."),
         ],
-        participants: [owner, "Wren Halliday"]
+        participants: [owner, "Wren Halliday-Fernández"]
     ),
 
     Demo(
@@ -486,6 +487,27 @@ let demos: [Demo] = [
                 text: "And what we're measuring is close of day. If that doesn't get faster, none of the rest matters to them."),
         ],
         participants: [owner, "Dana Okafor"]
+    ),
+
+    // Recovery fills in an end time even if the app quit before the
+    // first line. Neither recording reached note enhancement.
+    Demo(
+        title: "Estimate review",
+        daysAgo: 28,
+        hour: 11,
+        minute: 0,
+        minutes: 0,
+        roughNotes: "Ask Jamie for the revised estimate.",
+        wasAbandoned: true
+    ),
+    Demo(
+        title: "Store check-in",
+        daysAgo: 29,
+        hour: 10,
+        minute: 30,
+        minutes: 1,
+        lines: [Line(speaker: owner, channel: .me, text: "Did the new export work for both stores?")],
+        wasAbandoned: true
     ),
 ]
 
@@ -569,13 +591,16 @@ for demo in demos {
 
     let items = ActionItem.resolved(from: demo.drafts, ownerNames: ownerNames)
     meeting.actionItems = items
-    meeting.enhancedNotes =
-        EnhancedNotes(
-            summary: demo.summary,
-            keyPoints: demo.keyPoints,
-            decisions: demo.decisions,
-            actionItems: items
-        ).markdown
+    meeting.wasAbandoned = demo.wasAbandoned
+    if !demo.wasAbandoned {
+        meeting.enhancedNotes =
+            EnhancedNotes(
+                summary: demo.summary,
+                keyPoints: demo.keyPoints,
+                decisions: demo.decisions,
+                actionItems: items
+            ).markdown
+    }
 
     if demo.hasAudio {
         let relativePath = "Meetings/\(UUID().uuidString)"

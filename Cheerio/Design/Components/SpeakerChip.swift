@@ -56,58 +56,68 @@ public struct SpeakerChip: View {
                 }
             }
             .accessibilityElement()
-            .accessibilityLabel(accessibilityLabel)
+            .accessibilityLabel(speaker.accessibilityLabel)
     }
+}
 
-    private var accessibilityLabel: String {
-        switch speaker.provenance {
-        case .userSettled: return speaker.name
-        case .modelMatched: return "\(speaker.name), assigned automatically, not checked"
-        case .diarizerGenerated, .channelDefault: return "\(speaker.name), not identified"
+private extension Speaker {
+    var accessibilityLabel: String {
+        switch provenance {
+        case .userSettled: return name
+        case .modelMatched: return "\(name), assigned automatically, not checked"
+        case .diarizerGenerated, .channelDefault: return "\(name), not identified"
         }
     }
 }
 
-/// Chip plus name, as it sits in the transcript's speaker rail.
-public struct SpeakerRailLabel: View {
+/// Keep the chip outside Menu. Its macOS button reduces a custom SwiftUI
+/// label to its title, discarding the monogram and the certainty ring.
+public struct SpeakerRailLabel<Actions: View>: View {
     private let speaker: Speaker
+    private let actions: () -> Actions
 
-    public init(_ speaker: Speaker) { self.speaker = speaker }
+    public init(_ speaker: Speaker, @ViewBuilder actions: @escaping () -> Actions) {
+        self.speaker = speaker
+        self.actions = actions
+    }
 
     public var body: some View {
         HStack(spacing: Theme.Space.x2) {
-            name
-                .chText(.speakerLabel)
-                .fontWeight(speaker.provenance == .userSettled ? .semibold : .regular)
-                .italic(speaker.provenance == .diarizerGenerated)
-                .foregroundStyle(nameColor)
-                .multilineTextAlignment(.trailing)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                // The glyph is a second rendering of what the chip beside it
-                // already says in words ("not identified"), so VoiceOver reads the
-                // name and nothing else.
-                .accessibilityLabel(speaker.name)
             SpeakerChip(speaker)
+                .accessibilityHidden(true)
+            let title = speaker.provenance.isUnidentified ? "\(speaker.name) ?" : speaker.name
+            ViewThatFits(in: .horizontal) {
+                menu { Text(title) }
+                HStack(spacing: Theme.Space.x1) {
+                    Text(title)
+                        .chText(.speakerLabel)
+                        .fontWeight(speaker.provenance == .userSettled ? .semibold : .regular)
+                        .italic(speaker.provenance == .diarizerGenerated)
+                        .foregroundStyle(nameColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityHidden(true)
+                    menu {
+                        Label(speaker.accessibilityLabel, systemImage: "chevron.down")
+                            .labelStyle(.iconOnly)
+                    }
+                    .menuIndicator(.hidden)
+                }
+            }
         }
-        // A minimum, not a fixed width — the rail has to grow with Dynamic Type.
-        .frame(
-            minWidth: Theme.Layout.speakerRailMinWidth,
-            idealWidth: Theme.Layout.speakerRailMinWidth,
-            maxWidth: Theme.Layout.speakerRailMaxWidth,
-            alignment: .trailing
-        )
-        .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// The name, with a trailing question mark when nothing has matched a voice to
-    /// this label. It rides *inside* the `Text` rather than sitting beside it in the
-    /// `HStack` so it wraps, scales and aligns with the name instead of claiming
-    /// width from the narrowest column on the screen. Bare `questionmark`, not the
-    /// enclosed variant: the chip an inch to its right is already a circle, and a
-    /// second one beside it would read as a second speaker.
-    private var name: Text {
-        guard speaker.provenance.isUnidentified else { return Text(speaker.name) }
-        return Text("\(speaker.name) \(Image(systemName: "questionmark"))")
+    // A long name wraps as text beside the menu. Speak the full name and
+    // provenance on the control itself in both layouts, once per turn.
+    private func menu<Label: View>(@ViewBuilder label: () -> Label) -> some View {
+        Menu(content: actions, label: label)
+            .menuStyle(.borderlessButton)
+            .controlSize(.small)
+            .tint(nameColor)
+            .fixedSize()
+            .accessibilityIdentifier("transcript-speaker")
+            .accessibilityLabel(speaker.accessibilityLabel)
+            .accessibilityHint("Change the speaker for this line")
+            .help("Change speaker for this line (\(speaker.name))")
     }
 
     /// Two colours, not three. `Text/Tertiary` used to carry the two unidentified

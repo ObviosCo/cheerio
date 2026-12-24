@@ -13,6 +13,53 @@ import Testing
         #expect(meeting.transcriptText == "[Me] Hey there\n[Them] Hello Jackson")
     }
 
+    @Test func recordedDurationRequiresAnActualStop() {
+        let meeting = Meeting(title: "Review")
+        #expect(meeting.recordedDuration == nil)
+        meeting.endedAt = meeting.startedAt.addingTimeInterval(125)
+        #expect(meeting.recordedDuration == 125)
+        meeting.wasAbandoned = true
+        #expect(meeting.recordedDuration == nil)
+        meeting.endedAt = meeting.startedAt
+        #expect(meeting.recordedDuration == nil)
+    }
+
+    @Test(arguments: [nil, "", "  \n \t "] as [String?])
+    func missingNotesWaitForTheSessionAndDependOnVisibleSpeech(notes: String?) {
+        let meeting = Meeting(title: "Review")
+        meeting.enhancedNotes = notes
+        // CaptureSession reports busy during recording, the review hold
+        // and processing, including a pass recovering an earlier meeting.
+        #expect(meeting.notesPresentation(isProcessing: true) == .pending)
+        #expect(meeting.notesPresentation(isProcessing: false) == .missing(hasTranscript: false))
+
+        let bleed = TranscriptSegment(channel: .me, text: "echo", startTime: 0, endTime: 1)
+        bleed.isBleed = true
+        meeting.segments = [bleed]
+        #expect(meeting.notesPresentation(isProcessing: false) == .missing(hasTranscript: false))
+
+        let spoken = TranscriptSegment(channel: .them, text: "Hello", startTime: 1, endTime: 2)
+        meeting.segments = [bleed, spoken]
+        #expect(meeting.notesPresentation(isProcessing: true) == .pending)
+        #expect(meeting.notesPresentation(isProcessing: false) == .missing(hasTranscript: true))
+    }
+
+    @Test func notesRemainReadableDuringReprocessing() {
+        let meeting = Meeting(title: "Review")
+        meeting.enhancedNotes = "### Follow up"
+        #expect(meeting.notesPresentation(isProcessing: true) == .available([.heading(level: 3, text: "Follow up")]))
+    }
+
+    @Test func visibleTranscriptIsChronologicalAndSkipsHiddenCopies() {
+        let meeting = Meeting(title: "Review")
+        let first = TranscriptSegment(channel: .them, text: "First quote", startTime: 1, endTime: 2)
+        let last = TranscriptSegment(channel: .me, text: "Last quote", startTime: 3, endTime: 4)
+        let bleed = TranscriptSegment(channel: .me, text: "Hidden quote", startTime: 0, endTime: 1)
+        bleed.isBleed = true
+        meeting.segments = [last, bleed, first]
+        #expect(meeting.visibleTranscript.map(\.text) == ["First quote", "Last quote"])
+    }
+
     @Test func speakerChannelRoundTrips() {
         let segment = TranscriptSegment(channel: .me, text: "x", startTime: 0, endTime: 1)
         #expect(segment.channel == .me)

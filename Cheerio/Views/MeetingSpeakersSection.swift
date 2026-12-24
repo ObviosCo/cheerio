@@ -22,6 +22,7 @@ struct MeetingSpeakersSection: View {
     var body: some View {
         let talkTimes = meeting.speakerTalkTimes
         if !talkTimes.isEmpty {
+            Divider()
             GroupBox {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
@@ -39,7 +40,7 @@ struct MeetingSpeakersSection: View {
                     }
                     Divider()
                     Text(
-                        "Renaming or confirming a speaker updates every line they're on. Corrections stick — “Re-identify speakers” leaves hand-named and confirmed lines alone."
+                        "Rename or confirm here to update all of a speaker’s lines. To fix one line, use the name in the transcript. Re-identifying speakers keeps your corrections."
                     )
                     .font(.caption)
                     .foregroundStyle(Theme.Colors.textSecondary)
@@ -78,26 +79,33 @@ struct MeetingSpeakersSection: View {
     private func row(for talkTime: SpeakerTalkTime) -> some View {
         let summary = talkTime.summary
         let chip = speaker(for: summary)
-        return HStack(spacing: 8) {
+        return HStack(spacing: Theme.Space.x2) {
             SpeakerChip(chip)
-            Text(summary.displayName)
-                .font(.callout.weight(.medium))
-            if summary.isSettled {
-                // Renamed and confirmed are now distinguishable states (see
-                // `TranscriptSegment.isSpeakerLabelConfirmed`), so the help text says
-                // which one actually happened instead of a wording vague enough to
-                // cover both.
-                Image(systemName: "hand.raised.fill")
-                    .font(.caption2)
-                    .foregroundStyle(Theme.Colors.textSecondary)
-                    .help(summary.isManual ? "Named by hand" : "Confirmed by you")
+            let name = HStack(spacing: Theme.Space.x1) {
+                Text(summary.displayName)
+                    .font(.callout.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                if summary.isSettled {
+                    Image(systemName: "hand.raised.fill")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .help(summary.isManual ? "Named by hand" : "Confirmed by you")
+                }
             }
-            Text(talkTimeText(for: talkTime))
-                .font(.caption)
+            let duration = Text(talkTimeText(for: talkTime))
+                .font(.caption.monospacedDigit())
                 .foregroundStyle(Theme.Colors.textSecondary)
-
-            Spacer()
-
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x2) {
+                    name
+                    duration
+                }
+                VStack(alignment: .leading, spacing: Theme.Space.x1) {
+                    name
+                    duration
+                }
+            }
+            Spacer(minLength: 0)
             rowMenu(for: summary, isModelMatched: chip.provenance == .modelMatched)
         }
     }
