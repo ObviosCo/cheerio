@@ -58,7 +58,8 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.iphone == 'upload' &&
       github.repository == 'ObviosCo/cheerio' &&
-      (github.ref == 'refs/heads/codex/cheerio-iphone' || github.ref == 'refs/heads/main')
+      github.ref == 'refs/heads/codex/cheerio-iphone'
+    environment: cheerio-testflight
     runs-on: xcode-27
     timeout-minutes: 55
     env:
@@ -74,8 +75,7 @@ jobs:
           brew install xcodegen
           ./Scripts/bootstrap.sh
           xcrun swiftc -swift-version 6 Scripts/testflight.swift -o "$RUNNER_TEMP/testflight"
-      # Build before making any Apple credentials available. Only the export
-      # step can communicate with Apple's automatic signing service.
+      # Only expose distribution credentials after the unsigned archive passes its checks.
       - name: Archive Release and check iPhone and Live Activity packaging
         run: |
           set -euo pipefail
@@ -98,23 +98,16 @@ jobs:
             test "$(plutil -extract CFBundleShortVersionString raw "$target/Info.plist")" = 1.0
           done
           test "$(plutil -extract testFlightInternalTestingOnly raw CheerioPhone/TestFlightExport.plist)" = true
-      - name: Cloud sign the app and widget and upload for internal testing only
+      - name: Sign the app and widget and upload for internal testing only
         env:
+          IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
+          IOS_DISTRIBUTION_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_PASSWORD }}
+          IOS_APP_PROFILE_BASE64: ${{ secrets.IOS_APP_PROFILE_BASE64 }}
+          IOS_ACTIVITY_PROFILE_BASE64: ${{ secrets.IOS_ACTIVITY_PROFILE_BASE64 }}
           ASC_PRIVATE_KEY: ${{ secrets.IOS_ASC_KEY_P8 || secrets.NOTARY_KEY_P8 }}
           ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID || secrets.NOTARY_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID || secrets.NOTARY_ISSUER_ID }}
-        run: |
-          set -euo pipefail
-          umask 077
-          key="$(mktemp -d)/AuthKey_${ASC_KEY_ID}.p8"
-          trap 'rm -f "$key"' EXIT
-          printf '%s\n' "$ASC_PRIVATE_KEY" > "$key"
-          unset ASC_PRIVATE_KEY
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Cheerio.xcarchive" \
-            -exportOptionsPlist CheerioPhone/TestFlightExport.plist \
-            -exportPath "$RUNNER_TEMP/TestFlight" -allowProvisioningUpdates \
-            -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+        run: bash Scripts/export-testflight.sh
       - name: Wait for Apple to process this build
         env:
           ASC_PRIVATE_KEY: ${{ secrets.IOS_ASC_KEY_P8 || secrets.NOTARY_KEY_P8 }}

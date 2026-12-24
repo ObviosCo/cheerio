@@ -29,10 +29,24 @@ For a device build, open the generated project, select the CheerioPhone scheme a
 - Each draft has a persistent UUID, a journal and a mono 16 kHz PCM16 WAV file (about 115 MB/hour). The bounded writer synchronizes the first write, then roughly every four seconds and at close. A new microphone route gets a fresh converter. The saved sample count excludes gaps. Recovery checks the format, repairs stale lengths and drops a partial last sample before offering Resume, Finish or Discard. A recovered draft always requires manual upload.
 - A room microphone does not establish identity. Unlabeled segments read **Room**. Follow-ups require review. The ordinary server export excludes audio, device paths, route information and journal entries. Team voice data uses a separate endpoint.
 
-## Physical verification before TestFlight
+## Internal TestFlight
+
+The manual CI upload targets [Cheerio Meeting Notes](https://appstoreconnect.apple.com/apps/6851530891/testflight/ios). The Home Screen label is Cheerio. Use the iPhone branch and the `cheerio-testflight` GitHub environment. Restrict the environment's deployment branches to `codex/cheerio-iphone` before adding secrets. Review any workflow changes on that branch before pushing.
+
+The export expects an Apple Distribution identity in `IOS_DISTRIBUTION_P12_BASE64` with `IOS_DISTRIBUTION_PASSWORD`, plus two base64 App Store Connect profiles under `IOS_APP_PROFILE_BASE64` and `IOS_ACTIVITY_PROFILE_BASE64`. Both must use that identity. Keep all four in the restricted environment. The separate App Store Connect key authenticates the upload and subsequent processing check.
+
+```sh
+gh workflow run ci.yml --repo ObviosCo/cheerio --ref codex/cheerio-iphone -f iphone=upload
+```
+
+The workflow uses its run number for both targets, checks the archive, signs during export and uploads for internal testing only. It does not manage testers. If the processing check times out, inspect TestFlight or dispatch `iphone=verify` with `build_number` set to the original run number before attempting another upload.
+
+Recheck `ITSAppUsesNonExemptEncryption` when changing dependencies or networking. This version uses Apple system services for HTTPS, Keychain and file protection, and CryptoKit for hashing.
+
+## Physical verification on an internal build
 
 The CI workflow also checks the embedded extension, model and device family.
-Manual runs exercise the account and team boundaries with disposable PostgreSQL.
+Manual `iphone=checks` runs exercise the account and team boundaries with disposable PostgreSQL.
 When the runner has an iOS 27 Simulator, the UI test launches onboarding and
 checks the library and settings without requesting microphone access.
 

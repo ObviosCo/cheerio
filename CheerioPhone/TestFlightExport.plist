@@ -7,7 +7,11 @@
     <key>teamID</key>
     <string>HXGV36NV7T</string>
     <key>signingStyle</key>
-    <string>automatic</string>
+    <string>manual</string>
+    <key>signingCertificate</key>
+    <string>Apple Distribution</string>
+    <key>provisioningProfiles</key>
+    <dict/>
     <key>destination</key>
     <string>upload</string>
     <key>manageAppVersionAndBuildNumber</key>
