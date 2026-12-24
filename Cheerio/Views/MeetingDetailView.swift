@@ -389,7 +389,8 @@ struct MeetingDetailView: View {
         let blocks = MarkdownBlock.blocks(in: meeting.enhancedNotes ?? "")
         if !blocks.isEmpty {
             MarkdownNotesView(blocks: blocks)
-        } else if !session.isMidPipeline(meeting) {
+        } else if !session.isProcessing(meeting) {
+            // Recording and the review hold can still produce notes too.
             Label(
                 hasTranscript
                     ? "No enhanced notes. You can read the transcript below."
