@@ -8,6 +8,9 @@
 
 Free, open-source meeting transcripts and notes for macOS. Recording works offline.
 
+The [native iPhone app](docs/IPHONE.md) is in development for in-person
+meetings. The Mac release and its updater are independent of the iPhone build.
+
 Cheerio records both sides of a meeting straight off your Mac's audio hardware, transcribes it
 on-device, tells the participants apart by name, and merges the transcript with the rough notes
 you typed during the call into structured enhanced notes. No bot joins your call, and no

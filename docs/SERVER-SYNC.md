@@ -9,6 +9,11 @@ Recording and notes work without an account. Sync requires a separately deployed
 [Cheerio Server](../server/README.md) and an account from its operator.
 The desktop download includes no hosted service or default server address.
 
+The [iPhone development build](IPHONE.md) uses Settings → Cheerio Server.
+The operator must enable a separate [iPhone registration](../server/README.md#identity).
+Use the same account and team on both devices. Browse Server in Meetings and
+download a meeting to create a local text copy. Audio stays on the recording device.
+
 ## Moving from 26.11.1
 
 - Your existing library, local enrollments and retention settings stay in place.

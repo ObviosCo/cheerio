@@ -98,10 +98,8 @@ struct PhoneRoot: View {
             }
         }
         .onOpenURL { url in if url == RecordingActivity.link { capture.openRecorder() } }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { event in
-            guard event.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue else {
-                return
-            }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.didBecomeInactiveNotification)) { _ in
+            guard capture.running else { return }
             Task { await capture.interrupt(.interrupted) }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { event in

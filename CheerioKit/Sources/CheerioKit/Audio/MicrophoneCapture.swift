@@ -49,6 +49,7 @@ public final class MicrophoneCapture: @unchecked Sendable {
     private let verdictArmed = Atomic<Bool>(false)
 
     private let copyFailure: @Sendable () -> Void
+    private let tapInstalled = Atomic<Bool>(false)
 
     public convenience init(onBuffer: @escaping @Sendable (sending AVAudioPCMBuffer) -> Void) {
         self.init(onCopyFailure: {}, onBuffer: onBuffer)
@@ -143,12 +144,15 @@ public final class MicrophoneCapture: @unchecked Sendable {
             }
             onBuffer(copy)
         }
+        tapInstalled.store(true, ordering: .releasing)
         engine.prepare()
         try engine.start()
     }
 
     public func stop() {
-        engine.inputNode.removeTap(onBus: 0)
+        if tapInstalled.exchange(false, ordering: .acquiringAndReleasing) {
+            engine.inputNode.removeTap(onBus: 0)
+        }
         engine.stop()
         levelsContinuation.finish()
         logSilenceVerdict()

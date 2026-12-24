@@ -84,7 +84,9 @@ struct TeamVoicesView: View {
         }
         .navigationTitle("Team voices")
         .onChange(of: phase) { _, new in if new != .active { clean() } }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in clean() }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.didBecomeInactiveNotification)) { _ in
+            if recorder != nil || player != nil { clean() }
+        }
         .onDisappear { clean() }
         .task {
             name = sync.account?.name ?? ""

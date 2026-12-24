@@ -10,6 +10,20 @@ import UIKit
 
 private final class SpeechFeed: Sendable { let engine = Mutex<TranscriptionEngine?>(nil) }
 
+/// ActivityKit's update/end calls are concurrent. Resolve a handle for each
+/// operation on that executor and keep only the identifier on the main actor.
+private enum ActivityDisplay {
+    @concurrent static func update(id: String, state: RecordingActivity.ContentState, expires: Date?) async {
+        guard let handle = Activity<RecordingActivity>.activities.first(where: { $0.id == id }) else { return }
+        await handle.update(ActivityContent(state: state, staleDate: expires))
+    }
+
+    @concurrent static func end(id: String, state: RecordingActivity.ContentState? = nil) async {
+        guard let handle = Activity<RecordingActivity>.activities.first(where: { $0.id == id }) else { return }
+        await handle.end(state.map { ActivityContent(state: $0, staleDate: nil) }, dismissalPolicy: .immediate)
+    }
+}
+
 @MainActor @Observable
 final class CaptureSession {
     enum State { case idle, starting, recording, saving, paused, interrupted, recovering, enrolling }
@@ -59,7 +73,7 @@ final class CaptureSession {
     private var lastWrite = Date.now
     private var lastSignal = Date.now
     private var generation = UUID()
-    private var activity: Activity<RecordingActivity>?
+    private var activityID: String?
     private var activityUpdate: Task<Void, Never>?
     private var revision = 0
     private var sessionToken = ""
@@ -76,17 +90,24 @@ final class CaptureSession {
     func boot() {
         if !started {
             started = true
-            for stale in Activity<RecordingActivity>.activities {
-                Task { await stale.end(nil, dismissalPolicy: .immediate) }
+            for id in Activity<RecordingActivity>.activities.map(\.id) {
+                Task { await ActivityDisplay.end(id: id) }
             }
             recover()
+            do { try AudioOrphanSweep.sweep(context: context) } catch { problem = "Couldn’t finish cleaning up deleted recordings." }
         }
         foreground()
     }
 
     func foreground() {
         guard started else { return }
-        Task { installed = await RoomProcessing.installedLocale() }
+        if case .denied = page, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
+            page = active != nil || UserDefaults.standard.bool(forKey: "phoneSetup") ? .recorder : .speech
+        }
+        Task {
+            installed = await RoomProcessing.installedLocale()
+            if liveRequested && running { startSpeech() }
+        }
         if state == .idle && processing == nil {
             do {
                 try AudioRetentionService.purge(retention: .current, context: context)
@@ -449,34 +470,36 @@ final class CaptureSession {
     }
 
     private func beginActivity() {
-        if activity != nil {
+        if activityID != nil {
             publish()
             return
         }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         revision += 1
-        activity = try? Activity.request(
+        activityID = try? Activity<RecordingActivity>.request(
             attributes: RecordingActivity(token: sessionToken),
-            content: ActivityContent(state: snapshot(), staleDate: Date.now.addingTimeInterval(90)), pushType: nil)
+            content: ActivityContent(state: snapshot(), staleDate: Date.now.addingTimeInterval(90)), pushType: nil
+        ).id
     }
 
     private func publish() {
-        guard let activity else { return }
+        guard let activityID else { return }
         revision += 1
-        let update = ActivityContent(state: snapshot(), staleDate: running ? Date.now.addingTimeInterval(120) : nil)
+        let update = snapshot()
+        let expiry = running ? Date.now.addingTimeInterval(120) : nil
         activityUpdate = Task { [previous = activityUpdate] in
             await previous?.value
-            await activity.update(update)
+            await ActivityDisplay.update(id: activityID, state: update, expires: expiry)
         }
     }
 
     private func endActivity() {
-        guard let activity else { return }
-        self.activity = nil
-        let final = ActivityContent(state: snapshot(), staleDate: nil)
+        guard let activityID else { return }
+        self.activityID = nil
+        let final = snapshot()
         activityUpdate = Task { [previous = activityUpdate] in
             await previous?.value
-            await activity.end(final, dismissalPolicy: .immediate)
+            await ActivityDisplay.end(id: activityID, state: final)
         }
     }
 

@@ -8,9 +8,16 @@ import Security
 #endif
 
 @MainActor
-final class ServerLogin: NSObject, ASWebAuthenticationPresentationContextProviding {
+private final class LoginPresentation: NSObject, ASWebAuthenticationPresentationContextProviding {
+    let window: ASPresentationAnchor
+    init(window: ASPresentationAnchor) { self.window = window }
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { window }
+}
+
+@MainActor
+final class ServerLogin {
     private var browser: ASWebAuthenticationSession?
-    private weak var window: ASPresentationAnchor?
+    private var presentation: LoginPresentation?
     private var waiting: CheckedContinuation<URL, Error>?
 
     private func complete(_ url: URL?, state: String) {
@@ -18,6 +25,7 @@ final class ServerLogin: NSObject, ASWebAuthenticationPresentationContextProvidi
         self.waiting = nil
         activeState = nil
         browser = nil
+        presentation = nil
         if let url {
             waiting.resume(returning: url)
         } else {
@@ -27,19 +35,15 @@ final class ServerLogin: NSObject, ASWebAuthenticationPresentationContextProvidi
 
     private var activeState: String?
 
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        window ?? ASPresentationAnchor()
-    }
-
     func connect(_ address: String, whileIdle: () -> Bool) async throws -> ServerConnection {
         guard whileIdle() else { throw SyncError.busy }
         #if os(iOS)
-            window =
+            let window =
                 UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
                 .first(where: { $0.activationState == .foregroundActive })?.keyWindow
-            guard window != nil else { throw SyncError.signIn }
+            guard let window else { throw SyncError.signIn }
         #else
-            window = NSApp.keyWindow
+            let window = NSApp.keyWindow ?? ASPresentationAnchor()
         #endif
         let api = try ServerConfiguration.api(for: address)
         #if os(iOS)
@@ -57,7 +61,8 @@ final class ServerLogin: NSObject, ASWebAuthenticationPresentationContextProvidi
                 [weak self] url, _ in
                 Task { @MainActor in self?.complete(url, state: flow.state) }
             }
-            session.presentationContextProvider = self
+            presentation = LoginPresentation(window: window)
+            session.presentationContextProvider = presentation
             session.prefersEphemeralWebBrowserSession = true
             browser = session
             if !session.start() { complete(nil, state: flow.state) }

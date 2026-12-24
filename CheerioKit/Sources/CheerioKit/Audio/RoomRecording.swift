@@ -57,7 +57,7 @@ struct RoomFile {
         try file.seek(toOffset: 0)
         let existing = try file.read(upToCount: Self.headerBytes)
         let expected = Self.header(frames: frames)
-        guard let existing, existing.prefix(4) == expected.prefix(4),
+        guard let existing, existing.count == Self.headerBytes, existing.prefix(4) == expected.prefix(4),
             existing[8..<40] == expected[8..<40]
         else { throw CocoaError(.fileReadCorruptFile) }
         if count % 2 != 0 { try file.truncate(atOffset: UInt64(count + Self.headerBytes - 1)) }
