@@ -19,6 +19,11 @@ type fakeRepository struct {
 	voice   store.Voice
 	speaker store.Actor
 	pcm     []byte
+	person  store.Person
+	named   store.Actor
+	guest   store.Guest
+	calls   []string
+	agreed  *string
 }
 
 func (f *fakeRepository) ListMeetings(_ context.Context, who store.Actor, q string, offset, _ int64) (store.MeetingList, error) {
@@ -75,7 +80,10 @@ func (f *fakeRepository) GetVoice(_ context.Context, who store.Actor, id string)
 	return f.pcm, nil
 }
 
-func (f *fakeRepository) PutVoice(_ context.Context, who store.Actor, name string, pcm []byte) (store.Voice, error) {
+func (f *fakeRepository) PutVoice(_ context.Context, who store.Actor, name string, pcm []byte, personVersion *int64) (store.Voice, error) {
+	if personVersion != nil && *personVersion != f.person.Version {
+		return store.Voice{}, store.ErrPersonConflict
+	}
 	f.voice = store.Voice{ID: testUUID, Name: name, UpdatedAt: testTime, Duration: float64(len(pcm)) / store.PCMBytesPerSecond, Mine: true}
 	f.speaker, f.pcm = who, pcm
 	return f.voice, nil
@@ -85,5 +93,69 @@ func (f *fakeRepository) DeleteVoice(_ context.Context, who store.Actor) error {
 	if who == f.speaker {
 		f.pcm = nil
 	}
+	return nil
+}
+
+func (f *fakeRepository) ListPeople(_ context.Context, who store.Actor) ([]store.Person, error) {
+	if f.person.Name == "" || who.Team != f.named.Team {
+		return nil, nil
+	}
+	p := f.person
+	p.Mine = f.named == who
+	return []store.Person{p}, nil
+}
+
+func (f *fakeRepository) GetPerson(_ context.Context, who store.Actor) (store.Person, error) {
+	if who != f.named {
+		return store.Person{}, store.ErrNotFound
+	}
+	return f.person, nil
+}
+
+func (f *fakeRepository) PutPerson(_ context.Context, who store.Actor, name string, version int64) (store.Person, error) {
+	if f.person.Version != version {
+		return store.Person{}, store.ErrPersonConflict
+	}
+	f.named = who
+	f.person = store.Person{ID: testUUID, Name: name, Version: version + 1, UpdatedAt: testTime, Mine: true}
+	return f.person, nil
+}
+
+func (f *fakeRepository) DeletePerson(_ context.Context, who store.Actor) error {
+	if who == f.named {
+		f.person = store.Person{}
+	}
+	return nil
+}
+
+func (f *fakeRepository) ListGuests(context.Context, store.Actor) ([]store.Guest, error) {
+	if f.guest.ID == "" {
+		return nil, nil
+	}
+	return []store.Guest{f.guest}, nil
+}
+
+func (f *fakeRepository) PutGuest(_ context.Context, _ store.Actor, id, name string, version int64) (store.Guest, error) {
+	f.guest = store.Guest{ID: id, Name: name, Version: version + 1, UpdatedAt: testTime}
+	return f.guest, nil
+}
+
+func (f *fakeRepository) PutGuestVoice(_ context.Context, _ store.Actor, id string, version int64, _ []byte, agreedIn *string) (store.Guest, error) {
+	f.guest.Version, f.guest.VoiceID, f.agreed = version+1, &id, agreedIn
+	return f.guest, nil
+}
+
+func (f *fakeRepository) DeleteGuestVoice(_ context.Context, _ store.Actor, id string) error {
+	f.calls = append(f.calls, "voice "+id)
+	return nil
+}
+
+func (f *fakeRepository) DeleteGuest(_ context.Context, _ store.Actor, id string) error {
+	f.calls = append(f.calls, "guest "+id)
+	return nil
+}
+
+func (f *fakeRepository) ClaimGuest(_ context.Context, _ store.Actor, id string, _ int64) error {
+	f.calls = append(f.calls, "claim "+id)
 	return nil
 }

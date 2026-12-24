@@ -164,11 +164,20 @@ func searchable(m Meeting) string {
 	return strings.Join(fields, "\n")
 }
 
-const voiceColumns = `upper(id::text), display_name, consented_at, octet_length(pcm), owner_subject=$2`
+// A shared identity names its owner's voice too. The name typed with the sample
+// applies only to accounts that have not shared one.
+const voiceName = `coalesce((SELECT p.display_name FROM cheerio_people p
+	WHERE p.team=cheerio_voices.team AND p.owner_subject=cheerio_voices.owner_subject), cheerio_voices.display_name)`
+
+const voiceColumns = `upper(id::text), ` + voiceName + `, consented_at, octet_length(pcm), owner_subject=$2`
 
 func (s *Postgres) ListVoices(ctx context.Context, who Actor) ([]Voice, error) {
-	rows, err := s.pool.Query(ctx, "SELECT "+voiceColumns+` FROM cheerio_voices
-		WHERE team=$1 ORDER BY lower(display_name), id`, who.Team, who.Subject)
+	// Guests appear here too, so existing apps can use and withdraw them.
+	rows, err := s.pool.Query(ctx, `SELECT * FROM (SELECT `+voiceColumns+` FROM cheerio_voices WHERE team=$1
+		UNION ALL
+		SELECT upper(voice_id::text), display_name, voice_confirmed_at, octet_length(pcm), false
+		FROM cheerio_guests WHERE team=$1 AND voice_id IS NOT NULL) AS roster (id, name, shared, bytes, mine)
+		ORDER BY lower(name), id`, who.Team, who.Subject)
 	if err != nil {
 		return nil, err
 	}
@@ -177,25 +186,55 @@ func (s *Postgres) ListVoices(ctx context.Context, who Actor) ([]Voice, error) {
 
 func (s *Postgres) GetVoice(ctx context.Context, who Actor, id string) ([]byte, error) {
 	var pcm []byte
-	err := s.pool.QueryRow(ctx, "SELECT pcm FROM cheerio_voices WHERE team=$1 AND id=$2::uuid", who.Team, id).Scan(&pcm)
+	err := s.pool.QueryRow(ctx, `SELECT pcm FROM cheerio_voices WHERE team=$1 AND id=$2::uuid
+		UNION ALL SELECT pcm FROM cheerio_guests WHERE team=$1 AND voice_id=$2::uuid`, who.Team, id).Scan(&pcm)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotFound
 	}
 	return pcm, err
 }
 
-func (s *Postgres) PutVoice(ctx context.Context, who Actor, name string, pcm []byte) (Voice, error) {
-	return readVoice(s.pool.QueryRow(ctx, `INSERT INTO cheerio_voices (team, owner_subject, display_name, pcm)
+// PutVoice shares the actor's recording. Apps that share an identity send its
+// version, so an upload that arrives after a withdrawal fails. Existing apps
+// share a voice alone and send none.
+func (s *Postgres) PutVoice(ctx context.Context, who Actor, name string, pcm []byte, personVersion *int64) (Voice, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Voice{}, err
+	}
+	defer tx.Rollback(ctx)
+	if personVersion != nil {
+		person, err := lockPerson(ctx, tx, who)
+		if err != nil {
+			return Voice{}, err
+		}
+		if person.Name == "" || person.Version != *personVersion {
+			return Voice{}, ErrPersonConflict
+		}
+	}
+	voice, err := readVoice(tx.QueryRow(ctx, `INSERT INTO cheerio_voices (team, owner_subject, display_name, pcm)
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (team, owner_subject) DO UPDATE
 		SET id=EXCLUDED.id, display_name=EXCLUDED.display_name, pcm=EXCLUDED.pcm,
 		    consented_at=date_trunc('second', clock_timestamp())
 		RETURNING `+voiceColumns, who.Team, who.Subject, name, pcm))
+	if err != nil {
+		return Voice{}, err
+	}
+	return voice, tx.Commit(ctx)
 }
 
+// DeleteVoice keeps the shared name but advances its version, so that a
+// pending upload fails.
 func (s *Postgres) DeleteVoice(ctx context.Context, who Actor) error {
-	_, err := s.pool.Exec(ctx, "DELETE FROM cheerio_voices WHERE team=$1 AND owner_subject=$2", who.Team, who.Subject)
-	return err
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE cheerio_people p
+			SET version=p.version+1, updated_at=date_trunc('second', clock_timestamp())`+ownPerson, who.Team, who.Subject); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "DELETE FROM cheerio_voices WHERE team=$1 AND owner_subject=$2", who.Team, who.Subject)
+		return err
+	})
 }
 
 func readVoice(row pgx.Row) (Voice, error) {

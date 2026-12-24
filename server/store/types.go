@@ -5,6 +5,8 @@ import "errors"
 var (
 	ErrNotFound = errors.New("not found")
 	ErrConflict = errors.New("meeting version conflict")
+	// ErrPersonConflict means another device changed this person or guest first.
+	ErrPersonConflict = errors.New("person version conflict")
 )
 
 // Actor comes from the host's verified identity.
@@ -61,6 +63,28 @@ type MeetingSummary struct {
 type MeetingList struct {
 	Meetings []MeetingSummary `json:"meetings"`
 	Total    int64            `json:"total"`
+}
+
+// Person is how an account identifies itself to its team. VoiceID is set only
+// while that account also shares a voice reference.
+type Person struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Version   int64   `json:"version"`
+	UpdatedAt string  `json:"updatedAt"`
+	Mine      bool    `json:"mine"`
+	VoiceID   *string `json:"voiceId,omitempty"`
+}
+
+// Guest is someone the team meets who has no account. PersonID is set once
+// they have signed in and taken over their own identity.
+type Guest struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Version   int64   `json:"version"`
+	UpdatedAt string  `json:"updatedAt"`
+	VoiceID   *string `json:"voiceId,omitempty"`
+	PersonID  *string `json:"personId,omitempty"`
 }
 
 type Voice struct {

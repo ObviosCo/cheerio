@@ -309,6 +309,34 @@ package access before sharing a pull command.
   /cheerio/api/voices/{id} returns raw PCM to team members. DELETE
   /cheerio/api/voices/me withdraws it. Replacement invalidates the old ID.
   Withdrawal stops future downloads. It cannot erase a prior offline copy.
+- GET /cheerio/api/people lists the team members who share their own identity.
+  PUT /cheerio/api/people/me with name and version (zero to start) names the
+  signed-in account. No route changes another account's record. A stale version
+  returns 409. That name also replaces the one typed with the account's voice.
+  DELETE /cheerio/api/people/me removes the name and the account's voice. To
+  share again, GET /cheerio/api/people/me and send the version it returns. A
+  withdrawn record has an empty name. An old request cannot undo a withdrawal.
+  Apps that share an identity should also send its version as personVersion in
+  PUT /cheerio/api/voices/me, which then fails after a withdrawal. Withdrawing
+  only the voice advances the version too. Without personVersion, voice sharing
+  works as it did before.
+- GET /cheerio/api/guests lists people without an account, such as clients.
+  Any team member can PUT /cheerio/api/guests/{uuid} with name and version, or
+  DELETE it. A removed guest cannot return under the same UUID.
+- PUT /cheerio/api/guests/{uuid}/voice with version, pcm and guestAgreed set to
+  true shares a guest's voice. The guest is not there to consent, so send
+  guestAgreed only after the teammate confirms that the guest agreed. This can
+  happen at any time after the call. Optionally include agreedInMeeting, the
+  UUID of the meeting where they agreed. The database records who confirmed,
+  when and that meeting. Any team member can DELETE the voice, which also
+  deletes this record.
+  Guest voices also appear in GET /cheerio/api/voices, so existing apps can
+  download them and remove withdrawn copies on refresh.
+- POST /cheerio/api/guests/{uuid}/claim with version says that a guest is the
+  signed-in account, which must already share its identity. This deletes the
+  voice shared for them and points the guest at their own record. The server
+  never matches people by name.
+- GET /cheerio/api/config includes `"people": true` on servers with these routes.
 - MCP supports list_cheerio_meetings and get_cheerio_meeting only. No voice
   samples or write operations are available.
 
