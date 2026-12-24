@@ -410,9 +410,8 @@ final class AccessibilityAuditTests: XCTestCase {
     // on, because the step argument is applied from the *library* window's launch
     // task, which a genuine first run never reaches; the library window is closed
     // once the walkthrough is up, for the same overlap reason as Settings. The
-    // permission steps' granted/denied status captions have no launch-argument
-    // hook — the harness never asks macOS for anything — so those states stay
-    // unaudited here.
+    // guidance previews simulate microphone and calendar denial and
+    // an unverified system audio request without invoking a prompt.
 
     func testOnboardingMicrophoneLight() throws {
         try auditOnboardingStep(1, titled: "Hear your side of the conversation", appearance: .light)
@@ -454,12 +453,54 @@ final class AccessibilityAuditTests: XCTestCase {
         try auditOnboardingStep(5, titled: "Recognize everyone, not just you", appearance: .dark)
     }
 
+    func testOnboardingMicrophoneGuidanceLight() throws {
+        try auditOnboardingStep(
+            1, titled: "Hear your side of the conversation", appearance: .light,
+            guidance: "To record, turn on Cheerio under Microphone."
+        )
+    }
+
+    func testOnboardingMicrophoneGuidanceDark() throws {
+        try auditOnboardingStep(
+            1, titled: "Hear your side of the conversation", appearance: .dark,
+            guidance: "To record, turn on Cheerio under Microphone."
+        )
+    }
+
+    func testOnboardingSystemAudioGuidanceLight() throws {
+        try auditOnboardingStep(
+            2, titled: "Hear everyone else's side, too", appearance: .light,
+            guidance: "Under Screen & System Audio Recording, check that Cheerio is on."
+        )
+    }
+
+    func testOnboardingSystemAudioGuidanceDark() throws {
+        try auditOnboardingStep(
+            2, titled: "Hear everyone else's side, too", appearance: .dark,
+            guidance: "Under Screen & System Audio Recording, check that Cheerio is on."
+        )
+    }
+
+    func testOnboardingCalendarGuidanceLight() throws {
+        try auditOnboardingStep(
+            3, titled: "Match meetings to your calendar", appearance: .light,
+            guidance: "To use your calendar later, turn on Cheerio under Calendars."
+        )
+    }
+
+    func testOnboardingCalendarGuidanceDark() throws {
+        try auditOnboardingStep(
+            3, titled: "Match meetings to your calendar", appearance: .dark,
+            guidance: "To use your calendar later, turn on Cheerio under Calendars."
+        )
+    }
+
     func testOnboardingFinishLight() throws {
-        try auditOnboardingStep(6, titled: "You're all set", appearance: .light)
+        try auditOnboardingStep(6, titled: "Your first recording", appearance: .light)
     }
 
     func testOnboardingFinishDark() throws {
-        try auditOnboardingStep(6, titled: "You're all set", appearance: .dark)
+        try auditOnboardingStep(6, titled: "Your first recording", appearance: .dark)
     }
 
     // MARK: - Audits
@@ -701,11 +742,12 @@ final class AccessibilityAuditTests: XCTestCase {
     /// close hook would leave the app with no windows at all, and an audit of
     /// nothing reports nothing, which would read as green. An audit that ran
     /// against nothing has to fail instead.
-    private func auditOnboardingStep(_ step: Int, titled title: String, appearance: Appearance) throws {
+    private func auditOnboardingStep(_ step: Int, titled title: String, appearance: Appearance, guidance: String? = nil) throws {
         let app = try launchSeeded(
             Self.libraryArguments + [
                 "-screenshotOnboardingStep", String(step),
                 "-screenshotCloseMainWindow", "YES",
+                "-screenshotPermissionGuidance", guidance == nil ? "NO" : "YES",
             ],
             appearance: appearance
         )
@@ -719,6 +761,9 @@ final class AccessibilityAuditTests: XCTestCase {
             app.windows["Cheerio"].waitForNonExistence(timeout: Self.windowTimeout),
             "The library window never closed behind the walkthrough."
         )
+        if let guidance {
+            XCTAssertTrue(app.staticTexts[guidance].waitForExistence(timeout: 5), "Missing permission guidance: \(guidance)")
+        }
         Thread.sleep(forTimeInterval: Self.settle)
         try requireEffectiveAppearance(appearance, in: app)
         try audit(app)

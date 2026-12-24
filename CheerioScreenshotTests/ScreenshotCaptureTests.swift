@@ -450,6 +450,73 @@ final class ScreenshotCaptureTests: XCTestCase {
         capture(soleWindow(of: app), named: "onboarding-welcome")
     }
 
+    /// Exercise the real navigation buttons without ever requesting access.
+    func testOnboardingPermissions() throws {
+        let window = try permissionWindow(showGuidance: false)
+        assertVisible("Enable Microphone Access", in: window)
+        capture(window, named: "onboarding-microphone")
+
+        window.buttons["Skip for now"].click()
+        assertVisible("Enable System Audio Access", in: window)
+        capture(window, named: "onboarding-system-audio")
+
+        window.buttons["Skip for now"].click()
+        assertVisible("Optional. You can record without calendar access.", in: window)
+        capture(window, named: "onboarding-calendar")
+
+        window.buttons["Skip for now"].click()
+        advancePastEnrollment(in: window)
+        capture(window, named: "onboarding-finish")
+    }
+
+    func testOnboardingPermissionGuidance() throws {
+        let window = try permissionWindow(showGuidance: true)
+        assertVisible("Microphone access is off", in: window)
+        assertVisible("To record, turn on Cheerio under Microphone.", in: window)
+        capture(window, named: "onboarding-microphone-denied")
+
+        window.buttons["Continue"].click()
+        assertVisible("Cheerio can’t verify system audio access", in: window)
+        assertVisible("Under Screen & System Audio Recording, check that Cheerio is on.", in: window)
+        capture(window, named: "onboarding-system-audio-requested")
+
+        window.buttons["Continue"].click()
+        assertVisible("Calendar access is off", in: window)
+        assertVisible("To use your calendar later, turn on Cheerio under Calendars.", in: window)
+        capture(window, named: "onboarding-calendar-denied")
+
+        window.buttons["Continue"].click()
+        advancePastEnrollment(in: window)
+        capture(window, named: "onboarding-finish-dark")
+    }
+
+    /// Reach the final screen in the same window. Stop before the button
+    /// that would request microphone access or start a recording.
+    private func advancePastEnrollment(in window: XCUIElement) {
+        assertVisible("Put a name to your voice", in: window)
+        window.buttons["Skip for now"].click()
+        assertVisible("Recognize everyone, not just you", in: window)
+        window.buttons["Continue"].click()
+        assertVisible("Your first recording", in: window)
+        let start = window.buttons["Start recording"]
+        XCTAssertTrue(start.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(start.isEnabled)
+    }
+
+    private func permissionWindow(showGuidance: Bool) throws -> XCUIElement {
+        let app = try launchSeeded(
+            Self.libraryArguments + [
+                "-screenshotOnboardingStep", "1",
+                "-screenshotCloseMainWindow", "YES",
+                "-screenshotPermissionGuidance", showGuidance ? "YES" : "NO",
+                "-screenshotAppearance", showGuidance ? "dark" : "light",
+            ]
+        )
+        XCTAssertTrue(app.staticTexts["Hear your side of the conversation"].waitForExistence(timeout: Self.windowTimeout))
+        XCTAssertTrue(app.windows["Cheerio"].waitForNonExistence(timeout: Self.windowTimeout))
+        return soleWindow(of: app)
+    }
+
     // MARK: - Shots
 
     private func captureSettings(

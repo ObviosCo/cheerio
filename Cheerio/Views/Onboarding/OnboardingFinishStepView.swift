@@ -9,13 +9,13 @@ struct OnboardingFinishStepView: View {
     var body: some View {
         OnboardingScaffold(
             symbol: "flag.checkered",
-            title: "You're all set",
+            title: "Your first recording",
             subtitle:
-                "Cheerio lives in the menu bar from here on — click the ring icon any time to start or stop. Let's put it to work."
+                "Start now or close this window and record later. The ring in the menu bar starts and stops recordings. Your notes appear in the library."
         ) {
             EmptyView()
         } footer: {
-            OnboardingNavBar(showBack: true, onBack: onBack, primaryLabel: "Start your first meeting", onPrimary: onFinish)
+            OnboardingNavBar(showBack: true, onBack: onBack, primaryLabel: "Start recording", onPrimary: onFinish)
         }
     }
 }
