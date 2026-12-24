@@ -106,6 +106,8 @@ class Tests(unittest.TestCase):
     def test_code_spans_stay_literal(self):
         self.assertEqual(update_site.inline("**a** `**b** [c](https://example.org) <d>` `e`"),
                          "<strong>a</strong> <code>**b** [c](https://example.org) &lt;d&gt;</code> <code>e</code>")
+        self.assertEqual(update_site.inline("[`x`](https://example.org) **bold `y`**"),
+                         '<a href="https://example.org"><code>x</code></a> <strong>bold <code>y</code></strong>')
 
     def test_nothing_new(self):
         # A release already written into the page keeps its hand-written entry.

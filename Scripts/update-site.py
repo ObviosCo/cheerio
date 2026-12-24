@@ -59,15 +59,17 @@ def parse(body):
 
 
 def inline(text):
-    # Split on code spans first, so what they quote stays literal.
-    parts = re.split(r"`([^`]+)`", html.escape(text))
-    for index, part in enumerate(parts):
-        if index % 2:
-            parts[index] = f"<code>{part}</code>"
-        else:
-            part = re.sub(r"\[([^\]]+)\]\((https://[^\s)]+)\)", r'<a href="\2">\1</a>', part)
-            parts[index] = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", part)
-    return "".join(parts)
+    # Set code spans aside first, so what they quote stays literal.
+    spans = []
+
+    def hold(match):
+        spans.append(f"<code>{match[1]}</code>")
+        return f"\0{len(spans) - 1}\0"
+
+    text = re.sub(r"`([^`]+)`", hold, html.escape(text.replace("\0", "")))
+    text = re.sub(r"\[([^\]]+)\]\((https://[^\s)]+)\)", r'<a href="\2">\1</a>', text)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
+    return re.sub("\0(\\d+)\0", lambda match: spans[int(match[1])], text)
 
 
 def mac_releases(releases):
