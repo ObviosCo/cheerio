@@ -108,6 +108,15 @@ update them alongside Build whenever the commands change.
   `https://github.com/ObviosCo/cheerio/releases/latest/download/appcast.xml`.
   The release process must verify the signing key against existing installs and
   verify the appcast signature against the exact ZIP before publication.
+- **A PR that changes something a Mac user would notice adds a file to `release-notes/`**
+  (format and voice in [its README](release-notes/README.md)). The release collects the files
+  added since the last one, picks the version, creates the tag and publishes the notes on GitHub,
+  in Sparkle's window and on the website. Nobody writes them at release time, and a release with
+  none stops. `known-issues.md` goes out every time, so keep it current.
+- **Releases don't need a website commit.** `pages.yml` runs `Scripts/update-site.py`, which fills
+  in the latest version, links, size, date and notes from GitHub Releases as the site deploys.
+  Run `python3 Scripts/test-update-site.py` after touching release notes, the download card, the
+  homepage buttons or `releases.html`. CI runs it too.
 - **Every release ships the app twice**: a DMG (what people download) and a zip (what Sparkle
   downloads, and the appcast's enclosure — don't switch it to the DMG). The DMG exists because
   Safari auto-extracts a zip, people run `Cheerio.app` from `~/Downloads`, and macOS translocates

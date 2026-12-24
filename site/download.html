@@ -57,15 +57,11 @@
            updater downloads — but it is not what a person should click. See
            issue #55.
 
-           ON EACH RELEASE, in this order:
-             1. here — the heading version, the date, the size, and both hrefs
-                (dmg and zip) in the card below;
-             2. index.html — the hero button href, the hero caption's version,
-                and the closing card's href. The homepage links straight at the
-                DMG so the download is one click from it, which means a release
-                that only updates this page leaves the homepage pointing at the
-                previous version;
-             3. releases.html — a new entry, newest first.
+           Releases don't need an edit here. Scripts/update-site.py fills in the
+           version, date, size and links on this page and index.html, and adds
+           the releases.html entry, each time the site deploys. It fails the
+           deploy if it can't find them, so run Scripts/test-update-site.py
+           after changing this card.
            ============================================================ -->
       <div class="card stack stack--4">
         <div class="stack stack--2">

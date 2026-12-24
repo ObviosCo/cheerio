@@ -51,6 +51,13 @@ jobs:
           docker compose --env-file .env.example config --quiet
           node --check examples/oidc-provider.mjs
 
+  release-notes:
+    name: Release notes and website
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 Scripts/test-update-site.py
+
   lint:
     name: Lint
     runs-on: xcode-27

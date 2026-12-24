@@ -47,15 +47,13 @@ Kill exactly the pids you started. The user's store, preferences, and running ap
 limits except read-only copies.
 
 **Releases** (only on the user's explicit go): pre-tag, audit README's claims against what the
-release actually ships — the release-notes entry you're about to write is the checklist, so any
+release actually ships — the files in `release-notes/` since the last tag are the checklist, so any
 user-facing capability or status change in it that isn't yet reflected in the README is the gap;
 release notes legitimately cover internal changes (review instructions, build ignores, workflow
-behavior) that don't belong in a product README, so those aren't gaps. Tags are CalVer
-`vYY.M.BUILD`. A tag alone does not publish. Use the private release process
-for a dry run after pipeline changes and for a separately approved publication.
-Watch the run to completion and verify the
-assets and the live appcast URL; then the release-day site flip (download card + releases.html
-entry per its template contract). Published assets are immutable. The Sparkle private key is
+behavior) that don't belong in a product README, so those aren't gaps. The private release
+process picks the CalVer version, creates the tag, publishes the notes, verifies the assets and
+the live appcast, and updates the website; never create a tag by hand. Use it for a dry run after
+pipeline changes and for a separately approved publication. Watch the run to completion. Published assets are immutable. The Sparkle private key is
 the maintainer's alone.
 
 **Keep the books.** Update issues as work lands (stacked-PR auto-close is unreliable — close

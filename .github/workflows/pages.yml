@@ -5,9 +5,12 @@
 # repo root and docs/ are full of Markdown, and a branch-sourced Pages build
 # would try to render all of it.
 #
-# There is no build step. site/ is already the site — HTML, one stylesheet,
-# four woff2 and some SVG. This workflow copies it and nothing else, so the
-# whole thing stays reviewable in a pull request.
+# There is almost no build step. site/ is already the site — HTML, one stylesheet,
+# four woff2 and some SVG. The one thing that isn't in a pull request is the
+# latest release: Scripts/update-site.py fills in its version, download links,
+# size, date and notes from GitHub Releases, so releasing needs no website commit.
+# The private release workflow starts this one with a repository_dispatch, which
+# runs on main and so satisfies the github-pages environment's branch rule.
 #
 # The app's Sparkle update feed is *not* served from here: the private release workflow attaches
 # appcast.xml to each GitHub Release, and the app reads it from that release's
@@ -23,6 +26,9 @@ on:
     paths:
       - 'site/**'
       - '.github/workflows/pages.yml'
+      - 'Scripts/update-site.py'
+  repository_dispatch:
+    types: [mac-release-published]
   workflow_dispatch:
 
 permissions:
@@ -61,6 +67,13 @@ jobs:
             echo "third-party asset reference found in site/ — self-host it"
             exit 1
           fi
+
+      - name: Fill in the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --slurp > "$RUNNER_TEMP/releases.json"
+          python3 Scripts/update-site.py "$RUNNER_TEMP/releases.json"
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
