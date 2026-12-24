@@ -55,6 +55,16 @@ private func request(_ path: String, filters: [String: String], registration: [S
     let (data, response) = try await URLSession.shared.data(for: req)
     guard let http = response as? HTTPURLResponse else { fail("No App Store Connect response") }
     guard (200...299).contains(http.statusCode) else {
+        // Report the Apple error code only, keeping account details out of the public log.
+        struct Failure: Decodable {
+            struct Reason: Decodable { let code: String }
+            let errors: [Reason]
+        }
+        if let reason = try? JSONDecoder().decode(Failure.self, from: data).errors.first,
+            reason.code.wholeMatch(of: /[A-Z0-9_.-]{1,80}/) != nil
+        {
+            print("Apple error code \(reason.code)")
+        }
         fail(
             "Apple returned HTTP \(http.statusCode) for \(req.httpMethod ?? "GET") /v1/\(path). Check App Store Connect permissions and agreements."
         )
@@ -77,14 +87,19 @@ private func run() async throws {
         print("No visible App Store Connect app record for \(bundle)")
     }
     if mode == "prepare" {
+        var missing: [(String, String)] = []
         for (identifier, name) in [(bundle, "Cheerio iPhone"), (bundle + ".activity", "Cheerio Recording Activity")] {
             let found = try await resources("bundleIds", ["identifier": identifier])
             if found.contains(where: { $0.attributes.identifier == identifier }) {
                 print("Registered \(identifier)")
             } else {
-                _ = try await request("bundleIds", filters: [:], registration: ["identifier": identifier, "platform": "IOS", "name": name])
-                print("Registered new identifier \(identifier)")
+                print("Missing \(identifier)")
+                missing.append((identifier, name))
             }
+        }
+        for (identifier, name) in missing {
+            _ = try await request("bundleIds", filters: [:], registration: ["identifier": identifier, "platform": "IOS", "name": name])
+            print("Registered new identifier \(identifier)")
         }
         return
     }

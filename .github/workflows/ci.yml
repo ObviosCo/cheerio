@@ -43,15 +43,84 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - run: xcrun swiftc Scripts/testflight.swift -o "$RUNNER_TEMP/testflight"
+      - run: xcrun swiftc -swift-version 6 Scripts/testflight.swift -o "$RUNNER_TEMP/testflight"
       - name: Check Apple registration or verify an existing upload
         env:
-          ASC_PRIVATE_KEY: ${{ secrets.NOTARY_KEY_P8 }}
-          ASC_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.IOS_ASC_KEY_P8 || secrets.NOTARY_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID || secrets.NOTARY_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID || secrets.NOTARY_ISSUER_ID }}
           MODE: ${{ inputs.iphone }}
           BUILD_NUMBER: ${{ inputs.build_number }}
         run: '"$RUNNER_TEMP/testflight" "$MODE"'
+
+  iphone-testflight:
+    name: Sign and upload Cheerio to internal TestFlight
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.iphone == 'upload' &&
+      github.repository == 'ObviosCo/cheerio' &&
+      (github.ref == 'refs/heads/codex/cheerio-iphone' || github.ref == 'refs/heads/main')
+    runs-on: xcode-27
+    timeout-minutes: 55
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Prepare Xcode and verify the pinned model
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+          brew install xcodegen
+          ./Scripts/bootstrap.sh
+          xcrun swiftc -swift-version 6 Scripts/testflight.swift -o "$RUNNER_TEMP/testflight"
+      # Build before making any Apple credentials available. Only the export
+      # step can communicate with Apple's automatic signing service.
+      - name: Archive Release and check iPhone and Live Activity packaging
+        run: |
+          set -euo pipefail
+          echo "Cheerio 1.0 build $BUILD_NUMBER from $GITHUB_SHA"
+          archive="$RUNNER_TEMP/Cheerio.xcarchive"
+          xcodebuild archive -quiet -scheme CheerioPhone -project Cheerio.xcodeproj \
+            -destination 'generic/platform=iOS' -configuration Release -archivePath "$archive" \
+            DEVELOPMENT_TEAM=HXGV36NV7T CODE_SIGN_STYLE=Automatic CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+          app="$archive/Products/Applications/CheerioPhone.app"
+          widget="$app/PlugIns/CheerioActivity.appex"
+          test -x "$app/CheerioPhone"
+          test -x "$widget/CheerioActivity"
+          test -d "$app/Sortformer_v2.1.mlmodelc"
+          plutil -lint "$app/PrivacyInfo.xcprivacy" CheerioPhone/TestFlightExport.plist
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = co.obvios.cheerio.ios
+          test "$(plutil -extract CFBundleIdentifier raw "$widget/Info.plist")" = co.obvios.cheerio.ios.activity
+          for target in "$app" "$widget"; do
+            test "$(plutil -extract CFBundleVersion raw "$target/Info.plist")" = "$BUILD_NUMBER"
+            test "$(plutil -extract CFBundleShortVersionString raw "$target/Info.plist")" = 1.0
+          done
+          test "$(plutil -extract testFlightInternalTestingOnly raw CheerioPhone/TestFlightExport.plist)" = true
+      - name: Cloud sign the app and widget and upload for internal testing only
+        env:
+          ASC_PRIVATE_KEY: ${{ secrets.IOS_ASC_KEY_P8 || secrets.NOTARY_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID || secrets.NOTARY_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID || secrets.NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$(mktemp -d)/AuthKey_${ASC_KEY_ID}.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$key"
+          unset ASC_PRIVATE_KEY
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Cheerio.xcarchive" \
+            -exportOptionsPlist CheerioPhone/TestFlightExport.plist \
+            -exportPath "$RUNNER_TEMP/TestFlight" -allowProvisioningUpdates \
+            -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+      - name: Wait for Apple to process this build
+        env:
+          ASC_PRIVATE_KEY: ${{ secrets.IOS_ASC_KEY_P8 || secrets.NOTARY_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.IOS_ASC_KEY_ID || secrets.NOTARY_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.IOS_ASC_ISSUER_ID || secrets.NOTARY_ISSUER_ID }}
+        run: '"$RUNNER_TEMP/testflight" verify'
 
   server-contract:
     name: Server contract
