@@ -40,6 +40,11 @@ struct PhoneSettings: View {
                         Text(sync.enabled ? "Automatic sync is on." : "Automatic sync is off.")
                     }
                 }
+                Section {
+                    Link(destination: URL(string: "https://obviosco.github.io/cheerio/privacy.html")!) {
+                        Label("Privacy policy", systemImage: "hand.raised")
+                    }
+                }
             }
             .navigationTitle("Settings")
             .safeAreaInset(edge: .bottom) {

@@ -38,6 +38,8 @@ uploads use a separate, private release workflow. A maintainer reviews the
 source commit and approves signing before uploading a build to App Store
 Connect. Internal TestFlight builds remain restricted to internal testers.
 
+The [privacy policy](../site/privacy.html) is linked in Settings and on the App Store. Update it in the same pull request as any change to what the app stores or sends.
+
 Recheck `ITSAppUsesNonExemptEncryption` when changing dependencies or networking. This version uses Apple system services for HTTPS, Keychain and file protection, and CryptoKit for hashing.
 
 ## Physical verification on an internal build

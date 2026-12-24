@@ -84,6 +84,7 @@ final class PhoneSmokeTests: XCTestCase {
         app.segmentedControls.buttons["On iPhone"].tap()
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["Privacy policy"].firstMatch.exists)
         app.buttons["Recorder"].tap()
         XCTAssertTrue(app.staticTexts["Ready to record"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Stop"].exists)
