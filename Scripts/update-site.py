@@ -41,7 +41,7 @@ def parse(body):
     summary, sections, heading, open_item = [], {}, None, False
     for raw in re.sub(r"<!--.*?-->", "", body, flags=re.S).splitlines():
         line = raw.strip()
-        if line.startswith("#"):
+        if raw.startswith("#") or re.match(r"#+\s", line):
             heading = line.removeprefix("## ")
             if heading not in HEADINGS:
                 break

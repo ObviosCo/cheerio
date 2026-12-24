@@ -55,7 +55,7 @@ class Tests(unittest.TestCase):
             if path.name == "README.md":
                 continue
             lines = re.sub(r"<!--.*?-->", "", path.read_text(encoding="utf-8"), flags=re.S).splitlines()
-            headings = [line for line in lines if line.lstrip().startswith("#")]
+            headings = [line for line in lines if re.match(r"#|\s+#+\s", line)]
             known = path.name == "known-issues.md"
             for heading in headings:
                 self.assertIn(heading, [f"## {h}" for h in update_site.HEADINGS], path.name)
@@ -76,7 +76,7 @@ class Tests(unittest.TestCase):
         body = ("Say & do.\r\n\r\n## Fixed\r\n\r\n- **One** <script>alert(1)</script>\r\n  [two](https://example.org/?a=1&b=2)\r\n"
                 "\r\n## Added\r\n\r\n- Three\r\n\r\n## Install\r\n\r\n- Not a change\r\n")
         update_site.update(self.site, [
-            release("99.2.9", body), release("99.2.10", "## Changed\n\n- Newest\n"), release("99.2.11", draft=True),
+            release("99.2.9", body), release("99.2.10", "## Changed\n\n- Newest, see\n  #123.\n"), release("99.2.11", draft=True),
             release("99.2.12", assets=[]), release("26.8.10"), {**release("1.0.0"), "tag_name": "server/v99.9.9"},
         ])
         for name in ["index.html", "download.html"]:
@@ -102,6 +102,7 @@ class Tests(unittest.TestCase):
                       '<a href="https://example.org/?a=1&amp;b=2">two</a></li>', notes)
         self.assertLess(notes.index("<li>Three</li>"), notes.index("<strong>One</strong>"))
         self.assertNotIn("Not a change", notes)
+        self.assertIn("<li>Newest, see #123.</li>", notes)
 
     def test_code_spans_stay_literal(self):
         self.assertEqual(update_site.inline("**a** `**b** [c](https://example.org) <d>` `e`"),
