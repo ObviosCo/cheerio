@@ -218,6 +218,8 @@ on and nothing to pay for month to month — you run it, and you control it.
 - **Both models run on-device.** Speech and summarization use Apple's local models; diarization
   runs the bundled Sortformer model on the Neural Engine. The diarization model is downloaded
   at *build* time by a script, never at runtime.
+- The [privacy policy](https://obviosco.github.io/cheerio/privacy.html) says what the Mac and iPhone
+  apps store, what they can send and how to delete it. On iPhone it is also linked in **Settings**.
 - macOS itself may also fetch the speech model
   for your locale on first run.
 - Meeting processing always runs locally. Optional sync starts while idle. As with updates,
