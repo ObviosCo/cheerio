@@ -166,8 +166,9 @@ names directly from `CheerioScreenshotTests/ScreenshotCaptureTests.swift`.
 - **Settings and onboarding.** CI captures all five tabs, the enrollment
   confirmation, welcome, all three permission steps and the final recording
   screen. It uses **Skip for now** to see the initial explanations and
-  **Continue** to check the simulated recovery guidance in dark mode. It
-  never presses an access or recording button.
+  **Continue** to check the simulated recovery guidance in dark mode.
+  Both paths skip voice enrollment, continue past the teammate screen and
+  verify that **Start recording** is available without pressing it.
 
 The runner has a 1× display. Each full-size PNG is linked from a width-capped
 `-preview` copy in the pull request comment.
