@@ -36,7 +36,14 @@ Local recording and processing work without any server.
 - Windows/Linux
 - Public meeting links, meeting audio uploads, sharing another person’s voice or automatic backfill
 - Local command execution, a bundled MCP helper or built-in remote automation
-- iOS (v2 — core logic lives in a shared package to make this cheap)
+- iPad support
+
+## iPhone development
+
+The [iPhone app](IPHONE.md) targets Apple Intelligence-capable iPhones with iOS 27.
+It records the room microphone and supports private Cheerio Server history. The
+requirements below describe the released Mac app. Android and Windows are a
+single deferred platform decision.
 
 ## Requirements
 
@@ -57,7 +64,6 @@ Local recording and processing work without any server.
 
 ## v2 candidates
 
-- iOS app (in-person meetings, mic-only)
 - Pluggable summarization models via the `LanguageModel` protocol (WWDC26) — Claude, local MLX models
 - Semantic search across meetings
 - Real-time speaker naming during capture (streaming Sortformer alongside the engines, rather than a post-pass)

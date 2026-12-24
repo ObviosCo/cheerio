@@ -225,6 +225,28 @@ final class AnalyzerAudioConverter {
         return output
     }
 
+    /// Signal end of input to the continuous resampler. It can hold the final
+    /// fraction of a buffer until it knows no more samples will arrive.
+    func drain(_ consume: (AVAudioPCMBuffer) throws -> Void) throws {
+        guard let converter = toTarget?.converter else { return }
+        defer { toTarget = nil }
+        guard let tail = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: 4096) else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        while true {
+            tail.frameLength = 0
+            var error: NSError?
+            let result = converter.convert(to: tail, error: &error) { _, state in
+                state.pointee = .endOfStream
+                return nil
+            }
+            if let error { throw error }
+            guard result != .error else { throw CocoaError(.fileReadUnknown) }
+            if tail.frameLength > 0 { try consume(tail) }
+            if tail.frameLength == 0 || result == .endOfStream { return }
+        }
+    }
+
     // MARK: - Diagnostics
 
     private func announce(source: AVAudioFormat) {

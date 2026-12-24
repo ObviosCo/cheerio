@@ -9,6 +9,14 @@ Recording and notes work without an account. Sync requires a separately deployed
 [Cheerio Server](../server/README.md) and an account from its operator.
 The desktop download includes no hosted service or default server address.
 
+The [iPhone development build](IPHONE.md) uses Settings → Cheerio Server.
+The operator must enable a separate [iPhone registration](../server/README.md#identity).
+**Automatic sync** defaults to on for new iPhone connections. You can switch
+it off before signing in or later. Existing connections retain their setting.
+The cloud button on a meeting lets you upload it manually.
+Use the same account and team on both devices. Browse Server in Meetings and
+download a meeting to create a local text copy. Audio stays on the recording device.
+
 ## Moving from 26.11.1
 
 - Your existing library, local enrollments and retention settings stay in place.
@@ -62,7 +70,7 @@ typically the login keychain, with item synchronization disabled. The item
 inherits that keychain's access, backup and migration policies. A separate
 session-bound ledger stores meeting IDs, versions, conflicts and the time
 automatic uploads were enabled. If the Keychain is locked at launch, eligible
-completions still queue locally under the original opt-in. Reconnect restores
+completions still queue locally under the saved setting. Reconnect restores
 that queue only for its original session. Uploads wait for identity verification.
 Disconnect clears the queue and stops sync
 before removing local credentials. This does not revoke separate assistant grants or delete server data. If cleanup fails, finish disconnecting to
@@ -72,7 +80,7 @@ Mac to see private server history.
 ## Data handling
 
 The completion event enqueues an ID only for eligible meetings started after
-opt-in. The recorder never awaits a network request. The app checks for an idle
+automatic uploads were enabled. The recorder never awaits a network request. The app checks for an idle
 session and rechecks the signed-in subject and team before each batch. An
 already started transfer can finish while a new meeting is recording. A pending
 automatic upload retries every two minutes while idle and on relaunch, using the latest

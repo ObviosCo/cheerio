@@ -35,7 +35,8 @@ public enum MeetingAudioPlayback {
             let directory = try? resolve(relativePath)
         else { return [] }
         return [SpeakerChannel.me, .them].compactMap { channel in
-            let url = directory.appending(path: "\(channel.rawValue).caf")
+            let url = directory.appending(
+                path: meeting.roomJournal != nil && channel == .me ? RoomRecording.filename : "\(channel.rawValue).caf")
             guard FileManager.default.fileExists(atPath: url.path) else { return nil }
             return (channel, url)
         }

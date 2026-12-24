@@ -1,6 +1,6 @@
 # Lint, test, and build on every push to main and every PR.
 #
-# Everything here targets macOS 27 / Xcode 27, the app's deployment target.
+# The app targets macOS 27 and iOS 27 with Xcode 27.
 # GitHub has no `macos-27` label yet: `xcode-27` is its macOS 27 image (macOS 27
 # with Xcode 27, still marked preview). A `macos-26` runner can't stand in, because
 # test binaries with a 27.0 minimum refuse to launch on a 26 host.
@@ -20,6 +20,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  server-contract:
+    name: Server contract
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: synthetic
+          POSTGRES_PASSWORD: disposable-ci-only
+        ports:
+          - 5432/tcp
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Verify iPhone and Mac grants against disposable PostgreSQL
+        env:
+          TEST_DATABASE_URL: postgres://postgres:disposable-ci-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/synthetic?sslmode=disable
+        run: |
+          go test -v ./...
+          go vet ./...
+          docker compose --env-file .env.example config --quiet
+          node --check examples/oidc-provider.mjs
+
   lint:
     name: Lint
     runs-on: xcode-27
@@ -29,7 +60,7 @@ jobs:
       # swift-format ships inside the Swift 6 toolchain; config is .swift-format
       # at the repo root. `--strict` turns warnings into a nonzero exit.
       - name: swift format lint
-        run: swift format lint --recursive --strict Cheerio CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests
+        run: swift format lint --recursive --strict Cheerio CheerioPhone CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests
 
   test:
     name: Package tests
@@ -59,6 +90,10 @@ jobs:
 
       - name: Run tests
         run: swift test --package-path CheerioKit
+
+      - name: Build CheerioKit for iPhone
+        working-directory: CheerioKit
+        run: xcodebuild build -scheme CheerioKit -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet
 
   build:
     name: Build app
@@ -95,6 +130,21 @@ jobs:
       - name: Bootstrap (fetch model, generate project)
         run: ./Scripts/bootstrap.sh
 
+      - name: Build iPhone app and Live Activity
+        run: |
+          xcodebuild build -project Cheerio.xcodeproj -scheme CheerioPhone \
+            -configuration Debug -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/iPhone" \
+            -clonedSourcePackagesDirPath SourcePackages CODE_SIGNING_ALLOWED=NO -quiet
+          app="$RUNNER_TEMP/iPhone/Build/Products/Debug-iphoneos/CheerioPhone.app"
+          test -x "$app/CheerioPhone"
+          test -x "$app/PlugIns/CheerioActivity.appex/CheerioActivity"
+          test -d "$app/Sortformer_v2.1.mlmodelc"
+          test "$(plutil -extract NSSupportsLiveActivities raw "$app/Info.plist")" = true
+          test "$(plutil -extract UIBackgroundModes.0 raw "$app/Info.plist")" = audio
+          test "$(plutil -extract UIDeviceFamily.0 raw "$app/Info.plist")" = 1
+          ! plutil -extract UIDeviceFamily.1 raw "$app/Info.plist" >/dev/null 2>&1
+
       # Unsigned build — CI has no signing identity and a Debug build only needs
       # to prove the code compiles and links.
       - name: Build
@@ -108,3 +158,35 @@ jobs:
             -clonedSourcePackagesDirPath SourcePackages \
             CODE_SIGNING_ALLOWED=NO \
             | xcbeautify --renderer github-actions
+
+      - name: Check iPhone onboarding, navigation and sync in Simulator
+        if: github.event_name == 'workflow_dispatch'
+        timeout-minutes: 12
+        run: |
+          set -o pipefail
+          device=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          print(next((d["udid"] for runtime, group in devices.items()
+                      if ".iOS-27-" in runtime for d in group
+                      if d["name"].startswith("iPhone")), ""))')
+          if [ -z "$device" ]; then
+            echo "::notice::No iOS 27 simulator installed on this runner. Device build checked only."
+            exit 0
+          fi
+          xcodebuild test -project Cheerio.xcodeproj -scheme CheerioPhone \
+            -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/phone.xcresult" \
+            -derivedDataPath "$RUNNER_TEMP/iPhone" -clonedSourcePackagesDirPath SourcePackages \
+            | xcbeautify --renderer github-actions
+          ./Scripts/screenshots/ci/extract-screenshots.sh \
+            --xcresult "$RUNNER_TEMP/phone.xcresult" --out "$RUNNER_TEMP/phone-screens"
+
+      - name: Save synthetic iPhone sync screenshots
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: iphone-sync
+          path: ${{ runner.temp }}/phone-screens/phone-*.png
+          if-no-files-found: ignore
+          retention-days: 3
