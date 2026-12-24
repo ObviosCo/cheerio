@@ -38,10 +38,11 @@ final class ServerLogin: NSObject, ASWebAuthenticationPresentationContextProvidi
         let result: URL = try await withCheckedThrowingContinuation { continuation in
             activeState = flow.state
             waiting = continuation
-            let session = ASWebAuthenticationSession(url: start, callback: .customScheme(ServerAuthorization.scheme)) {
-                [weak self] url, _ in
-                Task { @MainActor in self?.complete(url, state: flow.state) }
+            let completion = flow.browserCompletion { [weak self] url, state in
+                self?.complete(url, state: state)
             }
+            let session = ASWebAuthenticationSession(
+                url: start, callback: .customScheme(ServerAuthorization.scheme), completionHandler: completion)
             session.presentationContextProvider = self
             session.prefersEphemeralWebBrowserSession = true
             browser = session

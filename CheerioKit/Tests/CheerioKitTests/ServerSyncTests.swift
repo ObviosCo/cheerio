@@ -43,6 +43,28 @@ import Testing
         #expect(!items.contains { $0.name == "prompt" })
     }
 
+    @Test(arguments: [false, true])
+    @MainActor func browserReturnFromBackgroundQueue(cancelled: Bool) async {
+        let flow = ServerAuthorization()
+        let callback = URL(string: ServerAuthorization.callback + "?code=ok&state=" + flow.state)!
+        let (url, state) = await withCheckedContinuation { continuation in
+            let completion = flow.browserCompletion { url, state in
+                MainActor.preconditionIsolated()
+                continuation.resume(returning: (url, state))
+            }
+            DispatchQueue.global().async {
+                dispatchPrecondition(condition: .notOnQueue(.main))
+                if cancelled {
+                    completion(nil, CancellationError())
+                } else {
+                    completion(callback, nil)
+                }
+            }
+        }
+        #expect(url == (cancelled ? nil : callback))
+        #expect(state == flow.state)
+    }
+
     @Test func oneTimeCallbackMustMatchTheSession() throws {
         let flow = ServerAuthorization()
         let other = ServerAuthorization()
