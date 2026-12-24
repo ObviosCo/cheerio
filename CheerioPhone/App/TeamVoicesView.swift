@@ -1,0 +1,217 @@
+import AVFoundation
+import CheerioKit
+import SwiftData
+import SwiftUI
+
+struct TeamVoicesView: View {
+    @Environment(MeetingSyncController.self) private var sync
+    @Environment(CaptureSession.self) private var capture
+    @Environment(\.scenePhase) private var phase
+    @Query private var references: [EnrolledSpeaker]
+    @State private var name = ""
+    @State private var recorder: AVAudioRecorder?
+    @State private var player: AVAudioPlayer?
+    @State private var take: URL?
+    @State private var seconds = 0.0
+    @State private var meter = 0.0
+    @State private var warning: String?
+    @State private var consent = false
+    @State private var withdraw = false
+
+    private var team: String { sync.account?.team ?? "" }
+    private var canSend: Bool { sync.idle && !sync.busy && !sync.needsSignIn }
+    private var displayName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        Form {
+            Section {
+                Text(sync.server)
+                LabeledContent("Team", value: team)
+                Text(
+                    "Teammates can download your recording to recognize your voice offline. Withdrawal stops future downloads. Copies may remain on devices until they reconnect and refresh."
+                )
+                if !sync.status.isEmpty { Text(sync.status).foregroundStyle(.secondary) }
+                if sync.busy { ProgressView() }
+            }
+            Section("Your team sample") {
+                TextField("Your display name", text: $name)
+                Text("Record only your own voice. Aim for 30 seconds of clear speech.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if let warning { Text(warning).foregroundStyle(.red) }
+                if recorder != nil {
+                    Text(elapsed(seconds)).monospacedDigit()
+                    ProgressView(value: meter).accessibilityLabel("Microphone level")
+                    Button("Stop recording", systemImage: "stop.fill") { stop() }
+                } else {
+                    Button(take == nil ? "Record a sample" : "Retake", systemImage: "mic") {
+                        Task { await record() }
+                    }.disabled(!canSend)
+                    if let take {
+                        Button(
+                            player == nil ? "Listen · \(elapsed(seconds))" : "Stop listening", systemImage: player == nil ? "play" : "stop"
+                        ) {
+                            if player != nil { releasePlayer() } else { play(take) }
+                        }
+                        Button("Discard", role: .destructive) { clean() }
+                        Button("Share with team…") { consent = true }
+                            .disabled(displayName.isEmpty || !canSend)
+                    }
+                    if sync.voices.contains(where: \.mine) {
+                        Button("Withdraw shared sample…", role: .destructive) { withdraw = true }.disabled(!canSend)
+                    }
+                }
+            }
+            Section {
+                Button("Refresh team voices", systemImage: "arrow.clockwise") { Task { await refresh() } }
+                ForEach(sync.voices) { voice in
+                    LabeledContent(voice.name) {
+                        if voice.mine {
+                            Text("You")
+                        } else if references.contains(where: { $0.audioPath == TeamSample.path(voice.id) }) {
+                            Text("On iPhone")
+                        } else {
+                            Button("Download") { Task { await sync.use(voice) } }
+                        }
+                    }
+                }
+            } header: {
+                Text("Team voices")
+            } footer: {
+                Text(
+                    "Choose downloaded voices under Who’s here before recording. Recognition supports up to four people including your selections. Refresh removes withdrawn references."
+                )
+            }.disabled(!canSend)
+        }
+        .navigationTitle("Team voices")
+        .onChange(of: phase) { _, new in if new != .active { clean() } }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in clean() }
+        .onDisappear { clean() }
+        .task {
+            name = sync.account?.name ?? ""
+            await refresh()
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+                if let recorder {
+                    if recorder.isRecording {
+                        seconds = recorder.currentTime
+                        recorder.updateMeters()
+                        meter = max(0, min(1, 1 + Double(recorder.averagePower(forChannel: 0)) / 60))
+                    } else {
+                        stop()
+                    }
+                }
+                if let player, !player.isPlaying { releasePlayer() }
+            }
+        }
+        .confirmationDialog("Share your recording with \(team)?", isPresented: $consent, titleVisibility: .visible) {
+            Button("I agree · Share sample") { share() }
+        } message: {
+            Text(
+                "\(displayName) · \(sync.server)\nThis replaces your shared sample. Everyone on this team can download your voice recording."
+            )
+        }
+        .confirmationDialog("Stop sharing with \(team)?", isPresented: $withdraw, titleVisibility: .visible) {
+            Button("Withdraw", role: .destructive) { Task { await sync.withdraw() } }
+        } message: {
+            Text("Existing offline copies may remain until teammates refresh.")
+        }
+    }
+
+    private func refresh() async {
+        await sync.refreshVoices()
+        capture.voiceSelection.formIntersection(references.map(\.name))
+    }
+
+    private func record() async {
+        guard canSend else { return }
+        clean()
+        warning = nil
+        guard await MicrophoneCapture.permission() == .granted else {
+            warning = "Allow microphone access in Settings."
+            return
+        }
+        guard canSend, phase == .active, !Task.isCancelled else { return }
+        let url = URL.temporaryDirectory.appending(path: "cheerio-take-\(UUID()).wav")
+        take = url
+        capture.state = .enrolling
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record)
+            try session.setActive(true)
+            let audio = try AVAudioRecorder(
+                url: url,
+                settings: [
+                    AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1,
+                    AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+                ])
+            audio.isMeteringEnabled = true
+            guard audio.record(forDuration: 59) else { throw SyncError.voice }
+            recorder = audio
+        } catch {
+            clean()
+            warning = "Couldn’t start. Check the microphone and try again."
+        }
+    }
+
+    private func stop() {
+        recorder?.stop()
+        recorder = nil
+        if capture.state == .enrolling {
+            capture.state = .idle
+            deactivate()
+        }
+        if let take, let duration = try? AVAudioPlayer(contentsOf: take).duration, (5...60).contains(duration) {
+            seconds = duration
+        } else {
+            clean()
+            warning = "Record between 5 and 60 seconds."
+        }
+    }
+
+    private func play(_ url: URL) {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback)
+            try session.setActive(true)
+            let audio = try AVAudioPlayer(contentsOf: url)
+            guard audio.play() else { throw SyncError.voice }
+            player = audio
+        } catch {
+            deactivate()
+            warning = "Couldn’t play this sample."
+        }
+    }
+
+    private func deactivate() { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+
+    private func releasePlayer() {
+        guard let player else { return }
+        player.stop()
+        self.player = nil
+        deactivate()
+    }
+
+    private func clean() {
+        releasePlayer()
+        recorder?.stop()
+        recorder = nil
+        if capture.state == .enrolling {
+            capture.state = .idle
+            deactivate()
+        }
+        if let take { try? FileManager.default.removeItem(at: take) }
+        take = nil
+        seconds = 0
+        meter = 0
+    }
+
+    private func share() {
+        guard canSend, let take, recorder == nil else { return }
+        defer { clean() }
+        do {
+            let pcm = try TeamSample.encode(recording: take)
+            let sender = displayName
+            Task { await sync.share(name: sender, pcm: pcm) }
+        } catch { warning = "Couldn’t prepare your sample. Record again." }
+    }
+}

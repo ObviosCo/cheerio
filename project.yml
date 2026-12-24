@@ -10,6 +10,7 @@ options:
   bundleIdPrefix: co.obvios
   deploymentTarget:
     macOS: "27.0"
+    iOS: "27.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -35,6 +36,14 @@ packages:
 # Declared explicitly so the scheme exists without opening Xcode — headless
 # xcodebuild (CI) can't use the schemes the Xcode UI auto-generates.
 schemes:
+  CheerioPhone:
+    build:
+      targets:
+        CheerioPhone: all
+    run:
+      config: Debug
+    archive:
+      config: Release
   Cheerio:
     build:
       targets:
@@ -71,6 +80,55 @@ schemes:
       targets:
         - CheerioAccessibilityTests
 targets:
+  CheerioPhone:
+    type: application
+    platform: iOS
+    sources:
+      - CheerioPhone/App
+      - CheerioPhone/Shared
+      - Cheerio/Audio/BundledModels.swift
+      - Cheerio/Audio/SpeakerLabeling.swift
+      - Cheerio/Sync/MeetingSyncController.swift
+      - Cheerio/Sync/ServerConnection.swift
+      - Cheerio/Resources/Assets.xcassets
+      - path: Cheerio/Resources/Models/Sortformer_v2.1.mlmodelc
+        type: folder
+        buildPhase: resources
+      - path: THIRD-PARTY-NOTICES.md
+        buildPhase: resources
+    dependencies:
+      - package: CheerioKit
+      - target: CheerioActivity
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: co.obvios.cheerio.ios
+        INFOPLIST_FILE: CheerioPhone/Info.plist
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: Accent/Default
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+  CheerioActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - CheerioPhone/Activity
+      - CheerioPhone/Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: co.obvios.cheerio.ios.activity
+        INFOPLIST_FILE: CheerioPhone/ActivityInfo.plist
+        TARGETED_DEVICE_FAMILY: "1"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET_EXTENSION"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+
   Cheerio:
     type: application
     platform: macOS

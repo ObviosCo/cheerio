@@ -21,6 +21,11 @@ public struct RoomRecording: Codable, Sendable, Equatable {
     public var seconds: Double { Double(frames) / Double(Self.sampleRate) }
     public var points: [Point] = []
     public var recovered = false
+    public enum Stage: String, Codable, Sendable { case speech, speakers, notes, title, complete }
+    public var stage: Stage = .speech
+    public var firstPass = true
+    public var language: String?
+    public var issue: String?
     public var completedTasks: Set<String> = []
     public init() {}
 

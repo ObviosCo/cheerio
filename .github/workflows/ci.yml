@@ -44,7 +44,7 @@ jobs:
       # swift-format ships inside the Swift 6 toolchain; config is .swift-format
       # at the repo root. `--strict` turns warnings into a nonzero exit.
       - name: swift format lint
-        run: swift format lint --recursive --strict Cheerio CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests
+        run: swift format lint --recursive --strict Cheerio CheerioPhone CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests
 
   test:
     name: Package tests
@@ -113,6 +113,12 @@ jobs:
 
       - name: Bootstrap (fetch model, generate project)
         run: ./Scripts/bootstrap.sh
+
+      - name: Build iPhone app and Live Activity
+        run: |
+          xcodebuild build -project Cheerio.xcodeproj -scheme CheerioPhone \
+            -configuration Debug -destination 'generic/platform=iOS' \
+            -clonedSourcePackagesDirPath SourcePackages CODE_SIGNING_ALLOWED=NO -quiet
 
       # Unsigned build — CI has no signing identity and a Debug build only needs
       # to prove the code compiles and links.

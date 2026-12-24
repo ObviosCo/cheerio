@@ -166,6 +166,14 @@ public enum AudioStorage {
         let container = try sharedApplicationSupport()
             .appending(path: resolvedBundleIdentifier(), directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+        #if os(iOS)
+            var protected = container
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try protected.setResourceValues(values)
+            try FileManager.default.setAttributes(
+                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: container.path)
+        #endif
         return container
     }
 
