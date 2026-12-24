@@ -705,7 +705,8 @@ jobs:
           cp "Cheerio-${{ steps.version.outputs.suffix }}.zip" appcast/
           cat > "appcast/Cheerio-${{ steps.version.outputs.suffix }}.html" <<EOF
           <h2>Cheerio ${{ steps.version.outputs.short_version }}</h2>
-          <p>Settings → Sync now explains how to connect and links to the server guide. Cheerio asks for consent when requesting offline access so compatible providers can renew your session.</p>
+          <p>Search for a phrase, open a meeting and choose <strong>Transcript match</strong> to jump to the first matching line. Choose <strong>Back to notes</strong> to return.</p>
+          <p>Notes are easier to scan. In narrow windows, speaker names move above the conversation. The first recording walkthrough shows where to check system audio access.</p>
           <p>Recording and notes work on your Mac without an account. Optional sync requires a separate Cheerio server.</p>
           <p>Upgrading from 26.11.1 or earlier? Local callback commands and the bundled MCP helper have been retired.</p>
           <p>Requires macOS 27 or later on Apple Silicon.</p>
@@ -779,17 +780,28 @@ jobs:
           GitHub Releases for updates. You can turn off checks or enable
           automatic installation in **Settings → Updates**.
 
-          ## Connecting to a server
+          ## Finding a quote
 
-          **Settings → Sync** now explains what a server stores, where to get
-          its HTTPS address and how to keep everything local. Open the
-          [setup guide](https://obviosco.github.io/cheerio/server.html#setup)
-          to connect a Mac or run the standalone server.
+          Search the library for a phrase and open a meeting. If the phrase
+          appears in the transcript, choose **Transcript match** beside the date
+          to jump to the first matching line. Cheerio highlights the phrase
+          throughout the conversation. **Back to notes** stays in reach as you scroll.
 
-          Version 26.12.1 introduced Sync. This update asks for consent when
-          requesting offline access. Compatible providers can then issue a
-          refresh token so you can stay signed in. If your previous session
-          expires, sign in again to grant access.
+          ## Reading a meeting
+
+          - Headings, bullets and tasks make long notes easier to scan.
+          - Speaker names move above the dialogue in narrow windows. Use a name
+            in the transcript to correct one line, or **Speakers** to rename
+            someone throughout the meeting.
+          - Recovered meetings show **Recording interrupted** in place of an
+            estimated duration. You can still read any speech that was saved.
+
+          ## Before the first recording
+
+          The walkthrough shows where to turn on the microphone and explains
+          that calendar access is optional. Cheerio cannot verify system audio
+          access after macOS asks. For calls, check that Cheerio is on in
+          **System Settings → Privacy & Security → Screen & System Audio Recording**.
 
           ## Optional sync and upgrading from 26.11.1
 
@@ -799,6 +811,8 @@ jobs:
           service. Signing in leaves automatic uploads off. Choose finished
           meetings to send as text or opt in to future uploads. Meeting audio
           stays local. Sharing a fresh team voice sample is a separate choice.
+          See the [setup guide](https://obviosco.github.io/cheerio/server.html#setup)
+          to connect a Mac or run the standalone server.
 
           Local callback commands no longer run. Remove the bundled `cheerio-mcp`
           helper from your assistant configuration. Remote assistant access
