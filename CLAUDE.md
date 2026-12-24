@@ -83,7 +83,7 @@ Me/Them, which looks like a bug and isn't).
 delegated PRs → reviewed merges → release — delegating to the other four and reviewing
 everything before it ships), `swift-implementer` (scoped feature/fix on a branch),
 `review-responder` (Copilot review triage), `release-editor`
-(`.github/workflows/release.yml` and `Scripts/`), and `issue-groomer` (closing issues
+(public build and packaging scripts in `Scripts/`), and `issue-groomer` (closing issues
 addressed by merged PRs). The Build section's verification
 loop is the single canonical copy; the agent definitions restate it for self-containment, so
 update them alongside Build whenever the commands change.
@@ -100,17 +100,13 @@ update them alongside Build whenever the commands change.
 - Swift 6, strict concurrency complete. SwiftData for storage. MIT licensed.
 - Formatting is enforced in CI: `swift format lint --strict` with the repo's `.swift-format`
   config. Run `swift format --in-place --recursive Cheerio CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests`
-  before pushing. Release builds come from `.github/workflows/release.yml` on `v*` tags —
-  Developer ID-signed and notarized, then EdDSA-signed for Sparkle and published as an
-  `appcast.xml` asset on the GitHub Release itself — the app's `SUFeedURL` is
-  `https://github.com/ObviosCo/cheerio/releases/latest/download/appcast.xml`, which GitHub
-  redirects to the newest release's copy. Nothing is committed to a branch (`main` is
-  protected, and a release run shouldn't write to branches anyway); `site/appcast.xml` is now
-  only the empty first-release seed. The six secrets it needs (five
-  signing/notary plus `SPARKLE_ED_PRIVATE_KEY`) and the one-time key ceremony are documented
-  in that workflow's header comment. **Never generate or commit the Sparkle private key** —
-  that is the maintainer's to hold; the workflow refuses to release if the key it signs with
-  doesn't match the `SUPublicEDKey` in the built app.
+  before pushing. Public app CI runs unsigned. Tags identify versions.
+  A maintainer separately dispatches and approves the private signing workflow
+  for the reviewed commit. Keep all Apple and Sparkle signing material out of
+  this repository and its Actions settings. The published appcast remains at
+  `https://github.com/ObviosCo/cheerio/releases/latest/download/appcast.xml`.
+  The release process must verify the signing key against existing installs and
+  verify the appcast signature against the exact ZIP before publication.
 - **Every release ships the app twice**: a DMG (what people download) and a zip (what Sparkle
   downloads, and the appcast's enclosure — don't switch it to the DMG). The DMG exists because
   Safari auto-extracts a zip, people run `Cheerio.app` from `~/Downloads`, and macOS translocates

@@ -46,8 +46,7 @@
 # runs Scripts/verify-dmg.py against it before calling it built.
 #
 # Signing, notarizing and stapling are *not* done here: they need secrets and
-# belong to .github/workflows/release.yml, which does them to the file this
-# script produces.
+# run separately in the private release workflow.
 #
 # Usage:
 #   Scripts/make-dmg.sh --app <path/to/Cheerio.app> --output <Cheerio-1.2.3.dmg>

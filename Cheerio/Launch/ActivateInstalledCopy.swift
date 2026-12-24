@@ -40,8 +40,8 @@ enum ActivateInstalledCopy {
     /// this PR; this one PR-worth of code hasn't shipped in any tag yet, so
     /// 26.8.10 is a placeholder for "whichever tag actually carries it,"
     /// picked as the next plausible one. **If the real tag differs — a
-    /// skipped micro number, a month rollover — the release checklist in
-    /// `.github/workflows/release.yml`'s header is what has to catch updating
+    /// skipped micro number, a month rollover — the release checklist
+    /// must catch any need to update
     /// this string; nothing here derives it automatically or would notice a
     /// mismatch on its own.** Delete this whole gate, including
     /// `Outcome.installedCopyTooOldForHandoff`, once no realistically-running

@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Check that a Sparkle appcast entry really describes the zip we just built.
 
-Run by .github/workflows/release.yml between generating the appcast and publishing
-it. Prints the entry's EdDSA signature on success so the workflow can hand it to
+Used to verify an appcast before publication. Prints the entry's EdDSA signature on success so the workflow can hand it to
 `sign_update --verify`; exits non-zero with a reason on any mismatch.
 
 Everything here is a mistake that ships silently if nobody looks:

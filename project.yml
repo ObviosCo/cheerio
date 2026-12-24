@@ -27,8 +27,8 @@ packages:
   # Pinned exactly, like FluidAudio: the updater is the one component that, if it
   # regresses, can break every installed copy at once. Sparkle ships as a binary
   # xcframework, so `exactVersion` also pins the checksum SwiftPM verifies.
-  # Bumping this version invalidates the SwiftPM caches in ci.yml and
-  # release.yml, which key on project.yml for exactly that reason.
+  # Bumping this version invalidates the SwiftPM cache in ci.yml.
+  # Update the pinned release tools separately when changing Sparkle.
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.10.1
@@ -100,7 +100,7 @@ targets:
         # Hand-maintained, not generated (GENERATE_INFOPLIST_FILE is off below), so
         # there are no `info:` properties here to add keys to. Sparkle's settings —
         # including the SUPublicEDKey slot a maintainer has to fill in once — live in
-        # that file. See .github/workflows/release.yml's header for the key ceremony.
+        # that file. The private signer checks this key against existing installs.
         INFOPLIST_FILE: Cheerio/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # The project-wide accent: without this, `NSColor.controlAccentColor` (and

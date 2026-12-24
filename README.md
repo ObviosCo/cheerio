@@ -222,6 +222,10 @@ on and nothing to pay for month to month — you run it, and you control it.
 
 ## Download
 
+Public CI builds the app without signing credentials. A separate, private
+workflow builds a reviewed commit and requires approval before signing.
+Pushing a tag alone cannot publish an official app.
+
 Prebuilt binaries are attached to [GitHub Releases](https://github.com/ObviosCo/cheerio/releases):
 download `Cheerio-<version>.dmg`, open it, and drag Cheerio to `/Applications`. Install it there
 rather than running it from `~/Downloads` — macOS runs an app from Downloads under app
