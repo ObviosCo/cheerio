@@ -60,7 +60,10 @@
   <section class="section" id="setup">
     <div class="wrap wrap--narrow stack stack--6">
       <h2 class="section-title">Connect a Mac</h2>
-      <p>You’ll need a Mac build with Settings&nbsp;→ Sync, a compatible server and an account with permission to sync. Get the HTTPS address from your operator.</p>
+      <p>You can record, transcribe and write notes without an account. Leave the address blank if you only use this Mac.</p>
+      <p class="muted"><a href="download.html">Cheerio for Mac</a> added Sync in 26.12.1. Use 26.12.2 or later for the setup link and for providers that need explicit consent to keep you signed in. If your session expires, sign in again.</p>
+      <p>A Cheerio server stores copies of finished meetings you choose to upload. You can read them on another Mac signed in to the same account. Ask the person who runs your server for its HTTPS address and an invitation. If you’re setting one up, start with the <a href="#operate">operator guide</a>.</p>
+      <p class="notice small">Use an address you trust. Your operator manages storage and backups. Check who can administer the database and how long copies are kept before uploading.</p>
       <ol class="stack stack--4 server-steps">
         <li>Open <strong>Settings&nbsp;→ Sync</strong>. Enter the server address, for example <code>https://meetings.example.org</code>. The same address ending in <code>/cheerio/</code> works too.</li>
         <li>Choose <strong>Sign in</strong>. Check the identity provider in the browser before continuing. Confirm the account, team and server shown back in Cheerio. Automatic uploads are off.</li>
@@ -97,10 +100,21 @@
   <section class="section" id="operate">
     <div class="wrap wrap--narrow stack stack--4">
       <h2 class="section-title">Run a server</h2>
-      <p>The standalone service needs Go 1.26, PostgreSQL 15 or later, a TLS proxy and a compatible OpenID Connect provider. It serves an API and a remote MCP endpoint. There’s no built-in staff website.</p>
-      <p class="muted">Register the public Mac client for authorization code with PKCE S256, refresh tokens and the exact callback <code>co.obvios.cheerio:/oauth/callback</code>. Serve discovery at <code>/cheerio/api/config</code>. The Mac uses the advertised client, issuer, endpoints and scope. Grant a single API audience ending in <code>/cheerio/api</code>. Forward <code>X-Cheerio-Subject</code> and <code>X-Cheerio-Team</code> so the server can check the account before each read or write.</p>
-      <p class="muted">Configure a separate assistant grant for <code>/cheerio/mcp</code>. The standalone defaults are <code>cheerio:sync</code> for the Mac and <code>cheerio:mcp</code> for assistants. Each installation controls its own membership and permissions.</p>
-      <p><a href="https://github.com/ObviosCo/cheerio/tree/v26.12.1/server">Read the server deployment instructions on GitHub</a></p>
+      <p>One server serves one team. Members sign in with your identity provider and see their own meetings. Your organization controls the database, membership, retention and backups.</p>
+      <p><a href="https://github.com/ObviosCo/cheerio/blob/main/server/README.md">Open the deployment guide and configuration table</a></p>
+      <h3 class="sub-title">Prepare the service</h3>
+      <ol class="stack stack--4 server-steps">
+        <li>Choose a public HTTPS origin such as <code>https://meetings.example.org</code>. Set <code>PUBLIC_URL</code> to that origin. Keep the app listener private behind your TLS proxy.</li>
+        <li>Create a dedicated PostgreSQL 15 or newer database. Require <code>sslmode=verify-full</code> for TCP. Supply the connection string through a private file. Set <code>OIDC_ISSUER</code> and <code>TEAM_ID</code> before the first start. The database remembers the issuer, team claim and team ID.</li>
+        <li>Build a local versioned image from <a href="https://github.com/ObviosCo/cheerio/tree/main/server">the server source</a> and follow the <a href="https://github.com/ObviosCo/cheerio/blob/main/server/compose.yaml">Compose example</a>, or build the Go 1.26 executable. Supply your own database and login service.</li>
+      </ol>
+      <h3 class="sub-title">Register two permissions</h3>
+      <p>Register <code>cheerio-mac</code> as a public native client with the exact callback <code>co.obvios.cheerio:/oauth/callback</code>. Enable authorization code, PKCE S256, consent and refresh. Allow <code>openid profile email offline_access cheerio:sync</code>. The resource is your public origin followed by <code>/cheerio/api</code>.</p>
+      <p>Give the assistant a separate client, the scope <code>cheerio:mcp</code> and the resource ending in <code>/cheerio/mcp</code>. Use the same stable subject for each person across clients. Issue signed JWT access tokens with exactly one audience matching the requested resource and a verified team claim. See the <a href="https://github.com/ObviosCo/cheerio/blob/main/server/README.md#tested-provider-example">tested provider example</a>.</p>
+      <h3 class="sub-title">Verify before inviting anyone</h3>
+      <p>Forward <code>/cheerio/</code> and <code>/.well-known/oauth-protected-resource/cheerio/mcp</code> unchanged. Preserve the public Host and Authorization headers, along with <code>X-Cheerio-Subject</code> and <code>X-Cheerio-Team</code>. Keep tokens, meeting text and search queries out of both access and error logs. Test this with a synthetic search while the test server is stopped.</p>
+      <p>Check that private <code>/readyz</code> returns 204, public <code>/cheerio/api/config</code> names the right issuer, and <code>/cheerio/api/me</code> returns 401 when signed out. <a href="#setup">Connect a test Mac</a>, upload a synthetic meeting and read it with a separately authorized assistant. Confirm that a different account cannot see it.</p>
+      <p class="muted">Startup applies numbered migrations. Before each upgrade, stop writes, back up the database and test restoring it separately. Keep the previous image and configuration for recovery. Follow the <a href="https://github.com/ObviosCo/cheerio/blob/main/server/README.md#upgrades-backups-and-recovery">backup and recovery instructions</a>.</p>
     </div>
   </section>
 

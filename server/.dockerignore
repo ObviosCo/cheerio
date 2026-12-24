@@ -1,0 +1,14 @@
+**
+!LICENSE
+!go.mod
+!go.sum
+!api/
+!api/*.go
+!cmd/
+!cmd/cheerio-server/
+!cmd/cheerio-server/*.go
+!store/
+!store/*.go
+!store/migrations/
+!store/migrations/*.sql
+**/*_test.go

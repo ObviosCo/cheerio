@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"log/slog"
@@ -213,8 +214,16 @@ func poolConfig(raw string) (*pgxpool.Config, error) {
 func run(ctx context.Context) error {
 	c := config{strings.TrimSuffix(os.Getenv("PUBLIC_URL"), "/"), os.Getenv("OIDC_ISSUER"), env("OIDC_CLIENT_ID", "cheerio-mac"),
 		os.Getenv("TEAM_ID"), env("TEAM_CLAIM", "team"), env("SYNC_SCOPE", "cheerio:sync"), env("MCP_SCOPE", "cheerio:mcp")}
-	if !c.valid() || os.Getenv("DATABASE_URL") == "" {
-		return errors.New("check PUBLIC_URL, OIDC_ISSUER, TEAM_ID, DATABASE_URL and client scopes")
+	if !c.valid() {
+		return errors.New("check PUBLIC_URL, OIDC_ISSUER, TEAM_ID and client scopes")
+	}
+	raw, err := databaseURL()
+	if err != nil {
+		return err
+	}
+	db, err := poolConfig(raw)
+	if err != nil {
+		return err
 	}
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -222,10 +231,6 @@ func run(ctx context.Context) error {
 	provider, err := oidc.NewProvider(oidc.ClientContext(startup, client), c.issuer)
 	if err != nil {
 		return errors.New("could not discover OAuth provider")
-	}
-	db, err := poolConfig(os.Getenv("DATABASE_URL"))
-	if err != nil {
-		return err
 	}
 	pool, err := pgxpool.NewWithConfig(startup, db)
 	if err != nil {
@@ -246,7 +251,10 @@ func run(ctx context.Context) error {
 	// cancel remaining database work before the deferred pool.Close.
 	requests, cancelRequests := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelRequests()
-	srv := http.Server{Addr: env("LISTEN_ADDR", "127.0.0.1:8080"), Handler: handler,
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /readyz", readiness(pool.Ping))
+	mux.Handle("/", handler)
+	srv := http.Server{Addr: env("LISTEN_ADDR", "127.0.0.1:8080"), Handler: mux,
 		BaseContext:       func(net.Listener) context.Context { return requests },
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 90 * time.Second,
 		// Avoid echoing malformed request data or panic details to shared logs.
@@ -273,6 +281,24 @@ func shutdownHTTP(ctx context.Context, srv *http.Server) error {
 }
 
 func main() {
+	if len(os.Args) > 1 {
+		if len(os.Args) != 2 {
+			os.Exit(2)
+		}
+		switch os.Args[1] {
+		case "--version":
+			fmt.Println("cheerio-server", version)
+		case "healthcheck":
+			if err := checkReady(env("LISTEN_ADDR", "127.0.0.1:8080")); err != nil {
+				slog.Error(err.Error())
+				os.Exit(1)
+			}
+		default:
+			slog.Error("usage: cheerio-server [--version|healthcheck]")
+			os.Exit(2)
+		}
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx); err != nil {

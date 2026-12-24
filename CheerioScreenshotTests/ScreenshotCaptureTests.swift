@@ -354,6 +354,10 @@ final class ScreenshotCaptureTests: XCTestCase {
         let settings = window(of: app, titled: title)
         capture(settings, named: name)
         if title == "Sync" {
+            XCTAssertTrue(settings.staticTexts["Record and take notes on this Mac without an account."].exists)
+            let guide = settings.descendants(matching: .any)["server-setup-guide"]
+            XCTAssertTrue(guide.waitForExistence(timeout: 5))
+            XCTAssertTrue(guide.isHittable)
             let signIn = settings.buttons["Sign in"]
             XCTAssertTrue(signIn.waitForExistence(timeout: 5))
             XCTAssertFalse(signIn.isEnabled, "A blank server address must not start sign-in.")

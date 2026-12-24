@@ -1,0 +1,29 @@
+# External PostgreSQL, identity provider and TLS proxy. Build or pull the
+# reviewed image first. No database passwords belong in Compose variables.
+services:
+  cheerio:
+    image: ${CHEERIO_IMAGE:?Set CHEERIO_IMAGE to a versioned tag or digest}
+    pull_policy: never
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 20s
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CHEERIO_PORT:-8080}:8080"
+    environment:
+      LISTEN_ADDR: "0.0.0.0:8080"
+      PUBLIC_URL: ${PUBLIC_URL:?Set the HTTPS origin}
+      OIDC_ISSUER: ${OIDC_ISSUER:?Set the exact HTTPS issuer}
+      TEAM_ID: ${TEAM_ID:?Set the team ID}
+      TEAM_CLAIM: ${TEAM_CLAIM:-team}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-cheerio-mac}
+      SYNC_SCOPE: ${SYNC_SCOPE:-cheerio:sync}
+      MCP_SCOPE: ${MCP_SCOPE:-cheerio:mcp}
+      DATABASE_URL_FILE: /run/secrets/database_url
+    secrets: [database_url]
+
+secrets:
+  database_url:
+    file: ./secrets/database_url

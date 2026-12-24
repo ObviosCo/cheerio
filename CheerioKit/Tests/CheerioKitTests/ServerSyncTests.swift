@@ -34,6 +34,15 @@ import Testing
         #expect(throws: SyncError.invalidServer) { try foreign.validate(api: api) }
     }
 
+    @Test func onlineOnlyScopeLeavesConsentToTheProvider() throws {
+        let online = ServerConfiguration(
+            issuer: config.issuer, authorizationEndpoint: config.authorizationEndpoint, tokenEndpoint: config.tokenEndpoint,
+            resource: config.resource, clientId: config.clientId, scope: "openid meetings:write")
+        let start = try ServerAuthorization().start(online)
+        let items = URLComponents(url: start, resolvingAgainstBaseURL: false)!.queryItems!
+        #expect(!items.contains { $0.name == "prompt" })
+    }
+
     @Test func oneTimeCallbackMustMatchTheSession() throws {
         let flow = ServerAuthorization()
         let other = ServerAuthorization()
@@ -42,6 +51,7 @@ import Testing
         #expect(flow.verifier.count == 43)
         let start = try flow.start(config)
         let query = URLComponents(url: start, resolvingAgainstBaseURL: false)!.queryItems!
+        #expect(query.first { $0.name == "prompt" }?.value == "consent")
         #expect(query.first { $0.name == "code_challenge_method" }?.value == "S256")
         #expect(query.first { $0.name == "client_id" }?.value == "meeting-sync-client")
         #expect(query.first { $0.name == "scope" }?.value == "offline_access meetings:write")

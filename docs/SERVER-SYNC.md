@@ -1,8 +1,9 @@
 # Optional Cheerio server connection
 
-**Version requirement.** Install [Cheerio 26.12.1](https://obviosco.github.io/cheerio/download.html)
-or later to use **Settings → Sync**. Version 26.11.1 has local callbacks and a
-bundled MCP helper.
+**Version requirement.** [Cheerio for Mac](https://obviosco.github.io/cheerio/download.html)
+26.12.1 introduced **Settings → Sync**. Use 26.12.2 or later for the setup link
+and explicit consent for offline access. Version 26.11.1 has local callbacks
+and a bundled MCP helper.
 
 Recording and notes work without an account. Sync requires a separately deployed
 [Cheerio Server](../server/README.md) and an account from its operator.
@@ -40,6 +41,10 @@ Register a public OAuth client with the exact callback
 `co.obvios.cheerio:/oauth/callback` and enable authorization code with PKCE S256.
 The resource on authorization, token exchange and refresh is the absolute HTTPS
 URL ending in `/cheerio/api`. The Mac app uses no client secret.
+When discovery includes the `offline_access` scope, version 26.12.2 sends
+`prompt=consent` during authorization. If the provider withheld a refresh
+token from an earlier session, sign in again when prompted. The provider
+decides whether to issue one and must recheck membership on refresh.
 
 Serve public JSON metadata at `GET /cheerio/api/config` with `issuer`,
 `authorizationEndpoint`, `tokenEndpoint`, `resource` and the registered public

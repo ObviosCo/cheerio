@@ -57,10 +57,18 @@ struct ServerSettingsView: View {
                 } else {
                     VStack(alignment: .leading, spacing: Theme.Space.x3) {
                         Text("Connect to a Cheerio server").chText(.documentHeading)
+                        Text("Record and take notes on this Mac without an account.")
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(
-                            "Enter the HTTPS address to sign in through your server’s identity provider. Uploads stay off until you opt in."
+                            "A server keeps copies of meetings you choose to upload so you can read them on another Mac. Ask your team for its HTTPS address, or leave this blank to stay local."
                         )
                         .fixedSize(horizontal: false, vertical: true)
+                        Link(
+                            "How to connect or run your own server",
+                            destination: URL(string: "https://obviosco.github.io/cheerio/server.html#setup")!
+                        )
+                        .buttonStyle(.link)
+                        .accessibilityIdentifier("server-setup-guide")
                         HStack {
                             TextField("Server", text: $address, prompt: Text(verbatim: "https://server.example/cheerio/"))
                                 .textFieldStyle(.roundedBorder)
@@ -76,6 +84,9 @@ struct ServerSettingsView: View {
                             }
                             .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !ready)
                         }
+                        Text("Sign in through your browser. Uploads stay off until you opt in.")
+                            .foregroundStyle(Theme.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.vertical, Theme.Space.x2)
                     VStack(alignment: .leading, spacing: Theme.Space.x1) {
@@ -119,7 +130,7 @@ struct ServerSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: sync.account == nil ? Theme.Layout.settingsWidth : 550, height: sync.account == nil ? 360 : 520)
+        .frame(width: sync.account == nil ? Theme.Layout.settingsWidth : 550, height: sync.account == nil ? 440 : 520)
         .confirmationDialog("Upload \(selected.count) selected meeting(s) to \(sync.server)?", isPresented: $confirmingUpload) {
             Button("Upload selected") {
                 let ids = Array(selected)

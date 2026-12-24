@@ -705,6 +705,7 @@ jobs:
           cp "Cheerio-${{ steps.version.outputs.suffix }}.zip" appcast/
           cat > "appcast/Cheerio-${{ steps.version.outputs.suffix }}.html" <<EOF
           <h2>Cheerio ${{ steps.version.outputs.short_version }}</h2>
+          <p>Settings → Sync now explains how to connect and links to the server guide. Cheerio asks for consent when requesting offline access so compatible providers can renew your session.</p>
           <p>Recording and notes work on your Mac without an account. Optional sync requires a separate Cheerio server.</p>
           <p>Upgrading from 26.11.1 or earlier? Local callback commands and the bundled MCP helper have been retired.</p>
           <p>Requires macOS 27 or later on Apple Silicon.</p>
@@ -778,12 +779,17 @@ jobs:
           GitHub Releases for updates. You can turn off checks or enable
           automatic installation in **Settings → Updates**.
 
-          ## Meeting notes and recording
+          ## Connecting to a server
 
-          Notes open in a single reading column. Choose **Transcript** by the
-          date to check a quote and **Back to notes** to return. While recording,
-          type straight into rough notes. The recording label and timer stay
-          together even when the participant list is long.
+          **Settings → Sync** now explains what a server stores, where to get
+          its HTTPS address and how to keep everything local. Open the
+          [setup guide](https://obviosco.github.io/cheerio/server.html#setup)
+          to connect a Mac or run the standalone server.
+
+          Version 26.12.1 introduced Sync. This update asks for consent when
+          requesting offline access. Compatible providers can then issue a
+          refresh token so you can stay signed in. If your previous session
+          expires, sign in again to grant access.
 
           ## Optional sync and upgrading from 26.11.1
 
