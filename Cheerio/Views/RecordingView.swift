@@ -61,7 +61,7 @@ struct RecordingView: View {
             // Only ever the first recording after a skipped enrollment — this view
             // reappears on every recording, but the persisted flag keeps it quiet
             // after the first showing.
-            guard enrolledMe.isEmpty, !OnboardingState.hasShownEnrollmentNudge else { return }
+            guard !enrolledMe.contains(where: \.hasSample), !OnboardingState.hasShownEnrollmentNudge else { return }
             OnboardingState.hasShownEnrollmentNudge = true
             showEnrollmentNudge = true
         }

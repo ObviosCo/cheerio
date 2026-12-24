@@ -89,7 +89,7 @@ struct TeamVoicesView: View {
                 Button("Refresh team voices", systemImage: "arrow.clockwise") { Task { await refresh() } }
                 ForEach(sync.voices) { voice in
                     LabeledContent(voice.name) {
-                        if let reference = references.first(where: { $0.audioPath == TeamSample.path(voice.id) }) {
+                        if let reference = references.first(where: { $0.hasSample && $0.audioPath == TeamSample.path(voice.id) }) {
                             Button("Remove from iPhone") { removal = reference }
                         } else if !sync.canUse(voice, among: references) {
                             Text("You")
@@ -126,7 +126,12 @@ struct TeamVoicesView: View {
                 do {
                     try AudioStorage.removeFile(atRelativePath: reference.audioPath)
                     capture.voiceSelection.remove(reference.name)
-                    capture.context.delete(reference)
+                    // Keep who this is, so earlier names and lines still match.
+                    if reference.isMe || reference.isLinkedToServer {
+                        reference.duration = 0
+                    } else {
+                        capture.context.delete(reference)
+                    }
                     try capture.context.save()
                 } catch { warning = "Couldn’t remove the reference. Try again." }
             }

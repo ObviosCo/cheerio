@@ -25,6 +25,9 @@ public final class EnrolledSpeaker {
     public var serverPersonID: UUID?
     /// The person without an account that this voice belongs to on the server.
     public var serverGuestID: UUID?
+    /// The account this voice stood for before another voice was marked as you. If
+    /// you confirm that the new one is the same account, it takes over the names.
+    public var formerOwnerID: UUID?
     /// True only for a take from the voice recorder. A sample cut from a meeting,
     /// or one saved before this was tracked, may contain somebody else.
     public var isDedicatedRecording: Bool?

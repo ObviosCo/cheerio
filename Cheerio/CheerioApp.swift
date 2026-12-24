@@ -437,7 +437,7 @@ struct ContentView: View {
                 // once dismissed, but leaving this condition on `enrolledSpeakers`
                 // alone would still stack that empty padding and a stray divider
                 // above the transcript for the rest of the session.
-                if enrolledSpeakers.isEmpty, !enrollmentPromptDismissed {
+                if !enrolledSpeakers.contains(where: \.hasSample), !enrollmentPromptDismissed {
                     VoiceEnrollmentPrompt(
                         isDismissed: enrollmentPromptDismissed,
                         onDismiss: { enrollmentPromptDismissed = true }

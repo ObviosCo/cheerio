@@ -133,7 +133,8 @@ uploads off. [The server's rules](../server/README.md#behavior) describe each ro
 - **Names on this device.** Transcripts store names, including which lines are
   yours. When the server renames a matched voice, the app keeps its earlier names,
   so past lines and rosters still belong to that person. If a shared name is already in use on the device,
-  or could mean you, it gets a “(team)” suffix. Past transcripts are not rewritten.
+  or could mean you, it gets a “(team)” suffix. Two shared people with
+  one name each show part of their permanent ID. Past transcripts are not rewritten.
 
 Your own voice comes from a new take, or from the voice recorder's saved recording
 under Participants. The app never offers a sample cut from a meeting, or one saved

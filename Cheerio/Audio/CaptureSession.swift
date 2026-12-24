@@ -388,7 +388,7 @@ final class CaptureSession {
         // be here, and priming anyone else by default spends slots on people who may
         // not be. Left nil when no voice is marked "me", which keeps the old
         // everyone-enrolled behaviour.
-        if let me = SpeakerLabeling.allEnrolled(context: context).first(where: \.isMe) {
+        if let me = SpeakerLabeling.allEnrolled(context: context).first(where: { $0.isMe && $0.hasSample }) {
             meeting.participantNames = [me.name]
         }
         // Not inserted yet — see the insert right before `state = .recording`

@@ -372,9 +372,9 @@ struct VoiceEnrollmentRecorder: View {
         // Snapshot exactly who this is about to demote, so a failed save can put
         // back exactly that — not everything in the context. See below for why
         // `context.rollback()` isn't the tool for that.
-        let previouslyMe = markAsMe ? currentMe : []
+        let previouslyMe = markAsMe ? currentMe.map { ($0, $0.serverPersonID, $0.formerOwnerID) } : []
         if markAsMe {
-            for other in currentMe { other.isMe = false }
+            for other in currentMe { other.stopBeingMe() }
             speaker.isMe = true
         }
         context.insert(speaker)
@@ -395,7 +395,11 @@ struct VoiceEnrollmentRecorder: View {
             // was never persisted, so deleting it cancels the insert rather than
             // recording a delete) and restore `isMe` on exactly the speakers we flipped.
             context.delete(speaker)
-            for other in previouslyMe { other.isMe = true }
+            for (other, person, account) in previouslyMe {
+                other.isMe = true
+                other.serverPersonID = person
+                other.formerOwnerID = account
+            }
             try? AudioStorage.removeFile(atRelativePath: relativePath)
             errorMessage = error.localizedDescription
             pendingPath = nil

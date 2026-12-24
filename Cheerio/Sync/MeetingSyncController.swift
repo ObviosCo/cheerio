@@ -455,26 +455,44 @@ final class MeetingSyncController {
 
     // MARK: You
 
-    /// Shares or renames this account's identity. `speaker` is this device's own
-    /// voice, which follows the shared name from then on.
-    func shareMe(name: String, linking speaker: EnrolledSpeaker?) async {
+    /// Shares or renames this account's identity. This device's own voice, if it
+    /// has one, follows the shared name from then on.
+    func shareMe(name: String) async {
         guard let name = SharedPeople.validName(name) else { return }
         await change("Your team now sees you as \(name).") { client in
             let person = try await client.shareMe(name: name, version: me?.version ?? 0)
             guard idle else { throw SyncError.busy }
-            if let speaker, speaker.isMe, speaker.modelContext != nil { speaker.serverPersonID = person.id }
+            try adopt(person)
         }
     }
 
     /// The person confirmed that this device's "me" is the signed-in account.
-    func useSharedIdentity(for speaker: EnrolledSpeaker) {
-        guard idle, !busy, speaker.isMe, let me, !me.name.isEmpty else { return }
-        speaker.unlinkFromServer()
-        speaker.serverPersonID = me.id
+    func useSharedIdentity() {
+        guard idle, !busy, let me, !me.name.isEmpty else { return }
         do {
-            try applyPeople()
-            confirm("This device now uses \(speaker.name).")
+            try keepingSelection {
+                try adopt(me)
+                try applyPeople()
+            }
+            confirm("This device now uses \(me.name).")
         } catch { report(error) }
+    }
+
+    /// Without a voice here, a row with no recording still says which name is
+    /// yours. A recording can go to the same row later.
+    private func adopt(_ person: SharedPerson) throws {
+        let speakers = try self.speakers()
+        let owner: EnrolledSpeaker
+        if let existing = speakers.first(where: \.isMe) {
+            owner = existing
+        } else {
+            let name = SharedPeople.label(person.name, for: nil, isMe: true, among: speakers.filter { $0.formerOwnerID != person.id })
+            owner = EnrolledSpeaker(name: name, audioPath: Self.path(person.id), duration: 0)
+            owner.isMe = true
+            context.insert(owner)
+        }
+        for finished in SharedPeople.adopt(person.id, for: owner, among: speakers) { context.delete(finished) }
+        do { try context.save() } catch { throw SyncError.storage }
     }
 
     func withdrawMe() async {
@@ -542,7 +560,7 @@ final class MeetingSyncController {
         speaker.unlinkFromServer()
         set(speaker)
         do {
-            try applyPeople()
+            try keepingSelection { try applyPeople() }
             confirm("Matched with \(speaker.name).")
         } catch { report(error) }
     }
@@ -561,10 +579,10 @@ final class MeetingSyncController {
     func otherNames(among speakers: [EnrolledSpeaker]) -> [String] {
         guard !people.isEmpty || !guests.isEmpty else { return [] }
         let linked = Set(speakers.compactMap { $0.serverPersonID ?? $0.serverGuestID })
-        let names =
-            people.filter { !$0.mine && !linked.contains($0.id) }.map(\.name)
-            + guests.filter { $0.personId == nil && !linked.contains($0.id) }.map(\.name)
-        return names.map { SharedPeople.label($0, for: nil, isMe: false, among: speakers, ownNames: ownNames) }
+        let shared = SharedPeople.names(people: people.filter { !$0.mine }, guests: guests)
+        return shared.filter { !linked.contains($0.key) }.values.sorted().map {
+            SharedPeople.label($0, for: nil, isMe: false, among: speakers, ownNames: ownNames)
+        }
     }
 
     func download(_ id: UUID, asCopy: Bool) async {
@@ -594,8 +612,10 @@ final class MeetingSyncController {
                 var own = agreed
                 if supported, own?.name.isEmpty ?? true {
                     guard let name = SharedPeople.validName(name) else { throw SyncError.rejected }
-                    own = try await client.shareMe(name: name, version: own?.version ?? 0)
+                    let person = try await client.shareMe(name: name, version: own?.version ?? 0)
                     try requireIdle()
+                    try adopt(person)
+                    own = person
                 }
                 _ = try await client.share(name: own?.name ?? name, pcm: pcm, personVersion: supported ? own?.version : nil)
             } catch SyncError.conflict {
@@ -651,7 +671,8 @@ final class MeetingSyncController {
                     existing.audioPath = path
                     existing.duration = duration
                 } else {
-                    let name = SharedPeople.label(voice.name, for: nil, isMe: voice.mine, among: enrolled, ownNames: ownNames)
+                    let shared = (person ?? guest).flatMap { SharedPeople.names(people: people, guests: guests)[$0] } ?? voice.name
+                    let name = SharedPeople.label(shared, for: nil, isMe: voice.mine, among: enrolled, ownNames: ownNames)
                     let speaker = EnrolledSpeaker(name: name, audioPath: path, duration: duration)
                     speaker.isMe = voice.mine
                     speaker.serverPersonID = person

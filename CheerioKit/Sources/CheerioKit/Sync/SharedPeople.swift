@@ -84,12 +84,51 @@ public enum SharedPeople {
         return label(name, for: nil, isMe: isMe, among: fromServer)
     }
 
+    /// What each shared person is called here before checking this device's own
+    /// names. If two of them share a name, both get part of their permanent ID, so
+    /// neither can be mistaken for the other and the label never moves between them.
+    public static func names(people: [SharedPerson], guests: [SharedGuest]) -> [UUID: String] {
+        let everyone =
+            people.filter { !$0.mine }.map { ($0.id, $0.name) } + guests.filter { $0.personId == nil }.map { ($0.id, $0.name) }
+        let counts = Dictionary(everyone.map { ($0.1.lowercased(), 1) }, uniquingKeysWith: +)
+        var names: [UUID: String] = [:]
+        for (id, name) in everyone {
+            names[id] = counts[name.lowercased()] == 1 ? name : "\(name) (\(id.uuidString.prefix(4)))"
+        }
+        for person in people where person.mine { names[person.id] = person.name }
+        return names
+    }
+
+    /// Records that `speaker` is the signed-in account, and moves over the names of
+    /// any earlier voice that was confirmed as the same account. Returns the rows
+    /// that have nothing left to keep.
+    public static func adopt(_ person: UUID, for speaker: EnrolledSpeaker, among speakers: [EnrolledSpeaker]) -> [EnrolledSpeaker] {
+        speaker.unlinkFromServer()
+        speaker.serverPersonID = person
+        speaker.formerOwnerID = nil
+        var finished: [EnrolledSpeaker] = []
+        for earlier in speakers where earlier !== speaker && !earlier.isMe && earlier.formerOwnerID == person {
+            var names = speaker.formerNames ?? []
+            for name in earlier.allNames where name != speaker.name && !names.contains(name) { names.append(name) }
+            speaker.formerNames = names
+            earlier.formerOwnerID = nil
+            if !earlier.hasSample || earlier.isTeamSample {
+                finished.append(earlier)
+            } else {
+                earlier.name = "\(earlier.name) (earlier recording)"
+                earlier.formerNames = nil
+            }
+        }
+        return finished
+    }
+
     /// Brings linked voices up to date with the server. Never links by name: the
     /// only automatic links follow the downloaded recording itself, or a guest
     /// who took over their own identity.
     public static func apply(
         people: [SharedPerson], guests: [SharedGuest], to speakers: [EnrolledSpeaker], ownNames: [String] = []
     ) {
+        let names = Self.names(people: people, guests: guests)
         let people = Dictionary(people.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let guests = Dictionary(guests.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for speaker in speakers {
@@ -105,8 +144,7 @@ public enum SharedPeople {
             if let person = speaker.serverPersonID, people[person]?.mine != speaker.isMe { speaker.serverPersonID = nil }
             if let guest = speaker.serverGuestID, guests[guest] == nil || speaker.isMe { speaker.serverGuestID = nil }
 
-            let shared = speaker.serverPersonID.flatMap { people[$0]?.name } ?? speaker.serverGuestID.flatMap { guests[$0]?.name }
-            guard let shared, !shared.isEmpty else { continue }
+            guard let id = speaker.serverPersonID ?? speaker.serverGuestID, let shared = names[id], !shared.isEmpty else { continue }
             speaker.rename(to: label(shared, for: speaker, isMe: speaker.isMe, among: speakers, ownNames: ownNames))
         }
     }
@@ -121,7 +159,7 @@ extension SharedPeople {
         speakers.filter { speaker in
             guard let id = TeamSample.id(for: speaker.audioPath), !ids.contains(id) else { return false }
             speaker.duration = 0
-            return !speaker.isMe && !speaker.isLinkedToServer
+            return !speaker.isMe && !speaker.isLinkedToServer && speaker.formerOwnerID == nil
         }
     }
 }
@@ -138,6 +176,13 @@ extension EnrolledSpeaker {
         let former = allNames.filter { $0 != newName }
         name = newName
         formerNames = former
+    }
+
+    /// Another voice is about to be marked as you instead.
+    public func stopBeingMe() {
+        formerOwnerID = serverPersonID ?? formerOwnerID
+        isMe = false
+        unlinkFromServer()
     }
 
     public func unlinkFromServer() {

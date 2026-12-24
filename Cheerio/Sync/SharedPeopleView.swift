@@ -18,21 +18,21 @@ struct SharedIdentitySection: View {
 
     var body: some View {
         Section {
-            if let shared, let local = mine.first, local.serverPersonID != shared.id {
-                Text("Is this you? The server knows you as “\(shared.name)”. This device knows you as “\(local.name)”.")
+            if let shared, mine.first?.serverPersonID != shared.id {
+                Text(question(shared))
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Yes, use “\(shared.name)”") { sync.useSharedIdentity(for: local) }
+                Button("Yes, use “\(shared.name)”") { sync.useSharedIdentity() }
                     .disabled(!ready)
-                if local.name != shared.name {
+                if let local = mine.first, local.name != shared.name {
                     Button("Yes, and change the server to “\(local.name)”") {
-                        Task { await sync.shareMe(name: local.name, linking: local) }
+                        Task { await sync.shareMe(name: local.name) }
                     }
                     .disabled(!ready)
                 }
             } else {
                 TextField("Your name", text: $name)
                 Button(shared == nil ? "Share my name" : "Update my name") {
-                    Task { await sync.shareMe(name: name, linking: mine.first) }
+                    Task { await sync.shareMe(name: name) }
                 }
                 .disabled(!ready || SharedPeople.validName(name) == nil || SharedPeople.validName(name) == shared?.name)
             }
@@ -54,6 +54,12 @@ struct SharedIdentitySection: View {
         } message: {
             Text("Removes both from the server. Teammates’ devices remove your voice the next time they refresh.")
         }
+    }
+
+    private func question(_ shared: SharedPerson) -> String {
+        let known = "Is this you? The server knows you as “\(shared.name)”."
+        guard let local = mine.first else { return known }
+        return known + " This device knows you as “\(local.name)”."
     }
 
     private func fill() {

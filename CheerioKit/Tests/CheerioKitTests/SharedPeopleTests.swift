@@ -110,6 +110,44 @@ import Testing
         #expect(replaced.allNames == ["Alex Example", "Alex"])
     }
 
+    @Test func peopleWithTheSameNameStayDistinctAndStable() {
+        let first = SharedGuest(id: UUID(), name: "Alex", version: 1)
+        let second = SharedGuest(id: UUID(), name: "alex", version: 1)
+        let both = SharedPeople.names(people: [], guests: [first, second])
+        #expect(both[first.id] == "Alex (\(first.id.uuidString.prefix(4)))")
+        #expect(both[second.id] == "alex (\(second.id.uuidString.prefix(4)))")
+        #expect(both == SharedPeople.names(people: [], guests: [second, first]))
+        #expect(SharedPeople.names(people: [], guests: [first])[first.id] == "Alex")
+    }
+
+    @Test func aReplacementVoiceTakesOverYourNamesOnlyForTheSameAccount() {
+        let account = UUID()
+        let old = speaker("Casey", isMe: true)
+        old.serverPersonID = account
+        old.rename(to: "Casey Example")
+        old.stopBeingMe()
+        let new = speaker("C. Example", isMe: true)
+
+        #expect(SharedPeople.adopt(UUID(), for: new, among: [old, new]).isEmpty)
+        #expect(new.allNames == ["C. Example"])
+
+        #expect(SharedPeople.adopt(account, for: new, among: [old, new]).isEmpty)
+        #expect(new.serverPersonID == account)
+        #expect(Set(new.allNames) == ["C. Example", "Casey Example", "Casey"])
+        #expect(old.allNames == ["Casey Example (earlier recording)"])
+    }
+
+    @Test func anIdentityWithoutARecordingIsReplacedCompletely() {
+        let account = UUID()
+        let old = speaker("Casey", isMe: true)
+        old.duration = 0
+        old.serverPersonID = account
+        old.stopBeingMe()
+        let new = speaker("Casey", isMe: true)
+        #expect(SharedPeople.releaseSamples(keeping: [], from: [old, new]).isEmpty)
+        #expect(SharedPeople.adopt(account, for: new, among: [old, new]).count == 1)
+    }
+
     @Test func anotherAccountIsNeverThisDevicesOwner() {
         let teammate = person("Robin")
         let account = person("Casey", mine: true)
