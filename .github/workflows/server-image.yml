@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'server/**'
+      - 'LICENSE'
       - '.github/workflows/server-image.yml'
   workflow_dispatch:
     inputs:
@@ -48,6 +49,16 @@ jobs:
           docker build --build-arg VERSION=ci -t cheerio-server:ci .
           test "$(docker inspect -f '{{.Config.User}}' cheerio-server:ci)" = 65532:65532
           test "$(docker run --rm --network none --read-only --cap-drop ALL cheerio-server:ci --version)" = "cheerio-server ci"
+
+      - name: Verify notices in the final image
+        run: |
+          id=$(docker create cheerio-server:ci)
+          trap 'docker rm "$id" >/dev/null' EXIT
+          docker cp "$id:/usr/share/doc/cheerio-server" "$RUNNER_TEMP/notices"
+          cmp ../LICENSE "$RUNNER_TEMP/notices/LICENSE"
+          test -s "$RUNNER_TEMP/notices/third-party/go/LICENSE"
+          test -s "$RUNNER_TEMP/notices/third-party/ca-certificates/copyright"
+          test -s "$RUNNER_TEMP"/notices/third-party/github.com/coreos/go-oidc/v3@*/NOTICE
 
   publish:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'

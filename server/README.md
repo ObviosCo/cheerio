@@ -276,4 +276,7 @@ to a disposable test database to exercise migrations, concurrent writes,
 signed test credentials and a read through the MCP endpoint. The end-to-end
 test writes a synthetic meeting. Tests need no real provider or recordings.
 
-The repository's MIT license covers the server.
+The repository's MIT license covers the server. The image carries the same
+notice at `/usr/share/doc/cheerio-server/LICENSE` and dependency notices
+under `/usr/share/doc/cheerio-server/third-party/`. Keep `server/LICENSE` in
+sync with the root license so the standalone build context includes it.
