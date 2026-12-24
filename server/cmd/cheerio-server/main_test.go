@@ -236,6 +236,26 @@ func TestServer(t *testing.T) {
 			t.Fatal("disclosed export")
 		}
 	})
+	t.Run("SharedIdentity", func(t *testing.T) {
+		path := base + "api/people"
+		if !strings.Contains(call("GET", base+"api/config", "", "", 200), `"people":true`) {
+			t.Fatal("server does not advertise identity sharing")
+		}
+		call("PUT", path+"/me", reader, `{"name":"Sample","version":0}`, 401)
+		saved := call("PUT", path+"/me", phone, `{"name":"Sample","version":0}`, 200)
+		if call("PUT", path+"/me", native, `{"name":"Sample","version":0}`, 200) != saved {
+			t.Fatal("phone and Mac disagree about the same account")
+		}
+		call("PUT", path+"/me", native, `{"name":"Other","version":0}`, 409)
+		peer := sign("another", c.team, c.client, "api", c.syncScope, "at+jwt")
+		if got := call("GET", path, peer, "", 200); !strings.Contains(got, `"name":"Sample"`) || !strings.Contains(got, `"mine":false`) {
+			t.Fatal("teammate cannot see the shared identity")
+		}
+		call("DELETE", path+"/me", native, "", 204)
+		if strings.Contains(call("GET", path, peer, "", 200), "Sample") {
+			t.Fatal("withdrawn identity is still listed")
+		}
+	})
 	t.Run("PhoneTeamVoice", func(t *testing.T) {
 		pcm := make([]byte, 5*store.PCMBytesPerSecond)
 		body := `{"name":"Sample","consent":true,"pcm":"` + base64.StdEncoding.EncodeToString(pcm) + `"}`

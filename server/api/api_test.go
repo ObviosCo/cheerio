@@ -79,6 +79,9 @@ func TestAllRoutesRequireVerifiedIdentity(t *testing.T) {
 			for _, route := range []struct{ method, path string }{
 				{"GET", "me"}, {"GET", "meetings"}, {"GET", meetingPath}, {"PUT", meetingPath},
 				{"GET", "voices"}, {"GET", "voices/" + testUUID}, {"PUT", "voices/me"}, {"DELETE", "voices/me"},
+				{"GET", "people"}, {"GET", "people/me"}, {"PUT", "people/me"}, {"DELETE", "people/me"},
+				{"GET", "guests"}, {"PUT", "guests/" + testUUID}, {"DELETE", "guests/" + testUUID},
+				{"PUT", "guests/" + testUUID + "/voice"}, {"DELETE", "guests/" + testUUID + "/voice"}, {"POST", "guests/" + testUUID + "/claim"},
 			} {
 				request(t, server, who, route.method, route.path, "", 403)
 			}
@@ -187,6 +190,7 @@ func TestConsentAndVoiceValidation(t *testing.T) {
 	}
 	request(t, server, owner, "PUT", "voices/me", valid, 200)
 	request(t, server, owner, "PUT", "voices/me", voiceBody(name, true, maxSize), 200)
+	request(t, server, owner, "PUT", "voices/me", strings.Replace(valid, "{", `{"personVersion":3,`, 1), 409)
 }
 
 func TestVoiceTeamVisibilityAndWithdrawal(t *testing.T) {
