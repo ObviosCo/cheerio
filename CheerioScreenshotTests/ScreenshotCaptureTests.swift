@@ -505,14 +505,13 @@ final class ScreenshotCaptureTests: XCTestCase {
         XCTAssertTrue(start.isEnabled)
     }
 
-    /// Closing the walkthrough returns to the library without starting a recording.
-    /// Let that handoff finish before terminating the app so a later launch cannot
-    /// restore this window in place of the library or Settings.
+    /// Leave only the library to be restored when the test terminates the app.
     private func closeWalkthrough() throws {
         let app = try XCTUnwrap(self.app)
         app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(app.staticTexts["Your first recording"].waitForNonExistence(timeout: Self.windowTimeout))
-        XCTAssertTrue(app.windows["Cheerio"].waitForExistence(timeout: Self.windowTimeout))
+        XCTAssertTrue(app.windows["Cheerio"].exists)
+        XCTAssertTrue(app.windows.element(boundBy: 1).waitForNonExistence(timeout: Self.windowTimeout))
     }
 
     private func permissionWindow(showGuidance: Bool) throws -> XCUIElement {
@@ -520,14 +519,18 @@ final class ScreenshotCaptureTests: XCTestCase {
             home: try freshHome(),
             arguments: Self.libraryArguments + [
                 "-screenshotOnboardingStep", "1",
-                "-screenshotCloseMainWindow", "YES",
                 "-screenshotPermissionGuidance", showGuidance ? "YES" : "NO",
                 "-screenshotAppearance", showGuidance ? "dark" : "light",
             ]
         )
-        XCTAssertTrue(app.staticTexts["Hear your side of the conversation"].waitForExistence(timeout: Self.windowTimeout))
-        XCTAssertTrue(app.windows["Cheerio"].waitForNonExistence(timeout: Self.windowTimeout))
-        return soleWindow(of: app)
+        // Keep the library open behind the walkthrough. Reopening the library
+        // would run its launch hook again and bring the walkthrough back.
+        let heading = "Hear your side of the conversation"
+        XCTAssertTrue(app.staticTexts[heading].waitForExistence(timeout: Self.windowTimeout))
+        Thread.sleep(forTimeInterval: Self.settle)
+        XCTAssertTrue(app.windows["Cheerio"].exists)
+        // Match by content, then keep the same window across step changes.
+        return try XCTUnwrap(app.windows.allElementsBoundByIndex.first { $0.staticTexts[heading].exists })
     }
 
     // MARK: - Shots
