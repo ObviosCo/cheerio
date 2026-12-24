@@ -35,8 +35,8 @@ For an existing installation, keep your configuration and follow the
 
 ```sh
 cd server
-cp -n .env.example .env
-mkdir -p -m 700 secrets
+test -e .env || cp -n .env.example .env
+mkdir -p -m 700 secrets && chmod 700 secrets
 ```
 
 **Pull the published image.** [Compose](compose.yaml) uses `pull_policy: never`.
@@ -49,15 +49,19 @@ docker pull "$image"
 docker run --rm --network none --read-only "$image" --version
 ```
 
-**Build from source instead.** To skip the pull, build from the
-[server/v0.1.0 source](https://github.com/ObviosCo/cheerio/tree/server/v0.1.0/server)
-in its `server/` directory. Set `CHEERIO_IMAGE=cheerio-server:0.1.0-local`
-in the deployment’s `.env` and return to the deployment directory after the build.
+**Build from source instead.** To skip the pull, stay in `server/` and
+build from the [server/v0.1.0 tag](https://github.com/ObviosCo/cheerio/tree/server/v0.1.0/server).
+If your checkout lacks the tag, run `git -C .. fetch origin tag server/v0.1.0`
+first. Only the tagged server files go to Docker. Your checkout and local
+configuration stay in place.
 
 ```sh
-docker build --build-arg VERSION=0.1.0-local -t cheerio-server:0.1.0-local .
-docker run --rm --network none --read-only cheerio-server:0.1.0-local --version
+git -C .. archive --format=tar refs/tags/server/v0.1.0:server |
+  docker build --build-arg VERSION=0.1.0-local -t cheerio-server:0.1.0-local - &&
+  docker run --rm --network none --read-only cheerio-server:0.1.0-local --version
 ```
+
+For this local build, set `CHEERIO_IMAGE=cheerio-server:0.1.0-local` in `.env`.
 
 **Configure the service.** Set the public values in `.env`. Have your secret
 manager write one connection string to `secrets/database_url`. Keep the
