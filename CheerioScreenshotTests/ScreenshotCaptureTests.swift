@@ -467,6 +467,7 @@ final class ScreenshotCaptureTests: XCTestCase {
         window.buttons["Skip for now"].click()
         advancePastEnrollment(in: window)
         capture(window, named: "onboarding-finish")
+        try closeWalkthrough()
     }
 
     func testOnboardingPermissionGuidance() throws {
@@ -488,6 +489,7 @@ final class ScreenshotCaptureTests: XCTestCase {
         window.buttons["Continue"].click()
         advancePastEnrollment(in: window)
         capture(window, named: "onboarding-finish-dark")
+        try closeWalkthrough()
     }
 
     /// Reach the final screen in the same window. Stop before the button
@@ -503,18 +505,32 @@ final class ScreenshotCaptureTests: XCTestCase {
         XCTAssertTrue(start.isEnabled)
     }
 
+    /// Leave only the library to be restored when the test terminates the app.
+    private func closeWalkthrough() throws {
+        let app = try XCTUnwrap(self.app)
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(app.staticTexts["Your first recording"].waitForNonExistence(timeout: Self.windowTimeout))
+        XCTAssertTrue(app.windows["Cheerio"].exists)
+        XCTAssertTrue(app.windows.element(boundBy: 1).waitForNonExistence(timeout: Self.windowTimeout))
+    }
+
     private func permissionWindow(showGuidance: Bool) throws -> XCUIElement {
-        let app = try launchSeeded(
-            Self.libraryArguments + [
+        let app = launch(
+            home: try freshHome(),
+            arguments: Self.libraryArguments + [
                 "-screenshotOnboardingStep", "1",
-                "-screenshotCloseMainWindow", "YES",
                 "-screenshotPermissionGuidance", showGuidance ? "YES" : "NO",
                 "-screenshotAppearance", showGuidance ? "dark" : "light",
             ]
         )
-        XCTAssertTrue(app.staticTexts["Hear your side of the conversation"].waitForExistence(timeout: Self.windowTimeout))
-        XCTAssertTrue(app.windows["Cheerio"].waitForNonExistence(timeout: Self.windowTimeout))
-        return soleWindow(of: app)
+        // Keep the library open behind the walkthrough. Reopening the library
+        // would run its launch hook again and bring the walkthrough back.
+        let heading = "Hear your side of the conversation"
+        XCTAssertTrue(app.staticTexts[heading].waitForExistence(timeout: Self.windowTimeout))
+        Thread.sleep(forTimeInterval: Self.settle)
+        XCTAssertTrue(app.windows["Cheerio"].exists)
+        // Match by content, then keep the same window across step changes.
+        return try XCTUnwrap(app.windows.allElementsBoundByIndex.first { $0.staticTexts[heading].exists })
     }
 
     // MARK: - Shots
@@ -638,7 +654,14 @@ final class ScreenshotCaptureTests: XCTestCase {
         app.launchEnvironment["CFFIXED_USER_HOME"] = home.path
         app.launchEnvironment["HOME"] = home.path
         // The Keychain is shared even when the fixture home is isolated.
-        app.launchArguments = arguments + ["-screenshotDisableSync", "YES"]
+        // macOS can restore windows independently of the fixture home. Every
+        // capture specifies its own starting window through the launch arguments.
+        app.launchArguments =
+            arguments + [
+                "-screenshotDisableSync", "YES",
+                "-ApplePersistenceIgnoreState", "YES",
+                "-NSQuitAlwaysKeepsWindows", "NO",
+            ]
         app.launch()
         self.app = app
         return app
