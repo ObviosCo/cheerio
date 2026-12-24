@@ -117,11 +117,17 @@ Preserve the original Host (including port), Authorization, WWW-Authenticate
 and both X-Cheerio-Subject and X-Cheerio-Team request preconditions. Never
 synthesize identity headers. Set an 8 MiB body limit, rate limits and
 appropriate timeouts. Disable response caching and logging of queries,
-credentials, headers and bodies, including in error logs. For example, inside
-an existing Nginx HTTPS virtual host bound to the public name:
+credentials, headers and bodies at every hop. An upstream failure can put the
+full request URI, including meeting search text, in the Nginx error log even
+when the access log is off. Use a dedicated HTTPS virtual host for Cheerio.
+This example drops request error details for that host. Keep process health
+and aggregate status metrics, and use a redacting sink if you need error
+diagnostics. Check for inherited or additional log destinations.
 
 ```nginx
 access_log off;
+error_log /dev/null;
+proxy_cache off;
 client_max_body_size 8m;
 proxy_set_header Host $http_host;
 proxy_read_timeout 95s;
@@ -131,6 +137,11 @@ location = /.well-known/oauth-protected-resource/cheerio/mcp {
 }
 location = /readyz { return 404; }
 ```
+
+In a disposable environment, stop the upstream, request
+`/cheerio/api/meetings?q=synthetic-probe` and confirm the marker is absent
+from access, error and downstream collector logs. Restart the upstream and
+check readiness before inviting users.
 
 ## Identity
 
