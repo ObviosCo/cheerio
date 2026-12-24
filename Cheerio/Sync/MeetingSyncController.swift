@@ -129,7 +129,7 @@ final class MeetingSyncController {
         }
     }
 
-    func signIn(address: String, automaticSync: Bool = false) async {
+    func signIn(address: String, automaticSync: Bool) async {
         guard !preview, !busy, !needsCleanup, !needsUnlock, connection == nil, idle else { return }
         busy = true
         defer { busy = false }
