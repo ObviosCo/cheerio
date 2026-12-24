@@ -13,7 +13,7 @@ const guestColumns = `upper(g.id::text), g.display_name, g.version, g.updated_at
 // An active guest has neither been removed nor taken over by an account.
 const activeGuest = ` WHERE g.team=$1 AND g.id=$2::uuid AND g.display_name IS NOT NULL`
 
-const clearVoice = `voice_id=NULL, pcm=NULL, voice_confirmed_by=NULL, voice_confirmed_at=NULL`
+const clearVoice = `voice_id=NULL, pcm=NULL, voice_confirmed_by=NULL, voice_confirmed_at=NULL, voice_agreed_in=NULL`
 
 const nextVersion = `version=g.version+1, updated_at=date_trunc('second', clock_timestamp())`
 
@@ -70,8 +70,9 @@ func (s *Postgres) PutGuest(ctx context.Context, who Actor, id, name string, ver
 }
 
 // PutGuestVoice stores a recording that the actor confirmed the guest agreed
-// to share. Every replacement gets a new voice ID.
-func (s *Postgres) PutGuestVoice(ctx context.Context, who Actor, id string, version int64, pcm []byte) (Guest, error) {
+// to share, optionally naming the meeting where they agreed. Every replacement
+// gets a new voice ID.
+func (s *Postgres) PutGuestVoice(ctx context.Context, who Actor, id string, version int64, pcm []byte, agreedIn *string) (Guest, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Guest{}, err
@@ -85,7 +86,7 @@ func (s *Postgres) PutGuestVoice(ctx context.Context, who Actor, id string, vers
 		return Guest{}, ErrPersonConflict
 	}
 	return finishGuest(ctx, tx, `UPDATE cheerio_guests g SET voice_id=gen_random_uuid(), pcm=$3, voice_confirmed_by=$4,
-		voice_confirmed_at=date_trunc('second', clock_timestamp()), `+nextVersion+activeGuest, who.Team, id, pcm, who.Subject)
+		voice_confirmed_at=date_trunc('second', clock_timestamp()), voice_agreed_in=$5::uuid, `+nextVersion+activeGuest, who.Team, id, pcm, who.Subject, agreedIn)
 }
 
 // DeleteGuestVoice needs no version. Removing a recording always wins.

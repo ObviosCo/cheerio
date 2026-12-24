@@ -33,15 +33,21 @@ func TestPostgresGuestSharingAndRemoval(t *testing.T) {
 	if voices, err := s.ListVoices(ctx, teammate); err != nil || len(voices) != 0 {
 		t.Fatalf("sharing a name listed a voice: %+v %v", voices, err)
 	}
-	if _, err := s.PutGuestVoice(ctx, ana, guestID, 1, pcm); !errors.Is(err, ErrPersonConflict) {
+	if _, err := s.PutGuestVoice(ctx, ana, guestID, 1, pcm, nil); !errors.Is(err, ErrPersonConflict) {
 		t.Fatalf("stale voice: %v", err)
 	}
-	if _, err := s.PutGuestVoice(ctx, otherTeam, guestID, 2, pcm); !errors.Is(err, ErrNotFound) {
+	if _, err := s.PutGuestVoice(ctx, otherTeam, guestID, 2, pcm, nil); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("cross-team voice: %v", err)
 	}
-	voiced, err := s.PutGuestVoice(ctx, ana, guestID, 2, pcm)
+	voiced, err := s.PutGuestVoice(ctx, ana, guestID, 2, pcm, new(guestID))
 	if err != nil || voiced.VoiceID == nil {
 		t.Fatalf("voice: %+v %v", voiced, err)
+	}
+
+	var by, meeting string
+	if err := s.pool.QueryRow(ctx, `SELECT voice_confirmed_by, upper(voice_agreed_in::text) FROM cheerio_guests
+		WHERE voice_confirmed_at IS NOT NULL`).Scan(&by, &meeting); err != nil || by != ana.Subject || meeting != guestID {
+		t.Fatalf("agreement record: %q %q %v", by, meeting, err)
 	}
 
 	// Existing apps see the guest as an ordinary team voice.
@@ -82,7 +88,7 @@ func TestPostgresGuestSharingAndRemoval(t *testing.T) {
 	if err != nil || len(guests) != 1 || guests[0].VoiceID != nil || guests[0].Version != 4 {
 		t.Fatalf("after voice removal: %+v %v", guests, err)
 	}
-	if voiced, err = s.PutGuestVoice(ctx, ana, guestID, 4, pcm); err != nil {
+	if voiced, err = s.PutGuestVoice(ctx, ana, guestID, 4, pcm, nil); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -113,7 +119,7 @@ func TestPostgresGuestTakesOverTheirIdentity(t *testing.T) {
 	if _, err := s.PutGuest(ctx, ana, guestID, "Client", 0); err != nil {
 		t.Fatal(err)
 	}
-	guest, err := s.PutGuestVoice(ctx, ana, guestID, 1, bytes.Repeat([]byte{0, 1}, 5*16000))
+	guest, err := s.PutGuestVoice(ctx, ana, guestID, 1, bytes.Repeat([]byte{0, 1}, 5*16000), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

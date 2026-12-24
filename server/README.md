@@ -319,8 +319,11 @@ package access before sharing a pull command.
   DELETE it. A removed guest cannot return under the same UUID.
 - PUT /cheerio/api/guests/{uuid}/voice with version, pcm and guestAgreed set to
   true shares a guest's voice. The guest is not there to consent, so send
-  guestAgreed only after the teammate confirms that the guest agreed. The
-  database records who confirmed and when. Any team member can DELETE it.
+  guestAgreed only after the teammate confirms that the guest agreed. This can
+  happen at any time after the call. Optionally include agreedInMeeting, the
+  UUID of the meeting where they agreed. The database records who confirmed,
+  when and that meeting. Any team member can DELETE the voice, which also
+  deletes this record.
   Guest voices also appear in GET /cheerio/api/voices, so existing apps can
   download them and remove withdrawn copies on refresh.
 - POST /cheerio/api/guests/{uuid}/claim with version says that a guest is the

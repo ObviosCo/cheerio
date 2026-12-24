@@ -14,8 +14,11 @@ CREATE TABLE cheerio_guests (
     -- The teammate who confirmed that the guest agreed to share this voice.
     voice_confirmed_by text CHECK (voice_confirmed_by <> ''),
     voice_confirmed_at timestamptz,
+    -- Optionally, the meeting in which they agreed. It may never be uploaded.
+    voice_agreed_in uuid,
     PRIMARY KEY (team, id),
     CHECK (num_nulls(voice_id, pcm, voice_confirmed_by, voice_confirmed_at) IN (0, 4)),
+    CHECK (voice_agreed_in IS NULL OR voice_id IS NOT NULL),
     CHECK (voice_id IS NULL OR (display_name IS NOT NULL AND claimed_subject IS NULL)),
     CHECK (display_name IS NULL OR claimed_subject IS NULL)
 );

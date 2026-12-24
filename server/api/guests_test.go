@@ -31,6 +31,7 @@ func TestGuestVoiceNeedsConfirmedAgreement(t *testing.T) {
 		fmt.Sprintf(`{"guestAgreed":false,"version":1,"pcm":%q}`, pcm(size)),
 		fmt.Sprintf(`{"consent":true,"version":1,"pcm":%q}`, pcm(size)),
 		fmt.Sprintf(`{"guestAgreed":true,"pcm":%q}`, pcm(size)),
+		fmt.Sprintf(`{"guestAgreed":true,"agreedInMeeting":"first call","version":1,"pcm":%q}`, pcm(size)),
 		fmt.Sprintf(`{"guestAgreed":true,"version":1,"pcm":%q}`, pcm(size-2)),
 	} {
 		request(t, server, owner, "PUT", path+"/voice", body, 400)
@@ -39,6 +40,14 @@ func TestGuestVoiceNeedsConfirmedAgreement(t *testing.T) {
 		t.Fatal("unconfirmed voice reached storage")
 	}
 	request(t, server, owner, "PUT", path+"/voice", fmt.Sprintf(`{"guestAgreed":true,"version":1,"pcm":%q}`, pcm(size)), 200)
+	if repo.agreed != nil {
+		t.Fatal("the meeting is optional")
+	}
+	request(t, server, owner, "PUT", path+"/voice",
+		fmt.Sprintf(`{"guestAgreed":true,"agreedInMeeting":%q,"version":2,"pcm":%q}`, strings.ToLower(testUUID), pcm(size)), 200)
+	if repo.agreed == nil || *repo.agreed != testUUID {
+		t.Fatal("lost the meeting where the guest agreed")
+	}
 	request(t, server, owner, "POST", path+"/claim", `{}`, 400)
 	request(t, server, owner, "POST", path+"/claim", `{"version":2}`, 204)
 	request(t, server, teammate, "DELETE", path+"/voice", "", 204)

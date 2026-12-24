@@ -39,9 +39,10 @@ func (a *API) putGuestVoice(w http.ResponseWriter, r *http.Request, who store.Ac
 		return store.ErrNotFound
 	}
 	var input struct {
-		GuestAgreed bool   `json:"guestAgreed"`
-		Version     *int64 `json:"version"`
-		PCM         string `json:"pcm"`
+		GuestAgreed bool    `json:"guestAgreed"`
+		AgreedIn    *string `json:"agreedInMeeting"`
+		Version     *int64  `json:"version"`
+		PCM         string  `json:"pcm"`
 	}
 	if err := decodeBody(w, r, &input, 3<<20); err != nil {
 		return err
@@ -52,11 +53,16 @@ func (a *API) putGuestVoice(w http.ResponseWriter, r *http.Request, who store.Ac
 	if input.Version == nil || *input.Version < 1 {
 		return invalid("include the confirmed version")
 	}
+	if input.AgreedIn != nil {
+		if *input.AgreedIn = canonicalUUID(*input.AgreedIn); *input.AgreedIn == "" {
+			return invalid("agreedInMeeting must be a meeting uuid")
+		}
+	}
 	pcm, err := decodePCM(input.PCM)
 	if err != nil {
 		return err
 	}
-	guest, err := a.store.PutGuestVoice(r.Context(), who, id, *input.Version, pcm)
+	guest, err := a.store.PutGuestVoice(r.Context(), who, id, *input.Version, pcm, input.AgreedIn)
 	if err == nil {
 		reply(w, http.StatusOK, guest)
 	}

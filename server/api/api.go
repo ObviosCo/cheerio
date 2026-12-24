@@ -27,7 +27,7 @@ type Repository interface {
 	DeletePerson(context.Context, store.Actor) error
 	ListGuests(context.Context, store.Actor) ([]store.Guest, error)
 	PutGuest(context.Context, store.Actor, string, string, int64) (store.Guest, error)
-	PutGuestVoice(context.Context, store.Actor, string, int64, []byte) (store.Guest, error)
+	PutGuestVoice(context.Context, store.Actor, string, int64, []byte, *string) (store.Guest, error)
 	DeleteGuestVoice(context.Context, store.Actor, string) error
 	DeleteGuest(context.Context, store.Actor, string) error
 	ClaimGuest(context.Context, store.Actor, string, int64) error

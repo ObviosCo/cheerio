@@ -23,6 +23,7 @@ type fakeRepository struct {
 	named   store.Actor
 	guest   store.Guest
 	calls   []string
+	agreed  *string
 }
 
 func (f *fakeRepository) ListMeetings(_ context.Context, who store.Actor, q string, offset, _ int64) (store.MeetingList, error) {
@@ -129,8 +130,8 @@ func (f *fakeRepository) PutGuest(_ context.Context, _ store.Actor, id, name str
 	return f.guest, nil
 }
 
-func (f *fakeRepository) PutGuestVoice(_ context.Context, _ store.Actor, id string, version int64, _ []byte) (store.Guest, error) {
-	f.guest.Version, f.guest.VoiceID = version+1, &id
+func (f *fakeRepository) PutGuestVoice(_ context.Context, _ store.Actor, id string, version int64, _ []byte, agreedIn *string) (store.Guest, error) {
+	f.guest.Version, f.guest.VoiceID, f.agreed = version+1, &id, agreedIn
 	return f.guest, nil
 }
 
