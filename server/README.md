@@ -10,6 +10,8 @@ meeting recordings, a desktop process or a particular hosting platform.
 without a Cheerio account. If someone else operates the service, ask them for
 the HTTPS address and use the [Mac guide](https://obviosco.github.io/cheerio/server.html#setup).
 This guide is for the person responsible for storage, access and backups.
+Mac sync starts at 26.12.1. Use 26.12.2 or later with the reference provider
+for the setup link and explicit offline consent needed to obtain a refresh token.
 
 ## Choose a deployment
 
@@ -151,7 +153,8 @@ Register two resources. The examples assume the public origin above.
    during login, grant and refresh. Require explicit consent for each client.
    Support the exact `resource` parameter at authorization, code exchange and
    refresh. The Mac sends a fresh state and S256 challenge, then the verifier
-   when exchanging the code. Clients without `prompt=consent` may need to
+   when exchanging the code. For `offline_access`, the Mac sends
+   `prompt=consent` starting in 26.12.2. Older clients may need to
    sign in again if the provider omits the refresh token.
 3. Serve discovery and signing keys directly over HTTPS without redirects.
    Authorization and token endpoints must share the issuer's HTTPS origin.

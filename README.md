@@ -140,7 +140,10 @@ Full scope and non-goals: [`docs/SPEC.md`](docs/SPEC.md).
 
 ## Optional Cheerio server sync
 
-Cheerio works without an account. **Settings → Sync** connects one Mac to a compatible
+Cheerio works without an account. Sync requires 26.12.1 or later. Use 26.12.2
+or later for the [setup guide](https://obviosco.github.io/cheerio/server.html#setup)
+in Settings and explicit consent when a provider requests offline access.
+**Settings → Sync** connects one Mac to a compatible
 Cheerio server. Enter its HTTPS address and choose **Sign in**. Confirm the account
 and server shown in Settings. Signing in leaves automatic uploads off.
 
