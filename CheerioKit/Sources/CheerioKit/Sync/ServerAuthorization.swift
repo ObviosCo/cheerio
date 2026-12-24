@@ -102,6 +102,16 @@ public struct ServerAuthorization: Sendable {
         return url
     }
 
+    /// AuthenticationServices can call back on a background queue. Keep the
+    /// entry point Sendable so Swift doesn't require the main actor before the hop.
+    public func browserCompletion(
+        _ complete: @escaping @MainActor @Sendable (URL?, String) -> Void
+    ) -> @Sendable (URL?, Error?) -> Void {
+        { [state] url, _ in
+            Task { @MainActor in complete(url, state) }
+        }
+    }
+
     public func code(from callback: URL, issuer: URL) throws -> String {
         guard var parts = URLComponents(url: callback, resolvingAgainstBaseURL: false) else { throw SyncError.signIn }
         let items = parts.queryItems ?? []
