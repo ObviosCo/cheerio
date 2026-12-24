@@ -455,11 +455,11 @@ final class AccessibilityAuditTests: XCTestCase {
     }
 
     func testOnboardingFinishLight() throws {
-        try auditOnboardingStep(6, titled: "You're all set", appearance: .light)
+        try auditOnboardingStep(6, titled: "Your first recording", appearance: .light)
     }
 
     func testOnboardingFinishDark() throws {
-        try auditOnboardingStep(6, titled: "You're all set", appearance: .dark)
+        try auditOnboardingStep(6, titled: "Your first recording", appearance: .dark)
     }
 
     // MARK: - Audits

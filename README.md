@@ -97,7 +97,10 @@ authorized assistant can then look up those meetings while your Mac is offline.
 - **Calendar-aware, optionally.** EventKit supplies the current event to title a recording and
   link it back. Denying calendar access costs you only the convenience.
 - **Nothing to configure before your first recording.** First launch walks through the microphone,
-  system-audio, and calendar permissions and enrolling your voice. Recordings title themselves — from the
+  system-audio, and calendar permissions and enrolling your voice. Cheerio needs the microphone
+  to start recording. For calls, check that Cheerio is on in **System Settings → Privacy &
+  Security → Screen & System Audio Recording**. Cheerio can’t verify this access for you.
+  Recordings title themselves — from the
   calendar event, or generated from the transcript when there wasn't one — and any title is
   yours to change by hand.
 - **Library, search, and export.** Browse past meetings grouped by day — Today, Yesterday,

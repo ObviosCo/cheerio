@@ -32,11 +32,11 @@ struct OnboardingPermissionStepView: View {
         var explanation: String {
             switch self {
             case .microphone:
-                "Cheerio records your microphone so it can transcribe what you say. It's processed on this Mac and never uploaded anywhere."
+                "Cheerio needs the microphone to start a recording. Your voice is transcribed on this Mac. Microphone audio stays here."
             case .systemAudio:
-                "To capture the other side of a Zoom, Meet, or Teams call, Cheerio needs macOS's permission to record system audio — what System Settings calls \"Screen & System Audio Recording,\" even though Cheerio only ever touches audio."
+                "System audio lets Cheerio hear people on Zoom, Meet and Teams calls. macOS groups this permission with screen recording. Cheerio captures only audio."
             case .calendar:
-                "Cheerio can read today's events to suggest recording when a meeting starts and title recordings for you. Entirely optional — skip it and Cheerio still works, you'll just be naming meetings yourself."
+                "Cheerio can use today’s calendar events to suggest when to record and name meetings for you."
             }
         }
 
@@ -71,11 +71,10 @@ struct OnboardingPermissionStepView: View {
             title: kind.title,
             subtitle: kind.explanation
         ) {
-            VStack(spacing: 14) {
-                if kind.isOptional {
-                    Label("Optional — skip any time", systemImage: "info.circle")
-                        .font(.caption)
-                        .foregroundStyle(Theme.Colors.textSecondary)
+            VStack(spacing: Theme.Space.x4) {
+                if kind.isOptional, status == .notRequested {
+                    Label("Optional. You can record without calendar access.", systemImage: "info.circle")
+                        .chText(.caption)
                 }
 
                 statusView
@@ -101,23 +100,26 @@ struct OnboardingPermissionStepView: View {
             .controlSize(.large)
             .disabled(status == .requesting)
         case .granted:
-            Label("Access granted", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-        case .denied:
-            VStack(spacing: 4) {
-                StatusLabel(.attention, "Access denied")
-                Text("You can turn this on later in System Settings → Privacy & Security.")
-                    .font(.caption)
-                    .foregroundStyle(Theme.Colors.textSecondary)
+            StatusLabel(.success, "Access granted")
+        case .denied, .requested:
+            VStack(spacing: Theme.Space.x2) {
+                switch kind {
+                case .microphone: StatusLabel(.attention, "Microphone access is off")
+                case .calendar: StatusLabel(.attention, "Calendar access is off")
+                case .systemAudio: StatusLabel(.info, "Cheerio can’t verify system audio access")
+                }
+                VStack(spacing: Theme.Space.x1) {
+                    Text("Open System Settings → Privacy & Security.")
+                    switch kind {
+                    case .microphone: Text("To record, turn on Cheerio under Microphone.")
+                    case .calendar: Text("To use your calendar later, turn on Cheerio under Calendars.")
+                    case .systemAudio: Text("Under Screen & System Audio Recording, check that Cheerio is on.")
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 420)
             }
-        case .requested:
-            Text(
-                "If macOS asked for permission, you're set. Check System Settings → Privacy & Security → Screen & System Audio Recording any time you're unsure."
-            )
-            .font(.caption)
-            .foregroundStyle(Theme.Colors.textSecondary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: 360)
         }
     }
 
