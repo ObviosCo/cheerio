@@ -190,6 +190,7 @@ func TestConsentAndVoiceValidation(t *testing.T) {
 	}
 	request(t, server, owner, "PUT", "voices/me", valid, 200)
 	request(t, server, owner, "PUT", "voices/me", voiceBody(name, true, maxSize), 200)
+	request(t, server, owner, "PUT", "voices/me", strings.Replace(valid, "{", `{"personVersion":3,`, 1), 409)
 }
 
 func TestVoiceTeamVisibilityAndWithdrawal(t *testing.T) {

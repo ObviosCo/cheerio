@@ -194,18 +194,47 @@ func (s *Postgres) GetVoice(ctx context.Context, who Actor, id string) ([]byte, 
 	return pcm, err
 }
 
-func (s *Postgres) PutVoice(ctx context.Context, who Actor, name string, pcm []byte) (Voice, error) {
-	return readVoice(s.pool.QueryRow(ctx, `INSERT INTO cheerio_voices (team, owner_subject, display_name, pcm)
+// PutVoice shares the actor's recording. Apps that share an identity send its
+// version, so an upload that arrives after a withdrawal fails. Existing apps
+// share a voice alone and send none.
+func (s *Postgres) PutVoice(ctx context.Context, who Actor, name string, pcm []byte, personVersion *int64) (Voice, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Voice{}, err
+	}
+	defer tx.Rollback(ctx)
+	if personVersion != nil {
+		person, err := lockPerson(ctx, tx, who)
+		if err != nil {
+			return Voice{}, err
+		}
+		if person.Name == "" || person.Version != *personVersion {
+			return Voice{}, ErrPersonConflict
+		}
+	}
+	voice, err := readVoice(tx.QueryRow(ctx, `INSERT INTO cheerio_voices (team, owner_subject, display_name, pcm)
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (team, owner_subject) DO UPDATE
 		SET id=EXCLUDED.id, display_name=EXCLUDED.display_name, pcm=EXCLUDED.pcm,
 		    consented_at=date_trunc('second', clock_timestamp())
 		RETURNING `+voiceColumns, who.Team, who.Subject, name, pcm))
+	if err != nil {
+		return Voice{}, err
+	}
+	return voice, tx.Commit(ctx)
 }
 
+// DeleteVoice keeps the shared name but advances its version, so that a
+// pending upload fails.
 func (s *Postgres) DeleteVoice(ctx context.Context, who Actor) error {
-	_, err := s.pool.Exec(ctx, "DELETE FROM cheerio_voices WHERE team=$1 AND owner_subject=$2", who.Team, who.Subject)
-	return err
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE cheerio_people p
+			SET version=p.version+1, updated_at=date_trunc('second', clock_timestamp())`+ownPerson, who.Team, who.Subject); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "DELETE FROM cheerio_voices WHERE team=$1 AND owner_subject=$2", who.Team, who.Subject)
+		return err
+	})
 }
 
 func readVoice(row pgx.Row) (Voice, error) {

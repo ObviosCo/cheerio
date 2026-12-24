@@ -80,7 +80,10 @@ func (f *fakeRepository) GetVoice(_ context.Context, who store.Actor, id string)
 	return f.pcm, nil
 }
 
-func (f *fakeRepository) PutVoice(_ context.Context, who store.Actor, name string, pcm []byte) (store.Voice, error) {
+func (f *fakeRepository) PutVoice(_ context.Context, who store.Actor, name string, pcm []byte, personVersion *int64) (store.Voice, error) {
+	if personVersion != nil && *personVersion != f.person.Version {
+		return store.Voice{}, store.ErrPersonConflict
+	}
 	f.voice = store.Voice{ID: testUUID, Name: name, UpdatedAt: testTime, Duration: float64(len(pcm)) / store.PCMBytesPerSecond, Mine: true}
 	f.speaker, f.pcm = who, pcm
 	return f.voice, nil

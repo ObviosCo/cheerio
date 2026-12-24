@@ -316,6 +316,10 @@ package access before sharing a pull command.
   DELETE /cheerio/api/people/me removes the name and the account's voice. To
   share again, GET /cheerio/api/people/me and send the version it returns. A
   withdrawn record has an empty name. An old request cannot undo a withdrawal.
+  Apps that share an identity should also send its version as personVersion in
+  PUT /cheerio/api/voices/me, which then fails after a withdrawal. Withdrawing
+  only the voice advances the version too. Without personVersion, voice sharing
+  works as it did before.
 - GET /cheerio/api/guests lists people without an account, such as clients.
   Any team member can PUT /cheerio/api/guests/{uuid} with name and version, or
   DELETE it. A removed guest cannot return under the same UUID.

@@ -20,7 +20,7 @@ type Repository interface {
 	PutMeeting(context.Context, store.Actor, store.Meeting, int64) (store.MeetingRecord, error)
 	ListVoices(context.Context, store.Actor) ([]store.Voice, error)
 	GetVoice(context.Context, store.Actor, string) ([]byte, error)
-	PutVoice(context.Context, store.Actor, string, []byte) (store.Voice, error)
+	PutVoice(context.Context, store.Actor, string, []byte, *int64) (store.Voice, error)
 	DeleteVoice(context.Context, store.Actor) error
 	ListPeople(context.Context, store.Actor) ([]store.Person, error)
 	GetPerson(context.Context, store.Actor) (store.Person, error)
@@ -256,9 +256,10 @@ func (a *API) getVoice(w http.ResponseWriter, r *http.Request, who store.Actor) 
 
 func (a *API) putVoice(w http.ResponseWriter, r *http.Request, who store.Actor) error {
 	var input struct {
-		Name    string `json:"name"`
-		Consent bool   `json:"consent"`
-		PCM     string `json:"pcm"`
+		Name          string `json:"name"`
+		Consent       bool   `json:"consent"`
+		PCM           string `json:"pcm"`
+		PersonVersion *int64 `json:"personVersion"`
 	}
 	if err := decodeBody(w, r, &input, 3<<20); err != nil {
 		return err
@@ -273,7 +274,7 @@ func (a *API) putVoice(w http.ResponseWriter, r *http.Request, who store.Actor) 
 	if err != nil {
 		return err
 	}
-	voice, err := a.store.PutVoice(r.Context(), who, input.Name, pcm)
+	voice, err := a.store.PutVoice(r.Context(), who, input.Name, pcm, input.PersonVersion)
 	if err == nil {
 		reply(w, http.StatusOK, voice)
 	}

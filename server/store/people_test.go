@@ -65,7 +65,7 @@ func TestPostgresWithdrawnPersonRejectsOldDevices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.PutVoice(ctx, ana, "Typed name", bytes.Repeat([]byte{0, 1}, 5*16000)); err != nil {
+	if _, err := s.PutVoice(ctx, ana, "Typed name", bytes.Repeat([]byte{0, 1}, 5*16000), nil); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -115,7 +115,7 @@ func TestPostgresPersonNamesTheirVoice(t *testing.T) {
 	teammate := Actor{Team: "team-a", Subject: "person-b"}
 	pcm := bytes.Repeat([]byte{0, 1}, 5*16000)
 	// Existing apps share a voice alone and keep their typed name.
-	voice, err := s.PutVoice(ctx, ana, "Typed name", pcm)
+	voice, err := s.PutVoice(ctx, ana, "Typed name", pcm, nil)
 	if err != nil || voice.Name != "Typed name" {
 		t.Fatalf("voice alone: %+v %v", voice, err)
 	}
@@ -127,7 +127,7 @@ func TestPostgresPersonNamesTheirVoice(t *testing.T) {
 	if err != nil || len(voices) != 1 || voices[0].Name != "Ana" {
 		t.Fatalf("existing apps must see the shared name: %+v %v", voices, err)
 	}
-	if voice, err = s.PutVoice(ctx, ana, "Typed again", pcm); err != nil || voice.Name != "Ana" {
+	if voice, err = s.PutVoice(ctx, ana, "Typed again", pcm, nil); err != nil || voice.Name != "Ana" {
 		t.Fatalf("a new sample changed the shared name: %+v %v", voice, err)
 	}
 	if err := s.DeleteVoice(ctx, ana); err != nil {
@@ -136,5 +136,43 @@ func TestPostgresPersonNamesTheirVoice(t *testing.T) {
 	people, err := s.ListPeople(ctx, teammate)
 	if err != nil || len(people) != 1 || people[0].Name != "Ana" || people[0].VoiceID != nil {
 		t.Fatalf("withdrawing a voice must keep the name: %+v %v", people, err)
+	}
+}
+
+func TestPostgresWithdrawalStopsPendingVoice(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	ana := Actor{Team: "team-a", Subject: "person-a"}
+	pcm := bytes.Repeat([]byte{0, 1}, 5*16000)
+	if _, err := s.PutVoice(ctx, ana, "Ana", pcm, new(int64(1))); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("voice for an identity that was never shared: %v", err)
+	}
+	person, err := s.PutPerson(ctx, ana, "Ana", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, withdraw := range []func() error{
+		func() error { return s.DeleteVoice(ctx, ana) },
+		func() error { return s.DeletePerson(ctx, ana) },
+	} {
+		if _, err := s.PutVoice(ctx, ana, "Ana", pcm, &person.Version); err != nil {
+			t.Fatal(err)
+		}
+		if err := withdraw(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.PutVoice(ctx, ana, "Ana", pcm, &person.Version); !errors.Is(err, ErrPersonConflict) {
+			t.Fatalf("pending upload survived withdrawal: %v", err)
+		}
+		if voices, err := s.ListVoices(ctx, ana); err != nil || len(voices) != 0 {
+			t.Fatalf("withdrawn voice is listed: %+v %v", voices, err)
+		}
+		if person, err = s.GetPerson(ctx, ana); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Even the current version cannot attach a voice to a withdrawn identity.
+	if _, err := s.PutVoice(ctx, ana, "Ana", pcm, &person.Version); !errors.Is(err, ErrPersonConflict) {
+		t.Fatalf("voice without a shared identity: %v", err)
 	}
 }

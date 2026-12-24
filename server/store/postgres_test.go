@@ -155,7 +155,7 @@ func TestPostgresVoiceSharingAndWithdrawal(t *testing.T) {
 	teammate := Actor{Team: "team-a", Subject: "person-b"}
 	otherTeam := Actor{Team: "team-b", Subject: "person-a"}
 	pcm := bytes.Repeat([]byte{0, 1}, 5*16000)
-	first, err := s.PutVoice(ctx, ana, "Example speaker", pcm)
+	first, err := s.PutVoice(ctx, ana, "Example speaker", pcm, nil)
 	if err != nil || !first.Mine || first.Duration != 5 || first.ID == "" {
 		t.Fatalf("enrollment: %+v %v", first, err)
 	}
@@ -174,7 +174,7 @@ func TestPostgresVoiceSharingAndWithdrawal(t *testing.T) {
 	if _, err := s.GetVoice(ctx, otherTeam, first.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("cross-team download: %v", err)
 	}
-	updated, err := s.PutVoice(ctx, ana, "Example speaker", pcm)
+	updated, err := s.PutVoice(ctx, ana, "Example speaker", pcm, nil)
 	if err != nil || updated.ID == first.ID {
 		t.Fatalf("replacement must rotate identifier: %+v %v", updated, err)
 	}

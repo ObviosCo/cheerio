@@ -51,8 +51,7 @@ func (s *Postgres) PutPerson(ctx context.Context, who Actor, name string, versio
 	}
 
 	// Lock before comparing versions. Retrying the stored name succeeds.
-	current, err := readPerson(tx.QueryRow(ctx, "SELECT "+personColumns+" FROM cheerio_people p"+ownPerson+
-		" FOR UPDATE OF p", who.Team, who.Subject))
+	current, err := lockPerson(ctx, tx, who)
 	if err != nil {
 		return Person{}, err
 	}
@@ -84,6 +83,11 @@ func (s *Postgres) DeletePerson(ctx context.Context, who Actor) error {
 		_, err := tx.Exec(ctx, "DELETE FROM cheerio_voices WHERE team=$1 AND owner_subject=$2", who.Team, who.Subject)
 		return err
 	})
+}
+
+func lockPerson(ctx context.Context, tx pgx.Tx, who Actor) (Person, error) {
+	return readPerson(tx.QueryRow(ctx, "SELECT "+personColumns+" FROM cheerio_people p"+ownPerson+
+		" FOR UPDATE OF p", who.Team, who.Subject))
 }
 
 func readPerson(row pgx.Row) (Person, error) {
