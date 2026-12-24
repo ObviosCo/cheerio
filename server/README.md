@@ -109,8 +109,9 @@ Send SIGTERM and allow at least 20 seconds for shutdown.
 | `DATABASE_URL_FILE` | Choose one database setting | Path to a single-line connection string, up to 64 KiB. Compose uses `/run/secrets/database_url`. |
 | `DATABASE_URL` | Alternative to file | Connection string supplied by the host's secret manager. Setting both fails startup. |
 | `LISTEN_ADDR` | `127.0.0.1:8080` native, `0.0.0.0:8080` in image | Plain HTTP behind the proxy. Keep the image on the wildcard listener for port forwarding and the loopback health probe. |
-| `OIDC_CLIENT_ID` | `cheerio-mac` | Public native client ID. |
-| `SYNC_SCOPE` | `cheerio:sync` | Single Mac API scope. |
+| `OIDC_CLIENT_ID` | `cheerio-mac` | Public Mac client ID. |
+| `OIDC_IPHONE_CLIENT_ID` | Empty | Optional, distinct public iPhone client ID, e.g. `cheerio-iphone`. |
+| `SYNC_SCOPE` | `cheerio:sync` | Single API scope for the registered native clients. |
 | `MCP_SCOPE` | `cheerio:mcp` | Separate single read-only assistant scope. Must differ from the sync scope. |
 | `CHEERIO_IMAGE` | Compose only, required | Prebuilt local tag or a pre-pulled verified digest. Compose never pulls implicitly. |
 | `CHEERIO_PORT` | Compose only, `8080` | Host loopback port for the proxy. |
@@ -176,19 +177,28 @@ check readiness before inviting users.
 
 Use a provider with [resource indicators](https://www.rfc-editor.org/rfc/rfc8707.html)
 and [JWT access tokens](https://www.rfc-editor.org/rfc/rfc9068.html).
+The optional iPhone registration requires server 0.2.0 or later. The pinned
+0.1.0 example supports Mac only. Check the running version before adding a phone.
+
 Register two resources. The examples assume the public origin above.
 
 | Client | Exact resource and sole audience | Requested scopes |
 | --- | --- | --- |
 | Public native `cheerio-mac` | `https://meetings.example.org/cheerio/api` | `openid profile email offline_access cheerio:sync` |
+| Optional native `cheerio-iphone` | `https://meetings.example.org/cheerio/api` | `openid profile email offline_access cheerio:sync` |
 | Separate assistant | `https://meetings.example.org/cheerio/mcp` | `cheerio:mcp`, plus `openid` if required by the provider |
 
 1. Register the Mac with no client secret, authorization code, PKCE S256,
    refresh grant and the exact callback `co.obvios.cheerio:/oauth/callback`
-   (single slash). Require user consent for offline access. Give only this
-   client the sync grant. Register the assistant with its own approved
-   callback and read-only grant. Use stable, identical subject IDs for a
-   person across both clients. Email addresses are unsuitable identifiers.
+   (single slash). For iPhone, add a second public native client using the
+   same grants and the exact callback `co.obvios.cheerio.ios:/oauth/callback`.
+   Set `OIDC_IPHONE_CLIENT_ID` to its ID. Check that `GET /cheerio/api/config`
+   returns `iphoneClientId` alongside the existing Mac `clientId`. Leaving it
+   unset preserves Mac-only discovery. Require user consent for offline access.
+   Give only these native clients the sync grant. Register the assistant with
+   its own approved callback and read-only grant. Return the same stable
+   subject and verified team for a person across clients. Email addresses
+   are unsuitable identifiers.
 2. Restrict each client to its own resource and check current membership
    during login, grant and refresh. Require explicit consent for each client.
    Support the exact `resource` parameter at authorization, code exchange and
@@ -210,7 +220,9 @@ The [configuration fragment](examples/oidc-provider.mjs) uses
 [oidc-provider](https://github.com/panva/node-oidc-provider) 9.16.3. We
 exercised both grants with a synthetic user, the Swift client and a separate
 MCP client. Integrate `cheerio(publicOrigin, teamFor)` into your provider's
-configuration. Merge its clients and resource indicators with your own
+configuration. To add the example iPhone registration, use
+`cheerio(publicOrigin, teamFor, { iphone: true })` with
+`OIDC_IPHONE_CLIENT_ID=cheerio-iphone`. Merge the clients and resource indicators with your own
 settings, grant the requested resource scopes during consent and advertise
 the OIDC scopes above. Replace the demo assistant ID and loopback callback.
 `teamFor(subject)` must consult a trusted directory and return the authorized

@@ -154,6 +154,9 @@ in Settings and explicit consent when a provider requests offline access.
 **Settings → Sync** connects one Mac to a compatible
 Cheerio server. Enter its HTTPS address and choose **Sign in**. Confirm the account
 and server shown in Settings. Signing in leaves automatic uploads off.
+For a shared Mac and iPhone library, the [server operator](server/README.md#identity)
+can register the iPhone separately on server 0.2.0 or later. Both devices
+must use the same account and team.
 
 - **This Mac** → **Upload new finished meetings** sends private text exports of meetings
   you start after enabling it. A text export includes the title, times, names, transcript,
