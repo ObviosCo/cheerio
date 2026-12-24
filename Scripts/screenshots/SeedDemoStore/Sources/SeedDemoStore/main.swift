@@ -108,6 +108,7 @@ struct Demo {
     /// Stay at `daysAgo` ≤ 2 with it: a 3-day-old meeting straddles the cutoff
     /// depending on what time of day the capture runs.
     var hasAudio = false
+    var wasAbandoned = false
 }
 
 let demos: [Demo] = [
@@ -487,6 +488,27 @@ let demos: [Demo] = [
         ],
         participants: [owner, "Dana Okafor"]
     ),
+
+    // Recovery fills in an end time even if the app quit before the
+    // first line. Neither recording reached note enhancement.
+    Demo(
+        title: "Estimate review",
+        daysAgo: 28,
+        hour: 11,
+        minute: 0,
+        minutes: 0,
+        roughNotes: "Ask Jamie for the revised estimate.",
+        wasAbandoned: true
+    ),
+    Demo(
+        title: "Store check-in",
+        daysAgo: 29,
+        hour: 10,
+        minute: 30,
+        minutes: 1,
+        lines: [Line(speaker: owner, channel: .me, text: "Did the new export work for both stores?")],
+        wasAbandoned: true
+    ),
 ]
 
 // MARK: - Speaker labels
@@ -569,13 +591,16 @@ for demo in demos {
 
     let items = ActionItem.resolved(from: demo.drafts, ownerNames: ownerNames)
     meeting.actionItems = items
-    meeting.enhancedNotes =
-        EnhancedNotes(
-            summary: demo.summary,
-            keyPoints: demo.keyPoints,
-            decisions: demo.decisions,
-            actionItems: items
-        ).markdown
+    meeting.wasAbandoned = demo.wasAbandoned
+    if !demo.wasAbandoned {
+        meeting.enhancedNotes =
+            EnhancedNotes(
+                summary: demo.summary,
+                keyPoints: demo.keyPoints,
+                decisions: demo.decisions,
+                actionItems: items
+            ).markdown
+    }
 
     if demo.hasAudio {
         let relativePath = "Meetings/\(UUID().uuidString)"

@@ -13,6 +13,17 @@ import Testing
         #expect(meeting.transcriptText == "[Me] Hey there\n[Them] Hello Jackson")
     }
 
+    @Test func recordedDurationRequiresAnActualStop() {
+        let meeting = Meeting(title: "Review")
+        #expect(meeting.recordedDuration == nil)
+        meeting.endedAt = meeting.startedAt.addingTimeInterval(125)
+        #expect(meeting.recordedDuration == 125)
+        meeting.wasAbandoned = true
+        #expect(meeting.recordedDuration == nil)
+        meeting.endedAt = meeting.startedAt
+        #expect(meeting.recordedDuration == nil)
+    }
+
     @Test(arguments: [nil, "", "  \n \t "] as [String?])
     func missingNotesWaitForTheSessionAndDependOnVisibleSpeech(notes: String?) {
         let meeting = Meeting(title: "Review")

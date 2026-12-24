@@ -152,6 +152,8 @@ names directly from `CheerioScreenshotTests/ScreenshotCaptureTests.swift`.
   aligns across speakers, next to their names at full width and below them
   in the narrow window. A search for “symbolicated log” in the release meeting
   checks the jump to a matching line, the way back and clearing search.
+  Two interrupted recordings check that only a meeting with surviving
+  speech offers a jump to the transcript. Both have a recovery end date.
   The dark design review checks the accessible name
   and assignment status of both a short name and a wrapped one. The tests
   also cover renaming, empty search results and returning to notes.

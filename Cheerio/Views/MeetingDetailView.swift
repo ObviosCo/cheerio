@@ -394,17 +394,15 @@ struct MeetingDetailView: View {
 
     private var subtitle: String {
         var parts = [meeting.startedAt.formatted(date: .abbreviated, time: .shortened)]
-        if let endedAt = meeting.endedAt {
-            let elapsed = Int(endedAt.timeIntervalSince(meeting.startedAt).rounded())
+        if let elapsed = meeting.recordedDuration {
             parts.append(
-                Duration.seconds(elapsed).formatted(
+                Duration.seconds(Int(elapsed.rounded())).formatted(
                     .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2)
                 )
             )
         } else {
-            // No end date means the app quit mid-recording; say so rather than
-            // showing a duration of zero.
-            parts.append("didn’t finish recording")
+            // The session's current meeting has a separate RecordingView.
+            parts.append("Recording interrupted")
         }
         return parts.joined(separator: " · ")
     }
@@ -572,7 +570,11 @@ struct MeetingDetailView: View {
                                 .buttonStyle(.borderless)
                         }
                         .padding(.vertical, Theme.Space.x2)
-                        .background(Theme.Colors.surfaceRaised)
+                        .background {
+                            // The chip ring extends outside the leading
+                            // edge of the row as it scrolls under this header.
+                            Theme.Colors.surfaceRaised.padding(.leading, Theme.Layout.chipRingInset)
+                        }
                     }
                 }
                 .padding(.top, Theme.Space.x2)

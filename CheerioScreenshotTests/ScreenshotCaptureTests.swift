@@ -123,6 +123,32 @@ final class ScreenshotCaptureTests: XCTestCase {
         XCTAssertTrue(transcript.isHittable)
     }
 
+    func testInterruptedMeetingWithoutSpeech() throws {
+        let app = try launchSeeded(Self.libraryArguments + ["-screenshotSelectMeeting", "8"])
+        let window = soleWindow(of: app)
+        assertVisible("Recording interrupted", in: window)
+        assertVisible("No enhanced notes or transcript for this meeting.", in: window)
+        XCTAssertFalse(window.buttons["Show transcript"].exists)
+        capture(window, named: "library-interrupted")
+    }
+
+    func testInterruptedMeetingWithSpeech() throws {
+        let app = try launchSeeded(Self.libraryArguments + ["-screenshotSelectMeeting", "9"])
+        let window = soleWindow(of: app)
+        assertVisible("Recording interrupted", in: window)
+        assertVisible("No enhanced notes. You can read the transcript below.", in: window)
+        window.buttons["Show transcript"].click()
+        assertVisible("Did the new export work for both stores?", in: window)
+        capture(window, named: "library-recovered-transcript")
+    }
+
+    private func assertVisible(_ phrase: String, in window: XCUIElement) {
+        let element = window.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@ OR title CONTAINS %@", phrase, phrase, phrase)
+        ).firstMatch
+        XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 5), "Missing “\(phrase)”")
+    }
+
     /// The match comes near the end of the release meeting, below the
     /// first screen of dialogue. Opening a result still starts on notes.
     func testTranscriptSearch() throws {

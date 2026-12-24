@@ -239,6 +239,14 @@ public final class Meeting {
         }
     }
 
+    /// A recovered meeting's end date is the last transcribed moment,
+    /// which can be the start time if the app quit before the first line.
+    /// Only an actual stop tells the reader how long recording lasted.
+    public var recordedDuration: TimeInterval? {
+        guard let endedAt, !wasAbandoned else { return nil }
+        return endedAt.timeIntervalSince(startedAt)
+    }
+
     /// The transcript a reader can see. Hidden microphone bleed remains in
     /// the store and must never count as a search destination or a visible line.
     public var visibleTranscript: [TranscriptSegment] {
