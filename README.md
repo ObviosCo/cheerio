@@ -156,13 +156,14 @@ or later so Cheerio stays open after you sign in, and for the [setup guide](http
 in Settings and explicit consent when a provider requests offline access.
 **Settings → Sync** connects one Mac to a compatible
 Cheerio server. Enter its HTTPS address and choose **Sign in**. Confirm the account
-and server shown in Settings. Signing in leaves automatic uploads off.
+and server shown in Settings. **Upload new finished meetings** starts on for a new
+connection. Turn it off before you sign in, or later, to choose meetings yourself.
 For a shared Mac and iPhone library, the [server operator](server/README.md#identity)
 can register the iPhone separately on server 0.2.0 or later. Both devices
 must use the same account and team.
 
 - **This Mac** → **Upload new finished meetings** sends private text exports of meetings
-  you start after enabling it. A text export includes the title, times, names, transcript,
+  you start after connecting or turning it on. A text export includes the title, times, names, transcript,
   notes, summary and action items. A separately authorized assistant can read it.
   Meeting audio, calendar IDs and directives stay on the Mac.
 - To send earlier meetings or later edits, check individual rows and choose **Upload
