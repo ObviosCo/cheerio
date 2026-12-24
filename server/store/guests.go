@@ -96,9 +96,12 @@ func (s *Postgres) DeleteGuestVoice(ctx context.Context, who Actor, id string) e
 	return err
 }
 
-// DeleteGuest removes the name and recording for the whole team.
+// DeleteGuest removes the name and recording for the whole team. It records
+// the removal even for an unknown ID, so a delayed first request fails too.
 func (s *Postgres) DeleteGuest(ctx context.Context, who Actor, id string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE cheerio_guests g SET display_name=NULL, `+clearVoice+`, `+nextVersion+activeGuest, who.Team, id)
+	_, err := s.pool.Exec(ctx, `INSERT INTO cheerio_guests AS g (team, id) VALUES ($1, $2::uuid)
+		ON CONFLICT (team, id) DO UPDATE SET display_name=NULL, `+clearVoice+`, `+nextVersion+`
+		WHERE g.display_name IS NOT NULL`, who.Team, id)
 	return err
 }
 

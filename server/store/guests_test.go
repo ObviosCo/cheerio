@@ -118,6 +118,22 @@ func TestPostgresGuestSharingAndRemoval(t *testing.T) {
 	}
 }
 
+func TestPostgresGuestRemovedBeforeTheyArrive(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	ana := Actor{Team: "team-a", Subject: "person-a"}
+	otherTeam := Actor{Team: "team-b", Subject: "person-a"}
+	if err := s.DeleteGuest(ctx, ana, guestID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PutGuest(ctx, ana, guestID, "Client", 0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("delayed first share undid the removal: %v", err)
+	}
+	if _, err := s.PutGuest(ctx, otherTeam, guestID, "Client", 0); err != nil {
+		t.Fatalf("removal reached another team: %v", err)
+	}
+}
+
 func TestPostgresGuestTakesOverTheirIdentity(t *testing.T) {
 	s := testStore(t)
 	ctx := t.Context()
