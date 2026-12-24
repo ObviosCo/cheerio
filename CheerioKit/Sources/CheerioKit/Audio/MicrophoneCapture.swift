@@ -127,22 +127,26 @@ public final class MicrophoneCapture: @unchecked Sendable {
         Self.log.notice(
             "Microphone capture started — \(format.sampleRate, privacy: .public)Hz ch=\(format.channelCount, privacy: .public)"
         )
-        input.installTap(onBus: 0, bufferSize: 4096, format: format) { [onBuffer, levelsContinuation, peakWatch, copyFailure] buffer, _ in
-            // Measured on the tap's own buffer, before the copy below — reading
-            // samples that are already resident costs nothing a level meter
-            // couldn't also cost by way of a bigger copy handed downstream. One
-            // measurement serves both consumers: the meter takes the reading as
-            // is, the peak watch folds its `peak` into the recording-wide max.
+        let deliver: @Sendable (sending AVAudioPCMBuffer) -> Void = { [onBuffer, levelsContinuation, peakWatch] buffer in
             let level = AudioLevel.measuring(buffer)
             levelsContinuation.yield(level)
             peakWatch.record(peak: level.peak)
-            // The tap recycles `buffer` after this returns; the transcription
-            // engine outlives the callback, so hand it a copy it owns.
-            guard let copy = buffer.detachedCopy() else {
-                copyFailure()
-                return
+            onBuffer(buffer)
+        }
+        // The throwing API lets the recorder keep its draft if a route vanishes
+        // between format selection and installing the tap.
+        if #available(macOS 27.0, iOS 27.0, *) {
+            try input.installAudioTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in
+                deliver(AVAudioPCMBuffer(copying: buffer))
             }
-            onBuffer(copy)
+        } else {
+            input.installTap(onBus: 0, bufferSize: 4096, format: format) { [copyFailure] buffer, _ in
+                guard let copy = buffer.detachedCopy() else {
+                    copyFailure()
+                    return
+                }
+                deliver(copy)
+            }
         }
         tapInstalled.store(true, ordering: .releasing)
         engine.prepare()

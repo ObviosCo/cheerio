@@ -3,6 +3,24 @@ import CheerioKit
 import SwiftData
 import SwiftUI
 
+struct ReturnToRecording: View {
+    @Environment(CaptureSession.self) private var capture
+
+    var body: some View {
+        Button {
+            capture.openRecorder()
+        } label: {
+            HStack {
+                Label(capture.state == .saving ? "Saving" : capture.phase.rawValue, systemImage: capture.phase.symbol)
+                Spacer()
+                Text(elapsed(capture.timeline.seconds)).monospacedDigit()
+                Image(systemName: "chevron.up")
+            }
+        }.buttonStyle(PhoneButton())
+            .accessibilityHint("Return to the current recording")
+    }
+}
+
 struct LibraryView: View {
     @Environment(CaptureSession.self) private var capture
     @Environment(MeetingSyncController.self) private var sync
@@ -68,16 +86,7 @@ struct LibraryView: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
                     if capture.active != nil {
-                        Button {
-                            capture.openRecorder()
-                        } label: {
-                            HStack {
-                                Label(capture.phase.rawValue, systemImage: capture.phase.symbol)
-                                Spacer()
-                                Text(elapsed(capture.timeline.seconds)).monospacedDigit()
-                                Image(systemName: "chevron.up")
-                            }
-                        }.buttonStyle(PhoneButton())
+                        ReturnToRecording()
                     } else {
                         Button("Record meeting", systemImage: "circle.inset.filled") {
                             if UserDefaults.standard.bool(forKey: "phoneSetup") { capture.start() } else { capture.openRecorder() }

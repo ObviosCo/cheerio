@@ -38,6 +38,9 @@ struct PhoneSettings: View {
                 }
             }
             .navigationTitle("Settings")
+            .safeAreaInset(edge: .bottom) {
+                if capture.active != nil { ReturnToRecording().padding() }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("Meetings", systemImage: "chevron.left") { capture.page = .library } }
                 ToolbarItem(placement: .topBarTrailing) { Button("Recorder", systemImage: "waveform") { capture.openRecorder() } }
@@ -83,7 +86,6 @@ struct ServerView: View {
                             "You can always choose a single meeting to upload. Turning this off clears pending automatic uploads. Existing server copies stay where they are."
                         )
                     }
-                    NavigationLink("Team voices") { TeamVoicesView() }.disabled(sync.needsSignIn)
                 } else if sync.needsUnlock {
                     Button("Retry Keychain") { sync.restore() }
                 } else if !sync.needsCleanup {
@@ -104,6 +106,9 @@ struct ServerView: View {
                     Button(sync.needsCleanup ? "Finish disconnecting" : "Disconnect", role: .destructive) { disconnect = true }
                 }
             }.disabled(sync.busy || !sync.idle)
+            if sync.account != nil {
+                NavigationLink("Team voices") { TeamVoicesView() }.disabled(sync.needsSignIn || capture.active != nil)
+            }
         }
         .navigationTitle("Cheerio Server")
         .navigationBarTitleDisplayMode(.inline)

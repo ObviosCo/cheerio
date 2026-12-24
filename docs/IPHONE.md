@@ -31,6 +31,11 @@ For a device build, open the generated project, select the CheerioPhone scheme a
 
 ## Physical verification before TestFlight
 
+The CI workflow also checks the embedded extension, model and device family.
+Manual runs exercise the account and team boundaries with disposable PostgreSQL.
+When the runner has an iOS 27 Simulator, the UI test launches onboarding and
+checks the library and settings without requesting microphone access.
+
 Use disposable accounts and synthetic fixtures. Record the device, OS, locale, asset readiness and power settings for each run. An unsigned build alone cannot establish these results.
 
 | Exercise | Verify |

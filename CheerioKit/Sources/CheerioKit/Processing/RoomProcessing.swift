@@ -18,10 +18,10 @@ public enum RoomProcessing {
         label: () async throws -> Void
     ) async throws -> Bool {
         guard var room = meeting.room, let directory = meeting.audioDirectory, meeting.endedAt != nil else { return false }
-        let file = try AudioStorage.url(forRelativePath: directory).appending(path: RoomRecording.filename)
         while permitted() && !Task.isCancelled {
             switch room.stage {
             case .speech:
+                let file = try AudioStorage.url(forRelativePath: directory).appending(path: RoomRecording.filename)
                 room.issue = nil
                 status("Transcribing on iPhone…")
                 let requested = room.language.map { Locale(identifier: $0) } ?? .current

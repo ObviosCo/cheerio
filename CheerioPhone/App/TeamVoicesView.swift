@@ -3,6 +3,28 @@ import CheerioKit
 import SwiftData
 import SwiftUI
 
+/// Only the dedicated voice recorder writes here. Also clean up after a forced exit.
+enum EnrollmentScratch {
+    static let directory = URL.temporaryDirectory.appending(path: "CheerioVoiceTakes", directoryHint: .isDirectory)
+
+    static func create() throws -> URL {
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.complete])
+        return directory.appending(path: UUID().uuidString + ".wav")
+    }
+
+    static func clean() throws {
+        guard FileManager.default.fileExists(atPath: directory.path) else { return }
+        for item in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isRegularFileKey])
+        where item.pathExtension == "wav" && UUID(uuidString: item.deletingPathExtension().lastPathComponent) != nil {
+            if try item.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true {
+                try FileManager.default.removeItem(at: item)
+            }
+        }
+    }
+}
+
 struct TeamVoicesView: View {
     @Environment(MeetingSyncController.self) private var sync
     @Environment(CaptureSession.self) private var capture
@@ -17,6 +39,7 @@ struct TeamVoicesView: View {
     @State private var warning: String?
     @State private var consent = false
     @State private var withdraw = false
+    @State private var removal: EnrolledSpeaker?
 
     private var team: String { sync.account?.team ?? "" }
     private var canSend: Bool { sync.idle && !sync.busy && !sync.needsSignIn }
@@ -67,8 +90,8 @@ struct TeamVoicesView: View {
                     LabeledContent(voice.name) {
                         if voice.mine {
                             Text("You")
-                        } else if references.contains(where: { $0.audioPath == TeamSample.path(voice.id) }) {
-                            Text("On iPhone")
+                        } else if let reference = references.first(where: { $0.audioPath == TeamSample.path(voice.id) }) {
+                            Button("Remove from iPhone") { removal = reference }
                         } else {
                             Button("Download") { Task { await sync.use(voice) } }
                         }
@@ -88,6 +111,24 @@ struct TeamVoicesView: View {
             if recorder != nil || player != nil { clean() }
         }
         .onDisappear { clean() }
+        .confirmationDialog(
+            "Remove this downloaded voice?",
+            isPresented: Binding(
+                get: { removal != nil }, set: { if !$0 { removal = nil } }
+            ), titleVisibility: .visible, presenting: removal
+        ) { reference in
+            Button("Remove from iPhone", role: .destructive) {
+                guard canSend, TeamSample.id(for: reference.audioPath) != nil, !reference.isMe else { return }
+                do {
+                    try AudioStorage.removeFile(atRelativePath: reference.audioPath)
+                    capture.voiceSelection.remove(reference.name)
+                    capture.context.delete(reference)
+                    try capture.context.save()
+                } catch { warning = "Couldn’t remove the reference. Try again." }
+            }
+        } message: { _ in
+            Text("Past transcripts and the team’s shared sample stay in place.")
+        }
         .task {
             name = sync.account?.name ?? ""
             await refresh()
@@ -133,10 +174,10 @@ struct TeamVoicesView: View {
             return
         }
         guard canSend, phase == .active, !Task.isCancelled else { return }
-        let url = URL.temporaryDirectory.appending(path: "cheerio-take-\(UUID()).wav")
-        take = url
-        capture.state = .enrolling
         do {
+            let url = try EnrollmentScratch.create()
+            take = url
+            capture.state = .enrolling
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.record)
             try session.setActive(true)
@@ -201,7 +242,11 @@ struct TeamVoicesView: View {
             capture.state = .idle
             deactivate()
         }
-        if let take { try? FileManager.default.removeItem(at: take) }
+        if let take {
+            do { try FileManager.default.removeItem(at: take) } catch {
+                warning = "Couldn’t remove the temporary sample. Cheerio will retry on launch."
+            }
+        }
         take = nil
         seconds = 0
         meter = 0

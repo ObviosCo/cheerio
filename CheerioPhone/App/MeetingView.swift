@@ -83,7 +83,9 @@ struct MeetingView: View {
                     }.accessibilityLabel("Meeting options")
                 }
             }
-            .safeAreaInset(edge: .bottom) { playback }
+            .safeAreaInset(edge: .bottom) {
+                if capture.active != nil { ReturnToRecording().padding() } else { playback }
+            }
             .sheet(isPresented: $edit) { EditNote(meeting: meeting) }
             .sheet(isPresented: $server) { NavigationStack { ServerView() }.presentationDragIndicator(.visible) }
             .alert("Correct speaker", isPresented: Binding(get: { speaker != nil }, set: { if !$0 { speaker = nil } })) {
@@ -118,6 +120,7 @@ struct MeetingView: View {
                 player?.stop()
                 playing = false
                 player = nil
+                guard capture.active == nil else { return }
                 if let file = MeetingAudioPlayback.channelFileURLs(for: meeting).first {
                     player = try? AVAudioPlayer(contentsOf: file)
                 }
@@ -126,11 +129,12 @@ struct MeetingView: View {
                     if let player, playing {
                         playhead = player.currentTime
                         playing = player.isPlaying
+                        if !playing { releasePlayback() }
                     }
                 }
             }
             .onDisappear {
-                player?.stop()
+                releasePlayback()
                 capture.save()
             }
         }
@@ -208,8 +212,7 @@ struct MeetingView: View {
             HStack {
                 Button(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill") {
                     if playing {
-                        player.pause()
-                        playing = false
+                        releasePlayback()
                     } else {
                         seek(playhead)
                     }
@@ -229,6 +232,13 @@ struct MeetingView: View {
         } else {
             Text("Audio unavailable on this iPhone").font(.footnote).foregroundStyle(.secondary).padding()
         }
+    }
+
+    private func releasePlayback() {
+        player?.pause()
+        playing = false
+        guard player != nil, capture.state == .idle else { return }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     private func seek(_ position: Double) {

@@ -94,6 +94,7 @@ final class CaptureSession {
                 Task { await ActivityDisplay.end(id: id) }
             }
             recover()
+            do { try EnrollmentScratch.clean() } catch { problem = "Couldn’t finish removing a temporary voice sample." }
             do { try AudioOrphanSweep.sweep(context: context) } catch { problem = "Couldn’t finish cleaning up deleted recordings." }
         }
         foreground()
@@ -151,6 +152,8 @@ final class CaptureSession {
             state = .recovering
             sessionToken = UUID().uuidString
             page = .recorder
+            // Even unreadable audio must never turn a recovered draft into an automatic upload.
+            timeline.recovered = true
             if let file = audioURL, FileManager.default.fileExists(atPath: file.path) {
                 timeline.frames = try RoomAudioWriter.recover(file)
             }
@@ -440,7 +443,7 @@ final class CaptureSession {
     func runNext() {
         guard state == .idle, processing == nil, Date.now >= retryDate, !underPressure,
             UIApplication.shared.applicationState == .active,
-            let next = try? Meeting.awaitingProcessing(in: context).first(where: { $0.roomJournal != nil })
+            let next = try? Meeting.awaitingProcessing(in: context).first(where: { $0.room != nil && $0.audioDirectory != nil })
         else { return }
         processing = next
         processTask = Task {
