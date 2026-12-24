@@ -193,9 +193,7 @@ extension ActionItem {
     /// as a whole ("the team", "we") names nobody: a group commitment is not the
     /// owner's to hand to an agent.
     private static func resolveOwner(_ raw: String, ownerNames: Set<String>) -> (name: String?, isOwner: Bool) {
-        // The model decorates labels — "[Me]", "Carter:", "(me)" — and the decoration
-        // is never part of the name.
-        let name = raw.trimmingCharacters(in: decoration)
+        let name = undecorated(raw)
         let key = name.lowercased()
 
         // Sorted so two enrolled names differing only in case resolve the same way
@@ -208,6 +206,15 @@ extension ActionItem {
         if ownerFirstPerson.contains(key) { return (nil, true) }
         if name.isEmpty || nobody.contains(key) { return (nil, false) }
         return (name, false)
+    }
+
+    /// The name inside a label. The model decorates labels — "[Me]", "Carter:",
+    /// "(me)" — and the decoration is never part of the name. A closing bracket that
+    /// belongs to the name, as in "Casey (me)", stays.
+    static func undecorated(_ raw: String) -> String {
+        let name = raw.trimmingCharacters(in: decoration)
+        let isOpen = name.filter { $0 == "(" }.count > name.filter { $0 == ")" }.count
+        return isOpen && raw.contains(name + ")") ? name + ")" : name
     }
 
     /// The dedupe key: case, spacing, and trailing punctuation are all things the model
@@ -243,7 +250,7 @@ extension ActionItem {
     }
 
     private static let decoration = CharacterSet(charactersIn: " \t\n[](){}<>:;,.!?*\"'-")
-    private static let ownerFirstPerson: Set<String> = ["me", "i", "my", "myself", "self", "user", "the user", "owner"]
+    static let ownerFirstPerson: Set<String> = ["me", "i", "my", "myself", "self", "user", "the user", "owner"]
 
     fileprivate static func reconcile(
         _ items: [ActionItem], ownerNames: Set<String>, meetingHasOwnerLines: Bool

@@ -58,11 +58,11 @@ public enum SharedPeople {
     public static func label(
         _ name: String, for speaker: EnrolledSpeaker?, isMe: Bool, among speakers: [EnrolledSpeaker], ownNames: [String] = []
     ) -> String {
-        var taken = Set(["me", "them", "room", "you"])
-        for other in speakers where other !== speaker { taken.formUnion(other.allNames.map { $0.lowercased() }) }
-        if !isMe { taken.formUnion(ownNames.map { $0.lowercased() }) }
+        var taken = ActionItem.ownerFirstPerson.union(["them", "room", "you"])
+        for other in speakers where other !== speaker { taken.formUnion(other.allNames.map(key)) }
+        if !isMe { taken.formUnion(ownNames.map(key)) }
         func free(_ label: String) -> Bool {
-            !taken.contains(label.lowercased()) && !TranscriptSegment.isDiarizerGeneratedLabel(label)
+            !taken.contains(key(label)) && !TranscriptSegment.isDiarizerGeneratedLabel(label)
         }
         if free(name) { return name }
         let suffix = isMe ? "me" : "team"
@@ -75,13 +75,18 @@ public enum SharedPeople {
         return label
     }
 
+    /// What makes two names the same here. Matches how action items find their
+    /// owner, so "[Owner]" can't pass for "Owner".
+    private static func key(_ name: String) -> String { ActionItem.undecorated(name).lowercased() }
+
     /// The name to save for a voice recorded on this device. Changes it only if a
-    /// voice from the server already has that name here.
+    /// voice from the server already has that name here. The new name is unlike any
+    /// other voice's, except the one it replaces as you.
     public static func localName(_ name: String, isMe: Bool, among speakers: [EnrolledSpeaker]) -> String {
-        let fromServer = speakers.filter { ($0.isLinkedToServer || $0.isTeamSample) && !(isMe && $0.isMe) }
-        let used = fromServer.flatMap(\.allNames)
-        guard used.contains(where: { $0.lowercased() == name.lowercased() }) else { return name }
-        return label(name, for: nil, isMe: isMe, among: fromServer)
+        let others = speakers.filter { !(isMe && $0.isMe) }
+        let used = others.filter { $0.isLinkedToServer || $0.isTeamSample }.flatMap(\.allNames)
+        guard used.contains(where: { key($0) == key(name) }) else { return name }
+        return label(name, for: nil, isMe: isMe, among: others)
     }
 
     /// What each shared person is called here before checking this device's own
@@ -90,10 +95,10 @@ public enum SharedPeople {
     public static func names(people: [SharedPerson], guests: [SharedGuest]) -> [UUID: String] {
         let everyone =
             people.filter { !$0.mine }.map { ($0.id, $0.name) } + guests.filter { $0.personId == nil }.map { ($0.id, $0.name) }
-        let counts = Dictionary(everyone.map { ($0.1.lowercased(), 1) }, uniquingKeysWith: +)
+        let counts = Dictionary(everyone.map { (key($0.1), 1) }, uniquingKeysWith: +)
         var names: [UUID: String] = [:]
         for (id, name) in everyone {
-            names[id] = counts[name.lowercased()] == 1 ? name : "\(name) (\(id.uuidString.prefix(4)))"
+            names[id] = counts[key(name)] == 1 ? name : "\(name) (\(id.uuidString.prefix(4)))"
         }
         for person in people where person.mine { names[person.id] = person.name }
         return names

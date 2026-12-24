@@ -46,16 +46,34 @@ import Testing
     }
 
     @Test func namesThatMeanAChannelOrAnUnknownVoiceGetASuffix() {
-        for name in ["Me", "them", "Room", "Speaker 2"] {
+        for name in ["Me", "them", "Room", "Speaker 2", "Owner", "User", "I", "[Owner]"] {
             #expect(SharedPeople.label(name, for: nil, isMe: false, among: []) == "\(name) (team)")
         }
         #expect(SharedPeople.label("Casey", for: nil, isMe: false, among: [], ownNames: ["Casey"]) == "Casey (team)")
         #expect(SharedPeople.label("Casey", for: nil, isMe: true, among: [], ownNames: ["Casey"]) == "Casey")
     }
 
+    @Test func aLabelledNameStillDecidesWhoOwnsAnActionItem() {
+        let owners: Set<String> = ["Casey (me)"]
+        for owner in ["Casey (me)", "[Casey (me)]", "Casey (me):"] {
+            let draft = ActionItemDraft(task: "Send the notes", owner: owner, disposition: .actionable)
+            #expect(ActionItem.resolved(from: [draft], ownerNames: owners).map(\.disposition) == [.actionable])
+        }
+        let guest = ActionItemDraft(task: "Send the notes", owner: "[Owner] (team)", disposition: .actionable)
+        let items = ActionItem.resolved(from: [guest], ownerNames: owners)
+        #expect(items.map(\.disposition) == [.followUp])
+        #expect(items.map(\.owner) == ["Owner] (team)"])
+    }
+
     @Test func anEnrollmentMadeLaterStaysDistinctFromAServerVoice() {
         let teammate = speaker("Casey", voice: UUID())
         #expect(SharedPeople.localName("Casey", isMe: true, among: [teammate]) == "Casey (me)")
+        // Someone else already has the next label too.
+        let guest = speaker("Casey (me)")
+        #expect(SharedPeople.localName("Casey", isMe: true, among: [teammate, guest]) == "Casey (me 2)")
+        // Unless it is the voice being replaced as you.
+        let me = speaker("Casey (me)", isMe: true)
+        #expect(SharedPeople.localName("Casey", isMe: true, among: [teammate, me]) == "Casey (me)")
         // Two local samples of one person may share a name, as before.
         #expect(SharedPeople.localName("Casey", isMe: false, among: [speaker("Casey")]) == "Casey")
     }
