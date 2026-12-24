@@ -6,7 +6,8 @@
 cheerio/
 ├── project.yml          # XcodeGen config → generates Cheerio.xcodeproj
 ├── Scripts/             # bootstrap.sh (fresh checkout → buildable), fetch-models.sh, render-appicon.swift
-├── CheerioKit/          # SwiftPM package: platform-portable core (macOS + future iOS)
+├── CheerioPhone/        # SwiftUI iPhone app, WidgetKit extension and shared intents
+├── CheerioKit/          # SwiftPM package: platform-portable core (macOS + iOS)
 │   └── Sources/CheerioKit/
 │       ├── Models/          # SwiftData models: Meeting, TranscriptSegment, EnrolledSpeaker
 │       ├── Audio/           # CAF recording, retention policy, excerpts, storage paths
@@ -23,6 +24,11 @@ cheerio/
 ```
 
 Rule: anything that could run on iOS goes in `CheerioKit`. System-audio capture is macOS-only Core Audio, so it lives in the app target.
+
+The [iPhone capture and recovery path](IPHONE.md) uses a separate session
+coordinator. Its room microphone writes a single sample clock to a checkpointed
+WAV file. The Mac retains its dual channel CAF pipeline. The targets share
+microphone capture, transcription, speaker labeling, server login and sync.
 
 ## Dependencies
 

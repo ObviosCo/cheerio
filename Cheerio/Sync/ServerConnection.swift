@@ -3,10 +3,21 @@ import CheerioKit
 import Foundation
 import Security
 
+#if os(iOS)
+    import UIKit
+#endif
+
 @MainActor
-final class ServerLogin: NSObject, ASWebAuthenticationPresentationContextProviding {
+private final class LoginPresentation: NSObject, ASWebAuthenticationPresentationContextProviding {
+    let window: ASPresentationAnchor
+    init(window: ASPresentationAnchor) { self.window = window }
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { window }
+}
+
+@MainActor
+final class ServerLogin {
     private var browser: ASWebAuthenticationSession?
-    private weak var window: NSWindow?
+    private var presentation: LoginPresentation?
     private var waiting: CheckedContinuation<URL, Error>?
 
     private func complete(_ url: URL?, state: String) {
@@ -14,6 +25,7 @@ final class ServerLogin: NSObject, ASWebAuthenticationPresentationContextProvidi
         self.waiting = nil
         activeState = nil
         browser = nil
+        presentation = nil
         if let url {
             waiting.resume(returning: url)
         } else {
@@ -23,15 +35,22 @@ final class ServerLogin: NSObject, ASWebAuthenticationPresentationContextProvidi
 
     private var activeState: String?
 
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        window ?? ASPresentationAnchor()
-    }
-
     func connect(_ address: String, whileIdle: () -> Bool) async throws -> ServerConnection {
         guard whileIdle() else { throw SyncError.busy }
-        window = NSApp.keyWindow
+        #if os(iOS)
+            let window =
+                UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                .first(where: { $0.activationState == .foregroundActive })?.keyWindow
+            guard let window else { throw SyncError.signIn }
+        #else
+            let window = NSApp.keyWindow ?? ASPresentationAnchor()
+        #endif
         let api = try ServerConfiguration.api(for: address)
-        let config = try await ServerConnection.discover(api)
+        #if os(iOS)
+            let config = try await ServerConnection.discover(api).forPhone()
+        #else
+            let config = try await ServerConnection.discover(api)
+        #endif
         guard whileIdle() else { throw SyncError.busy }
         let flow = ServerAuthorization()
         let start = try flow.start(config)
@@ -43,7 +62,8 @@ final class ServerLogin: NSObject, ASWebAuthenticationPresentationContextProvidi
             }
             let session = ASWebAuthenticationSession(
                 url: start, callback: .customScheme(ServerAuthorization.scheme), completionHandler: completion)
-            session.presentationContextProvider = self
+            presentation = LoginPresentation(window: window)
+            session.presentationContextProvider = presentation
             session.prefersEphemeralWebBrowserSession = true
             browser = session
             if !session.start() { complete(nil, state: flow.state) }
@@ -89,6 +109,9 @@ enum ServerKeychain {
         if status == errSecItemNotFound {
             var add = query
             add[kSecValueData as String] = data
+            #if os(iOS)
+                add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            #endif
             guard SecItemAdd(add as CFDictionary, nil) == errSecSuccess else { throw SyncError.storage }
         } else if status != errSecSuccess {
             throw SyncError.storage

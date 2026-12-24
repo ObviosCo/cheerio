@@ -5,6 +5,13 @@ public struct ServerAccount: Codable, Sendable {
     public let team: String
     public let name: String
 
+    /// Some providers fall back to an opaque identifier when a profile has no name.
+    public var displayName: String? {
+        let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, value != team, value != subject, !value.allSatisfy(\.isNumber) else { return nil }
+        return value
+    }
+
     // Identifiers are opaque. Match the server's byte comparison even when
     // two spellings would compare equal as normalized Swift strings.
     func matches(_ other: Self) -> Bool {
@@ -164,8 +171,9 @@ public struct ServerConnection: Codable, Sendable {
         return try decoder.decode(T.self, from: data)
     }
 
-    public func meetings(offset: Int) async throws -> MeetingPage {
+    public func meetings(offset: Int, query: String = "") async throws -> MeetingPage {
         var page = try dataRequest("meetings")
+        if !query.isEmpty { page.url?.append(queryItems: [URLQueryItem(name: "q", value: query)]) }
         page.url?.append(queryItems: [URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "limit", value: "30")])
         return try await json(page)
     }

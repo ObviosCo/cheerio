@@ -18,7 +18,7 @@ MeetingExport wire format. Never bundle provider credentials or sample data.
 
 Builds and runs; the package test suite passes (`cd CheerioKit && swift test` — the count moves with every PR, so this file doesn't track it). Acoustic echo cancellation and `RecordingMode` are **removed** (#167): AEC silenced a real meeting's mic channel (#159) and its benefit was never verified, so there is one recording behavior and the mic runs without voice processing. The double-transcription problem AEC was meant to fix is addressed at the transcript level instead — cross-channel bleed dedup (#168), which is what now gates closing #5.
 
-Three build warnings remain: two are `Binding<Optional<Wrapped>>` captured in a `@Sendable` closure in `Views/Binding+Presented.swift`, and one is `AVAudioInputNode.installTap` in `MicrophoneCapture`, which the macOS 27 SDK deprecates without naming a replacement. That one is on the capture path, so swapping it needs a real-meeting check, not just a green build.
+Two build warnings remain, both `Binding<Optional<Wrapped>>` captured in a `@Sendable` closure in `Views/Binding+Presented.swift`. `CheerioKit`'s `MicrophoneCapture` is shared by both apps and uses `installAudioTap`, which replaced the deprecated `installTap`. It is on the Mac capture path, so changing it needs a real-meeting check, not just a green build.
 
 Speaker differentiation *is* verified for in-person meetings: on 2026-07-31, with Jackson and Carter both enrolled, a 51s two-person recording labelled 9/9 segments correctly — including 1–2s alternating turns — against narrated ground truth. `them.caf` measured −90 dBFS (silent) for that meeting, so all of it came from Sortformer, none from the channel split.
 
@@ -27,6 +27,7 @@ Speaker differentiation *is* verified for in-person meetings: on 2026-07-31, wit
   - **FluidAudio** (Apache-2.0), in `CheerioKit`. Wraps Sortformer on Core ML/ANE for speaker diarization, because `SpeechTranscriber` has no speaker surface at all. Sortformer resolves **at most 4 speakers**.
   - **Sparkle 2** (MIT), on the app target only — declared in `project.yml`, not `Package.swift`, so both SwiftPM cache keys in CI hash `project.yml` too. Automatic updates; see `Cheerio/Updates/AppUpdater.swift` and the network bullet below.
 - `Cheerio/` — macOS app target: `MicrophoneCapture` (AVAudioEngine), `SystemAudioTap` (CATap → aggregate device → IOProc), `CaptureSession` (@Observable orchestrator), `AppUpdater` (Sparkle), SwiftUI views incl. Settings.
+- `CheerioPhone/` — iPhone app target (scheme `CheerioPhone`), its Live Activity extension and UI tests. It compiles some files from `Cheerio/` directly, so a change under `Cheerio/Sync/` or `Cheerio/Audio/` can break it. See `docs/IPHONE.md`.
 - `Cheerio/Sync/` — browser authorization, local Keychain, authenticated requests and Settings. The desktop has no command runner or MCP helper.
 - `CheerioScreenshotTests/` — a UI-testing bundle (scheme `CheerioScreenshots`) that photographs the app's screens against a seeded demo store. Run by `.github/workflows/screenshots.yml`, which captures and uploads an artifact and publishes nothing. **It is on request, not on every PR** (`workflow_dispatch`, plus one narrow automatic trigger for changes to the harness itself, so it can't rot unnoticed): a run costs ~6 minutes and its only product is the preview comment — it cannot make site imagery, because a runner's display is 1x and the site wants `-1x`/`-2x` pairs. Dispatch it against a PR's branch and the publish half finds that PR and comments on it; `.github/workflows/screenshots-publish.yml` (`workflow_run`) is what puts the captures on the orphan `screenshots` branch and into one sticky PR comment. **That split is a trust boundary — see the permissions constraint below before merging them back.** Deliberately outside the `Cheerio` scheme, so an ordinary test run never starts driving a GUI. `Scripts/screenshots/README.md` has both capture paths and what each is for. Site imagery (`site/img`) is regenerated once per release by the release checklist from a local Retina run — CI captures never could serve it (1x runner). Visual evidence on a PR is a dispatched capture preview, when someone asks for one.
 - `CheerioAccessibilityTests/` — the pass/fail sibling of the screenshot bundle (scheme `CheerioAccessibility`, issue #142): `performAccessibilityAudit` over the same seeded stores and `ScreenshotMode` launch arguments, light and dark, contrast first. Run by `.github/workflows/accessibility.yml` on the capture (`contents: read`) side of the trust boundary; a finding is a red check, like failing lint. **Dispatch-only** — a full audit is ~12 minutes, which made it CI's most expensive job when it ran per-PR; dispatch it before merging anything that moves a colour, token or layout, and before cutting a release. Between dispatches a contrast regression can land unnoticed, which is the accepted cost. Deliberately a separate target and workflow so a red audit can never stop screenshots from being captured or published. Exemptions need a written justification and a tracking issue, same bar as declining a review comment.
@@ -48,8 +49,8 @@ self-containment, so change both together:
 
 ```sh
 ./Scripts/bootstrap.sh    # only needed if Cheerio/Resources/Models or the .xcodeproj is missing
-swift format --in-place --recursive Cheerio CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests
-swift format lint --recursive --strict Cheerio CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests
+swift format --in-place --recursive Cheerio CheerioPhone CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests
+swift format lint --recursive --strict Cheerio CheerioPhone CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests
 swift test --package-path CheerioKit
 xcodegen generate         # mandatory after adding/removing files
 xcodebuild build -project Cheerio.xcodeproj -scheme Cheerio -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO -quiet
@@ -99,7 +100,7 @@ update them alongside Build whenever the commands change.
 - Two transcription engines (mic/system) for the Me/Them split — that's deliberate; don't merge streams. Diarization sits *on top* of them, per-channel, to tell people apart within one channel.
 - Swift 6, strict concurrency complete. SwiftData for storage. MIT licensed.
 - Formatting is enforced in CI: `swift format lint --strict` with the repo's `.swift-format`
-  config. Run `swift format --in-place --recursive Cheerio CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests`
+  config. Run `swift format --in-place --recursive Cheerio CheerioPhone CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests`
   before pushing. Public app CI runs unsigned. Tags identify versions.
   A maintainer separately dispatches and approves the private signing workflow
   for the reviewed commit. Keep all Apple and Sparkle signing material out of

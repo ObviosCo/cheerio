@@ -41,6 +41,13 @@ public final class Meeting {
     public var actionItems: [ActionItem] = []
     /// Path to the recorded audio files, relative to Application Support. Nil once purged.
     public var audioDirectory: String?
+    /// A nil journal preserves existing Mac and imported meeting behavior.
+    public var roomJournal: Data?
+
+    public var room: RoomRecording? {
+        get { roomJournal.flatMap { try? JSONDecoder().decode(RoomRecording.self, from: $0) } }
+        set { roomJournal = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
     /// Which enrolled voices were in this meeting, by name.
     ///
     /// Nil means nobody has said, which is not the same as `[]` — an empty roster is
@@ -244,6 +251,7 @@ public final class Meeting {
     /// Only an actual stop tells the reader how long recording lasted.
     public var recordedDuration: TimeInterval? {
         guard let endedAt, !wasAbandoned else { return nil }
+        if let room { return room.seconds }
         return endedAt.timeIntervalSince(startedAt)
     }
 
@@ -335,7 +343,7 @@ public final class TranscriptSegment {
     /// Who to show as the speaker: the diarized label if we have one, otherwise the
     /// capture channel.
     public var displayLabel: String {
-        speakerLabel ?? (channel == .me ? "Me" : "Them")
+        speakerLabel ?? (meeting?.roomJournal != nil ? "Room" : channel == .me ? "Me" : "Them")
     }
 
     public init(channel: SpeakerChannel, text: String, startTime: TimeInterval, endTime: TimeInterval) {
@@ -511,7 +519,7 @@ extension Meeting {
         let summaries = speakerSummaries
         speakerSlotAssigner.reconcile(liveIDs: Set(summaries.map(\.id)))
         for summary in summaries {
-            let isYou = summary.label == "Me" || ownerNames.contains(summary.label)
+            let isYou = (roomJournal == nil && summary.label == "Me") || ownerNames.contains(summary.label)
             speakerSlotAssigner.slot(for: summary.id, isYou: isYou)
         }
         return speakerSlotAssigner.assignments
@@ -699,6 +707,12 @@ extension Meeting {
     /// testimony about the voice, which outranks the detector the same way it
     /// outranks the channel.
     public static func isOwnerAttributed(_ segment: TranscriptSegment, ownerNames: Set<String>) -> Bool {
+        if segment.meeting?.roomJournal != nil {
+            guard let label = segment.speakerLabel, !TranscriptSegment.isDiarizerGeneratedLabel(label),
+                segment.isSpeakerLabelConfirmed || segment.isSpeakerLabelManual
+            else { return false }
+            return ownerNames.contains(label)
+        }
         if let label = segment.speakerLabel {
             if ownerNames.contains(label) { return true }
             // A human named this line: whoever they named, it isn't the owner (that

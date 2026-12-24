@@ -1,0 +1,136 @@
+import ActivityKit
+import CheerioKit
+import SwiftUI
+
+struct PhoneSettings: View {
+    @Environment(CaptureSession.self) private var capture
+    @Environment(MeetingSyncController.self) private var sync
+    @Environment(\.openURL) private var openURL
+    @AppStorage(AudioRetention.defaultsKey) private var days = AudioRetention.default.rawValue
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Recording") {
+                    SpeechSetup()
+                    LabeledContent("Live Activities", value: ActivityAuthorizationInfo().areActivitiesEnabled ? "Allowed" : "Off")
+                    Button("iPhone settings", systemImage: "gear") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    }
+                }
+                Section {
+                    Picker("Keep meeting audio", selection: $days) {
+                        ForEach(AudioRetention.allCases) { option in Text(option.label).tag(option.rawValue) }
+                    }
+                } footer: {
+                    Text(
+                        "Applies to existing recordings too. Expired audio is removed when Cheerio runs. Playback and transcription retries then become unavailable. Notes and transcripts stay on this iPhone."
+                    )
+                }
+                Section {
+                    NavigationLink {
+                        ServerView()
+                    } label: {
+                        LabeledContent("Cheerio Server", value: sync.account == nil ? "Connect" : sync.serverHost)
+                    }
+                } footer: {
+                    if sync.account == nil {
+                        Text("Connect to sync new meetings and browse your private library.")
+                    } else {
+                        Text(sync.enabled ? "Automatic sync is on." : "Automatic sync is off.")
+                    }
+                }
+            }
+            .navigationTitle("Settings")
+            .safeAreaInset(edge: .bottom) {
+                if capture.active != nil { ReturnToRecording().padding() }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button("Meetings", systemImage: "chevron.left") { capture.page = .library } }
+                ToolbarItem(placement: .topBarTrailing) { Button("Recorder", systemImage: "waveform") { capture.openRecorder() } }
+            }
+        }
+    }
+}
+
+struct ServerView: View {
+    @Environment(CaptureSession.self) private var capture
+    @Environment(MeetingSyncController.self) private var sync
+    @State private var address = ""
+    @State private var syncOnConnect = true
+    @State private var disconnect = false
+    private var trimmedAddress: String { address.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var automaticSync: Binding<Bool> {
+        guard sync.account != nil else { return $syncOnConnect }
+        return Binding(get: { sync.enabled }, set: { sync.setEnabled($0) })
+    }
+
+    var body: some View {
+        Form {
+            if !sync.idle { Text("Server actions are available after recording and processing finish.") }
+            if sync.busy { ProgressView() }
+            if let issue = sync.issue { Text(issue).font(.subheadline).foregroundStyle(.secondary) }
+            Group {
+                if let account = sync.account {
+                    Section {
+                        LabeledContent("Server", value: sync.serverHost).textSelection(.enabled)
+                        if let name = account.displayName { LabeledContent("Signed in as", value: name) }
+                        if sync.needsSignIn { Button("Sign in again") { Task { await sync.renew() } } }
+                    }
+                } else if sync.needsUnlock {
+                    Button("Retry Keychain") { sync.restore() }
+                } else if !sync.needsCleanup {
+                    Section("Server address") {
+                        TextField("https://your-server.example", text: $address)
+                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
+                }
+                if !sync.needsUnlock && !sync.needsCleanup {
+                    Section {
+                        Toggle("Automatic sync", isOn: automaticSync)
+                            .disabled(sync.needsSignIn && !sync.enabled)
+                        if !sync.ledger.pending.isEmpty {
+                            Button("Retry pending uploads (\(sync.ledger.pending.count))") { Task { await sync.retry() } }
+                                .disabled(sync.needsSignIn)
+                        }
+                    } footer: {
+                        if automaticSync.wrappedValue {
+                            Text(
+                                "Save notes, names, transcripts and follow-ups from new meetings to your private library. Audio stays on this iPhone."
+                            )
+                            if !sync.ledger.pending.isEmpty {
+                                Text("Turning this off cancels pending uploads.")
+                            }
+                        } else {
+                            Text("Upload individual meetings from their notes. Existing server copies stay in your library.")
+                        }
+                    }
+                }
+                if sync.account != nil {
+                    NavigationLink("Team voices") { TeamVoicesView() }.disabled(sync.needsSignIn)
+                }
+                if sync.account == nil && !sync.needsUnlock && !sync.needsCleanup {
+                    Button("Sign in with browser") {
+                        Task { await sync.signIn(address: trimmedAddress, automaticSync: syncOnConnect) }
+                    }.disabled(trimmedAddress.isEmpty)
+                } else {
+                    Button(sync.needsCleanup ? "Finish disconnecting" : "Disconnect", role: .destructive) { disconnect = true }
+                }
+            }.disabled(sync.busy || !sync.idle)
+        }
+        .navigationTitle("Cheerio Server")
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Disconnect from Cheerio Server?", isPresented: $disconnect, titleVisibility: .visible) {
+            Button("Disconnect", role: .destructive) {
+                sync.disconnect()
+                syncOnConnect = true
+                capture.voiceSelection.removeAll()
+            }
+        } message: {
+            Text(
+                "Clears sign-in, pending uploads and downloaded team voices. Local meetings, server copies and voice samples you shared remain. Withdraw a shared voice before disconnecting to stop future downloads."
+            )
+        }
+    }
+}

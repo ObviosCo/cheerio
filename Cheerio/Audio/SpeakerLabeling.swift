@@ -48,7 +48,8 @@ enum SpeakerLabeling {
         var labelledAnything = false
         var foundRecordings = false
         for channel in [SpeakerChannel.me, .them] {
-            let audioFile = directory.appending(path: "\(channel.rawValue).caf")
+            let audioFile = directory.appending(
+                path: meeting.roomJournal != nil && channel == .me ? RoomRecording.filename : "\(channel.rawValue).caf")
             guard FileManager.default.fileExists(atPath: audioFile.path) else { continue }
             foundRecordings = true
 

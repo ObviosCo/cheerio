@@ -40,11 +40,11 @@ let navyTop = srgb(0x35496B), navyBottom = srgb(0x1E2B3F)
 let copperTop = srgb(0xD49E6C), copperBottom = srgb(0xA87040)
 let inkEdge = 0x1E2B3F as UInt32
 
-func render(pixels: Int) -> CGImage {
+func render(pixels: Int, opaque: Bool = false) -> CGImage {
     let space = CGColorSpace(name: CGColorSpace.sRGB)!
     let ctx = CGContext(data: nil, width: pixels, height: pixels,
                         bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                        bitmapInfo: (opaque ? CGImageAlphaInfo.noneSkipLast : CGImageAlphaInfo.premultipliedLast).rawValue)!
     let s = CGFloat(pixels) / 100
     ctx.scaleBy(x: s, y: s)
 
@@ -92,7 +92,17 @@ try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories:
 let slots: [(Int, Int)] = [(16, 1), (16, 2), (32, 1), (32, 2), (128, 1), (128, 2),
                            (256, 1), (256, 2), (512, 1), (512, 2)]
 
-var images: [[String: String]] = []
+// App Store Connect requires a full-bleed iOS icon without an alpha channel.
+let phone = "icon_iphone.png"
+let phoneDestination = CGImageDestinationCreateWithURL(
+    outDir.appendingPathComponent(phone) as CFURL, UTType.png.identifier as CFString, 1, nil)!
+CGImageDestinationAddImage(phoneDestination, render(pixels: 1024, opaque: true), nil)
+guard CGImageDestinationFinalize(phoneDestination) else { fatalError("failed to write iPhone icon") }
+if CommandLine.arguments.contains("--iphone-only") { exit(0) }
+
+var images: [[String: String]] = [
+    ["filename": phone, "idiom": "universal", "platform": "ios", "size": "1024x1024"]
+]
 for (points, scale) in slots {
     let px = points * scale
     let name = scale == 1 ? "icon_\(points).png" : "icon_\(points)@2x.png"

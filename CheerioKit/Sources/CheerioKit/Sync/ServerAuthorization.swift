@@ -9,7 +9,15 @@ public struct ServerConfiguration: Codable, Sendable {
     public let tokenEndpoint: URL
     public let resource: URL
     public let clientId: String
+    public let iphoneClientId: String?
     public let scope: String
+
+    /// A validated resource always uses HTTPS and the fixed /cheerio/api path.
+    public var displayHost: String {
+        guard let host = resource.host() else { return "Cheerio Server" }
+        guard let port = resource.port, port != 443 else { return host }
+        return "\(host):\(port)"
+    }
 
     init(issuer: URL, authorizationEndpoint: URL, tokenEndpoint: URL, resource: URL, clientId: String, scope: String) {
         self.issuer = issuer
@@ -17,6 +25,7 @@ public struct ServerConfiguration: Codable, Sendable {
         self.tokenEndpoint = tokenEndpoint
         self.resource = resource
         self.clientId = clientId
+        self.iphoneClientId = nil
         self.scope = scope
     }
 
@@ -26,6 +35,16 @@ public struct ServerConfiguration: Codable, Sendable {
             let origin = origin(url), ["", "/", "/cheerio", "/cheerio/"].contains(url.path(percentEncoded: true))
         else { throw SyncError.invalidServer }
         return origin.appending(path: "cheerio/api")
+    }
+
+    /// Select the separate native registration before constructing any browser or token request.
+    public func forPhone() throws -> Self {
+        guard let phone = iphoneClientId, !phone.isEmpty, phone != clientId,
+            phone.utf8.allSatisfy({ (33...126).contains($0) })
+        else { throw SyncError.phoneRegistration }
+        return Self(
+            issuer: issuer, authorizationEndpoint: authorizationEndpoint, tokenEndpoint: tokenEndpoint,
+            resource: resource, clientId: phone, scope: scope)
     }
 
     private static func origin(_ url: URL) -> URL? {
@@ -55,13 +74,18 @@ public struct ServerConfiguration: Codable, Sendable {
 }
 
 public enum SyncError: Error, Sendable, Equatable {
+    case phoneRegistration
     case invalidServer, signIn, forbidden, identityChanged, unavailable, invalidResponse, conflict, rejected, tooLarge, voice, duplicate,
         storage, busy, retrySession, voiceUnavailable, notFound
 }
 
 public struct ServerAuthorization: Sendable {
-    public static let callback = "co.obvios.cheerio:/oauth/callback"
-    public static let scheme = "co.obvios.cheerio"
+    #if os(iOS)
+        public static let scheme = "co.obvios.cheerio.ios"
+    #else
+        public static let scheme = "co.obvios.cheerio"
+    #endif
+    public static let callback = scheme + ":/oauth/callback"
     public let state: String
     public let verifier: String
 
