@@ -418,14 +418,7 @@ final class ScreenshotCaptureTests: XCTestCase {
     /// both windows sharing this process for however briefly the handoff takes,
     /// racing a screenshot against it is exactly the flakiness #63 was about.
     func testOnboardingWelcome() throws {
-        let app = launch(
-            home: try freshHome(),
-            arguments: [
-                "-SUEnableAutomaticChecks", "NO",
-                "-SUAutomaticallyUpdate", "NO",
-                "-onboardingHasCompleted", "NO",
-            ]
-        )
+        let app = try launchWalkthrough()
         // Waits for the walkthrough's own content to exist, not for the library
         // window's absence — a fixed-length probe for the latter can't tell "the
         // library window isn't coming" from "the model container is still opening
@@ -503,11 +496,23 @@ final class ScreenshotCaptureTests: XCTestCase {
         XCTAssertTrue(start.isEnabled)
     }
 
+    /// Use a separate first-run home for each walkthrough. Otherwise macOS can
+    /// restore the walkthrough over the library and Settings in later tests.
+    private func launchWalkthrough(extraArguments: [String] = []) throws -> XCUIApplication {
+        launch(
+            home: try freshHome(),
+            arguments: [
+                "-SUEnableAutomaticChecks", "NO",
+                "-SUAutomaticallyUpdate", "NO",
+                "-onboardingHasCompleted", "NO",
+            ] + extraArguments
+        )
+    }
+
     private func permissionWindow(showGuidance: Bool) throws -> XCUIElement {
-        let app = try launchSeeded(
-            Self.libraryArguments + [
+        let app = try launchWalkthrough(
+            extraArguments: [
                 "-screenshotOnboardingStep", "1",
-                "-screenshotCloseMainWindow", "YES",
                 "-screenshotPermissionGuidance", showGuidance ? "YES" : "NO",
                 "-screenshotAppearance", showGuidance ? "dark" : "light",
             ]
