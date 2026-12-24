@@ -4,15 +4,21 @@
 // Replace assistant-demo and its callback with your actual assistant client.
 import { errors } from 'oidc-provider';
 
-export function cheerio(origin, teamFor) {
+export function cheerio(origin, teamFor, { iphone = false } = {}) {
   const api = origin + '/cheerio/api';
   const mcp = origin + '/cheerio/mcp';
+  const native = [
+    ['cheerio-mac', 'co.obvios.cheerio:/oauth/callback']
+  ];
+  if (iphone) native.push(['cheerio-iphone', 'co.obvios.cheerio.ios:/oauth/callback']);
   return {
     clients: [
-      { client_id: 'cheerio-mac', application_type: 'native',
-        redirect_uris: ['co.obvios.cheerio:/oauth/callback'],
+      ...native.map(([id, callback]) => ({
+        client_id: id, application_type: 'native',
+        redirect_uris: [callback],
         token_endpoint_auth_method: 'none', response_types: ['code'],
-        grant_types: ['authorization_code', 'refresh_token'] },
+        grant_types: ['authorization_code', 'refresh_token']
+      })),
       { client_id: 'assistant-demo', application_type: 'native',
         redirect_uris: ['http://127.0.0.1:49155/callback'],
         token_endpoint_auth_method: 'none', response_types: ['code'],
@@ -24,7 +30,7 @@ export function cheerio(origin, teamFor) {
         enabled: true,
         getResourceServerInfo(ctx, resource, client) {
           let scope;
-          if (resource === api && client.clientId === 'cheerio-mac') scope = 'cheerio:sync';
+          if (resource === api && native.some(([id]) => id === client.clientId)) scope = 'cheerio:sync';
           else if (resource === mcp && client.clientId === 'assistant-demo') scope = 'cheerio:mcp';
           else throw new errors.InvalidTarget();
           return { audience: resource, scope, accessTokenFormat: 'jwt',

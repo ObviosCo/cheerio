@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,7 +43,7 @@ func TestServer(t *testing.T) {
 		}
 	}))
 	defer issuer.Close()
-	c := config{"https://meetings.example.org", issuer.URL, "mac-test", "test-team", "organization", "sync:write", "meetings:read"}
+	c := config{"https://meetings.example.org", issuer.URL, "mac-test", "test-team", "organization", "sync:write", "meetings:read", "phone-test"}
 	ctx := oidc.ClientContext(t.Context(), issuer.Client())
 	provider, err := oidc.NewProvider(ctx, c.issuer)
 	if err != nil {
@@ -111,11 +112,17 @@ func TestServer(t *testing.T) {
 		}
 		return tok
 	}
+	native := sign("owner", c.team, c.client, "api", c.syncScope, "at+jwt")
+	phone := sign("owner", c.team, c.iphoneClient, "api", c.syncScope, "at+jwt")
 	call := func(method, path, token, body string, want int) string {
 		t.Helper()
 		req := httptest.NewRequestWithContext(ctx, method, c.origin+path, strings.NewReader(body))
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		if strings.HasPrefix(path, base+"api/") && (token == phone || token == native) {
+			req.Header.Set("X-Cheerio-Subject", "owner")
+			req.Header.Set("X-Cheerio-Team", c.team)
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "application/json, text/event-stream")
@@ -130,12 +137,39 @@ func TestServer(t *testing.T) {
 	if !strings.Contains(call("GET", base+"api/config", "", "", 200), "mac-test") || !strings.Contains(call("GET", metadataPath, "", "", 200), "meetings:read") {
 		t.Fatal("metadata")
 	}
-	native := sign("owner", c.team, c.client, "api", c.syncScope, "at+jwt")
 	reader := sign("owner", c.team, "assistant", "mcp", c.readScope, "at+jwt")
 	for _, raw := range []string{"", reader, sign("owner", "wrong", c.client, "api", c.syncScope, "at+jwt"), sign("owner", c.team, "other", "api", c.syncScope, "at+jwt"), sign("owner", c.team, c.client, "api", c.syncScope, "JWT"), sign("owner", c.team, c.client, "api", c.readScope, "at+jwt")} {
 		call("GET", base+"api/me", raw, "", 401)
 	}
 	call("GET", base+"api/me", native, "", 200)
+	if !strings.Contains(call("GET", base+"api/config", "", "", 200), `"iphoneClientId":"phone-test"`) {
+		t.Fatal("missing phone registration")
+	}
+	if call("GET", base+"api/me", phone, "", 200) != call("GET", base+"api/me", native, "", 200) {
+		t.Fatal("different identity across clients")
+	}
+	t.Run("MacOnly", func(t *testing.T) {
+		legacy := c
+		legacy.iphoneClient = ""
+		h, err := routes(legacy, provider, repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc := httptest.NewRecorder()
+		h.ServeHTTP(doc, httptest.NewRequest(http.MethodGet, c.origin+base+"api/config", nil))
+		if doc.Code != 200 || strings.Contains(doc.Body.String(), "iphoneClientId") || !strings.Contains(doc.Body.String(), "mac-test") {
+			t.Fatal("unexpected Mac-only configuration")
+		}
+		for token, want := range map[string]int{native: 200, phone: 401} {
+			req := httptest.NewRequest(http.MethodGet, c.origin+base+"api/me", nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != want {
+				t.Errorf("unexpected Mac-only status %d, want %d", rec.Code, want)
+			}
+		}
+	})
 	t.Run("BearerScheme", func(t *testing.T) {
 		for _, prefix := range []string{"bearer ", "BEARER ", "Bearer   "} {
 			req := httptest.NewRequestWithContext(ctx, "GET", c.origin+base+"api/me", nil)
@@ -185,7 +219,14 @@ func TestServer(t *testing.T) {
 		id := "17F0DBCE-1500-4839-90C3-DF505326A239"
 		path := base + "api/meetings/" + id
 		data := `{"version":0,"meeting":{"uuid":"` + id + `","title":"Synthetic session","startedAt":"2026-01-01T00:00:00Z","endedAt":"2026-01-01T00:29:00Z","kind":"meeting","segments":[],"actionItems":[],"roughNotes":"Only for the owner"}}`
-		call("PUT", path, native, data, 200)
+		saved := call("PUT", path, phone, data, 200)
+		if call("GET", path, native, "", 200) != saved || call("PUT", path, phone, data, 200) != saved {
+			t.Fatal("phone retry or Mac readback changed the export")
+		}
+		if !strings.Contains(call("GET", base+"api/meetings?q=Synthetic&offset=0&limit=30", native, "", 200), "Synthetic session") {
+			t.Fatal("Mac search missed the phone export")
+		}
+		call("PUT", path, native, strings.Replace(data, "Synthetic session", "Stale edit", 1), 409)
 		call("GET", path, sign("another", c.team, c.client, "api", c.syncScope, "at+jwt"), "", 404)
 		msg := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_cheerio_meeting","arguments":{"uuid":"` + id + `"}}}`
 		if !strings.Contains(call("POST", base+"mcp", reader, msg, 200), "Only for the owner") {
@@ -194,6 +235,23 @@ func TestServer(t *testing.T) {
 		if strings.Contains(call("POST", base+"mcp", sign("another", c.team, "assistant", "mcp", c.readScope, "at+jwt"), msg, 200), "Only for the owner") {
 			t.Fatal("disclosed export")
 		}
+	})
+	t.Run("PhoneTeamVoice", func(t *testing.T) {
+		pcm := make([]byte, 5*store.PCMBytesPerSecond)
+		body := `{"name":"Sample","consent":true,"pcm":"` + base64.StdEncoding.EncodeToString(pcm) + `"}`
+		path := base + "api/voices/"
+		call("PUT", path+"me", phone, strings.Replace(body, "true", "false", 1), 400)
+		var voice store.Voice
+		if err := json.Unmarshal([]byte(call("PUT", path+"me", phone, body, 200)), &voice); err != nil || voice.ID == "" {
+			t.Fatal("invalid voice confirmation")
+		}
+		peer := sign("another", c.team, c.client, "api", c.syncScope, "at+jwt")
+		if got := call("GET", path+voice.ID, peer, "", 200); got != string(pcm) {
+			t.Fatal("teammate downloaded different audio")
+		}
+		call("GET", path+voice.ID, sign("another", "other", c.iphoneClient, "api", c.syncScope, "at+jwt"), "", 401)
+		call("DELETE", path+"me", phone, "", 204)
+		call("GET", path+voice.ID, peer, "", 404)
 	})
 }
 
@@ -234,7 +292,14 @@ func TestShutdownCancelsOutstandingRequest(t *testing.T) {
 }
 
 func TestInvalidOptions(t *testing.T) {
-	c := config{"https://demo.test", "https://issuer.test", "client", "team", "team", "sync", "read"}
+	c := config{"https://demo.test", "https://issuer.test", "client", "team", "team", "sync", "read", ""}
+	for _, id := range []string{c.client, "bad id", "bad\n", "hidden\x00", "phone🎤"} {
+		bad := c
+		bad.iphoneClient = id
+		if bad.valid() {
+			t.Errorf("accepted invalid iPhone registration %q", id)
+		}
+	}
 	if !c.valid() {
 		t.Fatal("valid config rejected")
 	}
