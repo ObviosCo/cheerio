@@ -19,6 +19,7 @@ services:
       TEAM_ID: ${TEAM_ID:?Set the team ID}
       TEAM_CLAIM: ${TEAM_CLAIM:-team}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-cheerio-mac}
+      OIDC_IPHONE_CLIENT_ID: ${OIDC_IPHONE_CLIENT_ID:-}
       SYNC_SCOPE: ${SYNC_SCOPE:-cheerio:sync}
       MCP_SCOPE: ${MCP_SCOPE:-cheerio:mcp}
       DATABASE_URL_FILE: /run/secrets/database_url

@@ -20,6 +20,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  server-contract:
+    name: Server contract
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - run: go test ./... && go vet ./...
+
   lint:
     name: Lint
     runs-on: xcode-27
@@ -59,6 +74,10 @@ jobs:
 
       - name: Run tests
         run: swift test --package-path CheerioKit
+
+      - name: Build CheerioKit for iPhone
+        working-directory: CheerioKit
+        run: xcodebuild build -scheme CheerioKit -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet
 
   build:
     name: Build app

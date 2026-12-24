@@ -42,7 +42,7 @@ func TestServer(t *testing.T) {
 		}
 	}))
 	defer issuer.Close()
-	c := config{"https://meetings.example.org", issuer.URL, "mac-test", "test-team", "organization", "sync:write", "meetings:read"}
+	c := config{"https://meetings.example.org", issuer.URL, "mac-test", "test-team", "organization", "sync:write", "meetings:read", "phone-test"}
 	ctx := oidc.ClientContext(t.Context(), issuer.Client())
 	provider, err := oidc.NewProvider(ctx, c.issuer)
 	if err != nil {
@@ -136,6 +136,13 @@ func TestServer(t *testing.T) {
 		call("GET", base+"api/me", raw, "", 401)
 	}
 	call("GET", base+"api/me", native, "", 200)
+	if !strings.Contains(call("GET", base+"api/config", "", "", 200), `"iphoneClientId":"phone-test"`) {
+		t.Fatal("missing phone registration")
+	}
+	phone := sign("owner", c.team, c.iphoneClient, "api", c.syncScope, "at+jwt")
+	if call("GET", base+"api/me", phone, "", 200) != call("GET", base+"api/me", native, "", 200) {
+		t.Fatal("different identity across clients")
+	}
 	t.Run("BearerScheme", func(t *testing.T) {
 		for _, prefix := range []string{"bearer ", "BEARER ", "Bearer   "} {
 			req := httptest.NewRequestWithContext(ctx, "GET", c.origin+base+"api/me", nil)
@@ -234,7 +241,12 @@ func TestShutdownCancelsOutstandingRequest(t *testing.T) {
 }
 
 func TestInvalidOptions(t *testing.T) {
-	c := config{"https://demo.test", "https://issuer.test", "client", "team", "team", "sync", "read"}
+	c := config{"https://demo.test", "https://issuer.test", "client", "team", "team", "sync", "read", ""}
+	duplicate := c
+	duplicate.iphoneClient = c.client
+	if duplicate.valid() {
+		t.Fatal("phone needs a separate client")
+	}
 	if !c.valid() {
 		t.Fatal("valid config rejected")
 	}

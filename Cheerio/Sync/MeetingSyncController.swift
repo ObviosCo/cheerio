@@ -85,7 +85,7 @@ final class MeetingSyncController {
             let data = try JSONEncoder().encode(saved)
             UserDefaults.standard.set(data, forKey: Self.ledgerKey)
         } catch {
-            status = "Couldn’t save the sync queue. Your meetings remain on this Mac."
+            status = "Couldn’t save the sync queue. Your meetings remain on this device."
         }
     }
 
@@ -178,7 +178,7 @@ final class MeetingSyncController {
         if cleaned {
             defaults.removeObject(forKey: Self.cleanupKey)
             needsCleanup = false
-            status = "Disconnected. Your meetings remain on this Mac and on the server."
+            status = "Disconnected. Your meetings remain on this device and on the server."
         } else {
             status = "Sync is off. Some connection data could not be removed. Finish disconnecting to try again."
         }
@@ -226,6 +226,8 @@ final class MeetingSyncController {
         }
         status =
             switch error {
+            case SyncError.phoneRegistration:
+                "This server needs an iPhone sign-in registration. Ask its operator to configure OIDC_IPHONE_CLIENT_ID."
             case SyncError.invalidServer: "Check your HTTPS server address and its sign-in settings."
             case SyncError.signIn: connection == nil ? "Sign-in didn’t complete. Try again." : "Session expired. Sign in again to resume."
             case SyncError.retrySession:
@@ -235,10 +237,10 @@ final class MeetingSyncController {
             case SyncError.notFound: "The server couldn’t find the requested item. Refresh the list or check the server settings."
             case SyncError.forbidden: "Access denied. Check your permissions with the server operator."
             case SyncError.identityChanged: "Account or team changed. Sign in with the original account or disconnect to switch."
-            case SyncError.duplicate: "This Mac already has that meeting. Download a separate copy to compare."
+            case SyncError.duplicate: "This device already has that meeting. Download a separate copy to compare."
             case SyncError.conflict: "The server has a different version. Download a separate copy to compare. Both versions are intact."
             case SyncError.rejected: "The server rejected the upload. Review the selected item before trying again."
-            case SyncError.tooLarge: "The meeting exceeds the server’s size limit. It remains on this Mac."
+            case SyncError.tooLarge: "The meeting exceeds the server’s size limit. It remains on this device."
             case SyncError.voice: "Record a clear sample lasting 5–60 seconds."
             case SyncError.storage where pendingRotation != nil:
                 "Sync paused. Unlock your Keychain and retry to save the renewed sign-in. Quitting may require signing in again."
@@ -305,9 +307,9 @@ final class MeetingSyncController {
         }
     }
 
-    func refresh(_ start: Int = 0) async {
+    func refresh(_ start: Int = 0, query: String = "") async {
         await perform { client in
-            page = try await client.meetings(offset: start)
+            page = try await client.meetings(offset: start, query: query)
             offset = start
             return "Server history refreshed."
         }

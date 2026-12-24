@@ -3,10 +3,14 @@ import CheerioKit
 import Foundation
 import Security
 
+#if os(iOS)
+    import UIKit
+#endif
+
 @MainActor
 final class ServerLogin: NSObject, ASWebAuthenticationPresentationContextProviding {
     private var browser: ASWebAuthenticationSession?
-    private weak var window: NSWindow?
+    private weak var window: ASPresentationAnchor?
     private var waiting: CheckedContinuation<URL, Error>?
 
     private func complete(_ url: URL?, state: String) {
@@ -29,9 +33,20 @@ final class ServerLogin: NSObject, ASWebAuthenticationPresentationContextProvidi
 
     func connect(_ address: String, whileIdle: () -> Bool) async throws -> ServerConnection {
         guard whileIdle() else { throw SyncError.busy }
-        window = NSApp.keyWindow
+        #if os(iOS)
+            window =
+                UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                .first(where: { $0.activationState == .foregroundActive })?.keyWindow
+            guard window != nil else { throw SyncError.signIn }
+        #else
+            window = NSApp.keyWindow
+        #endif
         let api = try ServerConfiguration.api(for: address)
-        let config = try await ServerConnection.discover(api)
+        #if os(iOS)
+            let config = try await ServerConnection.discover(api).forPhone()
+        #else
+            let config = try await ServerConnection.discover(api)
+        #endif
         guard whileIdle() else { throw SyncError.busy }
         let flow = ServerAuthorization()
         let start = try flow.start(config)
@@ -88,6 +103,9 @@ enum ServerKeychain {
         if status == errSecItemNotFound {
             var add = query
             add[kSecValueData as String] = data
+            #if os(iOS)
+                add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            #endif
             guard SecItemAdd(add as CFDictionary, nil) == errSecSuccess else { throw SyncError.storage }
         } else if status != errSecSuccess {
             throw SyncError.storage

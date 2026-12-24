@@ -48,7 +48,8 @@ public enum AudioFileTranscription {
     public static func transcribe(
         audioFile: URL,
         channel: SpeakerChannel,
-        locale: Locale = .current
+        locale: Locale = .current,
+        installIfNeeded: Bool = true
     ) async throws -> [TranscriptionUpdate] {
         // Opened here, and handed to the engine: a path that isn't a readable audio
         // file fails before a `SpeechAnalyzer` is ever built, and the duration for
@@ -57,7 +58,7 @@ public enum AudioFileTranscription {
         // positions from being advanced against one handle.
         let file = try AVAudioFile(forReading: audioFile)
         let seconds = Int(file.durationSeconds)
-        try await TranscriptionEngine.ensureModel(for: locale)
+        if installIfNeeded { try await TranscriptionEngine.ensureModel(for: locale) }
 
         let engine = TranscriptionEngine(channel: channel, locale: locale)
         // Attached before the pass starts: the engine's result stream is live from

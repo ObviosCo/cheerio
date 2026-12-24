@@ -36,7 +36,7 @@ const (
 )
 
 type config struct {
-	origin, issuer, client, team, teamClaim, syncScope, readScope string
+	origin, issuer, client, team, teamClaim, syncScope, readScope, iphoneClient string
 }
 
 func env(name, fallback string) string {
@@ -52,6 +52,9 @@ func secureURL(raw string) bool {
 }
 
 func (c config) valid() bool {
+	if c.iphoneClient != "" && (c.iphoneClient == c.client || strings.ContainsAny(c.iphoneClient, " \r\n\t\"\\")) {
+		return false
+	}
 	u, err := url.Parse(c.origin)
 	if err != nil || !secureURL(c.origin) || u.Path != "" || !secureURL(c.issuer) || c.syncScope == c.readScope || strings.TrimSpace(c.team) == "" || c.teamClaim == "" {
 		return false
@@ -101,7 +104,7 @@ func (g grant) authenticate(ctx context.Context, raw string) (caller, bool) {
 	}
 	client, _ := claims["client_id"].(string)
 	scope, _ := claims["scope"].(string)
-	if client == "" || (g.scope == g.syncScope && client != g.client) || !slices.Contains(strings.Fields(scope), g.scope) {
+	if client == "" || (g.scope == g.syncScope && client != g.client && client != g.iphoneClient) || !slices.Contains(strings.Fields(scope), g.scope) {
 		return caller{}, false
 	}
 	name, _ := claims["name"].(string)
@@ -156,10 +159,14 @@ func routes(c config, provider *oidc.Provider, repo api.Repository) (http.Handle
 	}
 	native, assistant := newGrant("api", c.syncScope), newGrant("mcp", c.readScope)
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET "+base+"api/config", document(map[string]string{
+	nativeConfig := map[string]string{
 		"issuer": c.issuer, "clientId": c.client, "resource": native.audience, "scope": "openid profile email offline_access " + native.scope,
 		"authorizationEndpoint": endpoint.AuthURL, "tokenEndpoint": endpoint.TokenURL,
-	}))
+	}
+	if c.iphoneClient != "" {
+		nativeConfig["iphoneClientId"] = c.iphoneClient
+	}
+	mux.HandleFunc("GET "+base+"api/config", document(nativeConfig))
 	mux.HandleFunc("GET "+metadataPath, document(map[string]any{
 		"resource": assistant.audience, "authorization_servers": []string{c.issuer},
 		"scopes_supported": []string{assistant.scope}, "bearer_methods_supported": []string{"header"},
@@ -213,7 +220,7 @@ func poolConfig(raw string) (*pgxpool.Config, error) {
 
 func run(ctx context.Context) error {
 	c := config{strings.TrimSuffix(os.Getenv("PUBLIC_URL"), "/"), os.Getenv("OIDC_ISSUER"), env("OIDC_CLIENT_ID", "cheerio-mac"),
-		os.Getenv("TEAM_ID"), env("TEAM_CLAIM", "team"), env("SYNC_SCOPE", "cheerio:sync"), env("MCP_SCOPE", "cheerio:mcp")}
+		os.Getenv("TEAM_ID"), env("TEAM_CLAIM", "team"), env("SYNC_SCOPE", "cheerio:sync"), env("MCP_SCOPE", "cheerio:mcp"), os.Getenv("OIDC_IPHONE_CLIENT_ID")}
 	if !c.valid() {
 		return errors.New("check PUBLIC_URL, OIDC_ISSUER, TEAM_ID and client scopes")
 	}
