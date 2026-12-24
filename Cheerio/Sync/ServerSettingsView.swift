@@ -7,6 +7,7 @@ struct ServerSettingsView: View {
     @Query(sort: \Meeting.startedAt, order: .reverse) private var meetings: [Meeting]
     @Query private var speakers: [EnrolledSpeaker]
     @State private var address = ""
+    @State private var uploadOnConnect = true
     @State private var invalidAddress = false
     @State private var selected = Set<UUID>()
     @State private var showingRecording = false
@@ -80,13 +81,19 @@ struct ServerSettingsView: View {
                                     invalidAddress = true
                                     return
                                 }
-                                Task { await sync.signIn(address: address) }
+                                Task { await sync.signIn(address: address, automaticSync: uploadOnConnect) }
                             }
                             .disabled(address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !ready)
                         }
-                        Text("Sign in through your browser. Uploads stay off until you opt in.")
-                            .foregroundStyle(Theme.Colors.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Toggle("Upload new finished meetings", isOn: $uploadOnConnect)
+                            .disabled(!ready)
+                        Text(
+                            uploadOnConnect
+                                ? "After you sign in, new meetings send their title, times, names, transcript, notes, summary and action items to this server. Meeting audio stays on this Mac."
+                                : "Choose which meetings to upload after you sign in. Meeting audio stays on this Mac."
+                        )
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.vertical, Theme.Space.x2)
                     VStack(alignment: .leading, spacing: Theme.Space.x1) {
@@ -130,7 +137,7 @@ struct ServerSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: sync.account == nil ? Theme.Layout.settingsWidth : 550, height: sync.account == nil ? 440 : 520)
+        .frame(width: sync.account == nil ? Theme.Layout.settingsWidth : 550, height: 520)
         .confirmationDialog("Upload \(selected.count) selected meeting(s) to \(sync.server)?", isPresented: $confirmingUpload) {
             Button("Upload selected") {
                 let ids = Array(selected)
@@ -146,6 +153,7 @@ struct ServerSettingsView: View {
                 consent = false
                 selected.removeAll()
                 section = .thisMac
+                uploadOnConnect = true
                 sync.disconnect()
             }
         } message: {
@@ -198,7 +206,7 @@ struct ServerSettingsView: View {
             )
             .disabled(sync.enabled ? sync.busy : !ready)
             Text(
-                "Send the title, times, names, transcript, notes, summary and action items for meetings started after you opt in. Turning this off clears pending uploads. Meeting audio and directives stay on this Mac."
+                "Send the title, times, names, transcript, notes, summary and action items for meetings started after you connect or turn this on. Turning this off clears pending uploads. Meeting audio and directives stay on this Mac."
             )
             .font(.caption)
             if !sync.ledger.pending.isEmpty {

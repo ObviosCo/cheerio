@@ -11,8 +11,10 @@ The desktop download includes no hosted service or default server address.
 
 The [iPhone development build](IPHONE.md) uses Settings → Cheerio Server.
 The operator must enable a separate [iPhone registration](../server/README.md#identity).
-**Automatic sync** defaults to on for new iPhone connections. You can switch
-it off before signing in or later. Existing connections retain their setting.
+**Automatic sync** defaults to on for new iPhone connections. On a Mac the same
+setting is **Upload new finished meetings**, which defaults to on for connections
+made after 26.12.4. You can switch either off before signing in or later.
+Existing connections retain their setting.
 The cloud button on a meeting lets you upload it manually.
 Use the same account and team on both devices. Browse Server in Meetings and
 download a meeting to create a local text copy. Audio stays on the recording device.
@@ -41,7 +43,7 @@ download a meeting to create a local text copy. Audio stays on the recording dev
 
 Use **Settings → Sync** on a Mac with a compatible Cheerio server.
 The app accepts the HTTPS origin or its `/cheerio/` path. It has no default server.
-No network call or sign-in is necessary for recording, processing or export. Confirm the server and account. Choose individual meetings and confirm **Upload selected**, or enable **Upload new finished meetings** for future meetings. Manual sends are one-time. Reselect them after a failure.
+No network call or sign-in is necessary for recording, processing or export. Confirm the server and account. **Upload new finished meetings** covers meetings you start from then on. To send earlier meetings, choose them and confirm **Upload selected**. Manual sends are one-time. Reselect them after a failure.
 
 ## Deployment contract
 
