@@ -103,6 +103,10 @@ class Tests(unittest.TestCase):
         self.assertLess(notes.index("<li>Three</li>"), notes.index("<strong>One</strong>"))
         self.assertNotIn("Not a change", notes)
 
+    def test_code_spans_stay_literal(self):
+        self.assertEqual(update_site.inline("**a** `**b** [c](https://example.org) <d>` `e`"),
+                         "<strong>a</strong> <code>**b** [c](https://example.org) &lt;d&gt;</code> <code>e</code>")
+
     def test_nothing_new(self):
         # A release already written into the page keeps its hand-written entry.
         before = self.page("releases.html")
@@ -116,6 +120,16 @@ class Tests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             update_site.update(self.site, [release("99.2.9", "## Fixed\n\n- One\n")])
         self.assertEqual(self.page("releases.html"), before)
+
+    def test_partly_changed_page_stops_the_deploy(self):
+        for name, old, new in [("index.html", "https://github.com/ObviosCo/cheerio/releases/download/", "/get/"),
+                               ("download.html", '<h2 class="sub-title">Cheerio ', '<h2 class="sub-title">Cheerio for Mac ')]:
+            original = self.page(name)
+            self.assertIn(old, original)
+            (self.site / name).write_text(original.replace(old, new, 1), encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                update_site.update(self.site, [release("99.2.9", "## Fixed\n\n- One\n")])
+            (self.site / name).write_text(original, encoding="utf-8")
 
 
 if __name__ == "__main__":

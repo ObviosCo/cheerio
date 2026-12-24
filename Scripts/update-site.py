@@ -59,10 +59,15 @@ def parse(body):
 
 
 def inline(text):
-    text = html.escape(text, quote=True)
-    text = re.sub(r"\[([^\]]+)\]\((https://[^\s)]+)\)", r'<a href="\2">\1</a>', text)
-    text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
-    return re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
+    # Split on code spans first, so what they quote stays literal.
+    parts = re.split(r"`([^`]+)`", html.escape(text))
+    for index, part in enumerate(parts):
+        if index % 2:
+            parts[index] = f"<code>{part}</code>"
+        else:
+            part = re.sub(r"\[([^\]]+)\]\((https://[^\s)]+)\)", r'<a href="\2">\1</a>', part)
+            parts[index] = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", part)
+    return "".join(parts)
 
 
 def mac_releases(releases):
@@ -127,23 +132,27 @@ def update(site, releases):
     size = f"{latest['size'] / 1e6:.0f}&nbsp;MB"
     links = (rf"releases/download/v{VERSION}/Cheerio-{VERSION}\.(dmg|zip)",
              rf"releases/download/v{version}/Cheerio-{version}.\1")
+    # Each edit says how many places it must change, so a redesign can't leave one behind.
     edits = {
-        "index.html": [links, (rf'(<span id="download-version">Version ){VERSION}<', rf"\g<1>{version}<")],
+        "index.html": [
+            (2, *links),
+            (1, rf'(<span id="download-version">Version ){VERSION}<', rf"\g<1>{version}<"),
+        ],
         "download.html": [
-            links,
-            (rf"\bCheerio {VERSION}", f"Cheerio {version}"),
-            (r"Released <time [^>]*>[^<]*</time>", f"Released {latest['time']}"),
-            (r"\b\d+&nbsp;MB</p>", f"{size}</p>"),
-            (r"releases\.html#v\d+-\d+-\d+", f"releases.html#v{version.replace('.', '-')}"),
+            (2, *links),
+            (2, rf"\bCheerio {VERSION}", f"Cheerio {version}"),
+            (1, r"Released <time [^>]*>[^<]*</time>", f"Released {latest['time']}"),
+            (1, r"\b\d+&nbsp;MB</p>", f"{size}</p>"),
+            (1, r"releases\.html#v\d+-\d+-\d+", f"releases.html#v{version.replace('.', '-')}"),
         ],
     }
     pages = {}
     for name, changes in edits.items():
         text = (site / name).read_text(encoding="utf-8")
-        for pattern, replacement in changes:
+        for expected, pattern, replacement in changes:
             text, count = re.subn(pattern, replacement, text)
-            if not count:
-                sys.exit(f"{name}: nothing matches {pattern}")
+            if count != expected:
+                sys.exit(f"{name}: expected {expected} matches for {pattern}, found {count}")
         pages[name] = text
 
     text = (site / "releases.html").read_text(encoding="utf-8")
