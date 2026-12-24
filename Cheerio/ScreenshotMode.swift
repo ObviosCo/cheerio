@@ -69,6 +69,12 @@ enum ScreenshotMode {
         value(forKey: "screenshotOnboardingStep").map { UserDefaults.standard.integer(forKey: $0) }
     }
 
+    /// Show permission recovery instructions in a walkthrough preview.
+    /// No prompt, tap, calendar request or permission change is involved.
+    static var showsPermissionGuidance: Bool {
+        onboardingStep != nil && UserDefaults.standard.bool(forKey: "screenshotPermissionGuidance")
+    }
+
     /// Forces the meeting detail view's transcript disclosure open at launch.
     ///
     /// A real launch always starts collapsed (#104) — this exists only for the

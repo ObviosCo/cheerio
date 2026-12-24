@@ -164,7 +164,10 @@ names directly from `CheerioScreenshotTests/ScreenshotCaptureTests.swift`.
   captures use the shipped `RecordingSurface` with synthetic data while the
   session stays idle. These appear only in CI.
 - **Settings and onboarding.** CI captures all five tabs, the enrollment
-  confirmation and the first walkthrough step.
+  confirmation, welcome, all three permission steps and the final recording
+  screen. It uses **Skip for now** to see the initial explanations and
+  **Continue** to check the simulated recovery guidance in dark mode. It
+  never presses an access or recording button.
 
 The runner has a 1× display. Each full-size PNG is linked from a width-capped
 `-preview` copy in the pull request comment.
@@ -200,8 +203,9 @@ so the notes in a screenshot can't show a trust state the app would never produc
 Change what's in the pictures by editing `SeedDemoStore/Sources/SeedDemoStore/main.swift`.
 Nothing in there may ever come from a real meeting: these get published.
 
-**Nothing clicks the app.** Every state the harness needs is reached by a launch
-argument, read in `ScreenshotMode` in the app target:
+**Launch arguments select preview states.** The local script uses these
+arguments in `ScreenshotMode`. The CI suite also checks navigation with
+XCUITest.
 
 | Argument | Effect |
 | --- | --- |
@@ -210,6 +214,7 @@ argument, read in `ScreenshotMode` in the app target:
 | `-screenshotWindowSize 1440x900` | Sizes the library window |
 | `-screenshotOpenSettings YES` | Opens Settings (the tab comes from `-com_apple_SwiftUI_Settings_selectedTabIndex`) |
 | `-screenshotOnboardingStep <n>` | Opens the walkthrough on step *n* |
+| `-screenshotPermissionGuidance YES` | With a walkthrough step, previews microphone and calendar denial and an unverified system audio request. This only changes the displayed guidance. |
 | `-screenshotExpandTranscript YES` | Opens the detail view's transcript disclosure, which otherwise starts collapsed (#104) — used by the local script and accessibility tests |
 | `-screenshotVoiceEnrollmentConfirmed YES` | Shows `VoiceEnrollmentRecorder`'s post-save acknowledgment instead of its empty form — only `settings-participants-confirmed` needs it |
 | `-screenshotActivityStats 3,62,8` | Fixes the empty-state dashboard's meetings / minutes / follow-ups, which are otherwise counted against the machine's clock — the seeded store's meeting count changes as the real week rolls over (#184) |
@@ -236,23 +241,17 @@ XCUITest instead: a test host's own screenshot API isn't reaching into another a
 window the way `screencapture` is, so it isn't gated by Screen Recording, only by the
 developer-mode grant above, which a GitHub runner image already has.
 
-Note that the CI path uses the same launch arguments rather than clicking through the
-UI. It could click — it's a UI test, it has the accessibility handle — and it
-deliberately doesn't: the argument gets to the state in one launch with nothing to
-wait for, and the point of the pictures is to show what a screen looks like, not to
-prove it can be navigated to.
-
-What it costs: the harness photographs states it *put* the app in, so it can't catch
-a bug in getting to them. A walkthrough step that renders correctly but can't be
-reached still photographs fine. That's a real gap, and it's the reason to keep
-pressing Continue by hand once in a while.
+The CI suite launches directly into selected screens, then exercises specific
+controls such as **Skip for now** and **Continue**. Captures verify the displayed
+guidance and navigation. They cannot tell us how someone answered a real
+macOS permission prompt.
 
 ## Permissions and recordings
 
-The three permission steps are photographed in their explain state — the harness
-never presses the button that asks macOS for anything, and nothing in it can start a
-recording. Update checks are switched off through Sparkle's own defaults, so the
-Updates tab photographs with both toggles off; that's the harness, not the default.
+Both paths show the initial permission explanations. CI also simulates the
+recovery guidance. The tests never request access from macOS or start a
+recording. The harness turns off update checks through Sparkle’s defaults, so
+both toggles appear off in the Updates screenshot.
 
 ## When something doesn't come out
 

@@ -65,6 +65,13 @@ struct OnboardingPermissionStepView: View {
 
     @State private var status: Status = .notRequested
 
+    /// Only the presentation changes in a screenshot. A request for system
+    /// audio cannot tell us whether the person granted or denied access.
+    private var displayedStatus: Status {
+        guard ScreenshotMode.showsPermissionGuidance else { return status }
+        return kind == .systemAudio ? .requested : .denied
+    }
+
     var body: some View {
         OnboardingScaffold(
             symbol: kind.symbol,
@@ -72,7 +79,7 @@ struct OnboardingPermissionStepView: View {
             subtitle: kind.explanation
         ) {
             VStack(spacing: Theme.Space.x4) {
-                if kind.isOptional, status == .notRequested {
+                if kind.isOptional, displayedStatus == .notRequested {
                     Label("Optional. You can record without calendar access.", systemImage: "info.circle")
                         .chText(.caption)
                 }
@@ -85,7 +92,7 @@ struct OnboardingPermissionStepView: View {
     }
 
     @ViewBuilder private var statusView: some View {
-        switch status {
+        switch displayedStatus {
         case .notRequested, .requesting:
             // The state flips synchronously in the action, before the Task is
             // spawned: setting it inside `request()` left a window where a
@@ -124,7 +131,7 @@ struct OnboardingPermissionStepView: View {
     }
 
     private var primaryLabel: String {
-        status == .notRequested ? "Skip for now" : "Continue"
+        displayedStatus == .notRequested ? "Skip for now" : "Continue"
     }
 
     private func request() async {

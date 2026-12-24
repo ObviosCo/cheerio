@@ -450,6 +450,61 @@ final class ScreenshotCaptureTests: XCTestCase {
         capture(soleWindow(of: app), named: "onboarding-welcome")
     }
 
+    /// Exercise the real navigation buttons without ever requesting access.
+    func testOnboardingPermissions() throws {
+        let window = try onboardingWindow(
+            step: 1, titled: "Hear your side of the conversation", extraArguments: ["-screenshotAppearance", "light"]
+        )
+        assertVisible("Enable Microphone Access", in: window)
+        capture(window, named: "onboarding-microphone")
+
+        window.buttons["Skip for now"].click()
+        assertVisible("Enable System Audio Access", in: window)
+        capture(window, named: "onboarding-system-audio")
+
+        window.buttons["Skip for now"].click()
+        assertVisible("Optional. You can record without calendar access.", in: window)
+        capture(window, named: "onboarding-calendar")
+    }
+
+    func testOnboardingPermissionGuidance() throws {
+        let window = try onboardingWindow(
+            step: 1, titled: "Hear your side of the conversation",
+            extraArguments: ["-screenshotPermissionGuidance", "YES", "-screenshotAppearance", "dark"]
+        )
+        assertVisible("Microphone access is off", in: window)
+        assertVisible("To record, turn on Cheerio under Microphone.", in: window)
+        capture(window, named: "onboarding-microphone-denied")
+
+        window.buttons["Continue"].click()
+        assertVisible("Cheerio can’t verify system audio access", in: window)
+        assertVisible("Under Screen & System Audio Recording, check that Cheerio is on.", in: window)
+        capture(window, named: "onboarding-system-audio-requested")
+
+        window.buttons["Continue"].click()
+        assertVisible("Calendar access is off", in: window)
+        assertVisible("To use your calendar later, turn on Cheerio under Calendars.", in: window)
+        capture(window, named: "onboarding-calendar-denied")
+    }
+
+    func testOnboardingFinish() throws {
+        let window = try onboardingWindow(step: 6, titled: "Your first recording")
+        XCTAssertTrue(window.buttons["Start recording"].isHittable)
+        capture(window, named: "onboarding-finish")
+    }
+
+    private func onboardingWindow(step: Int, titled title: String, extraArguments: [String] = []) throws -> XCUIElement {
+        let app = try launchSeeded(
+            Self.libraryArguments + [
+                "-screenshotOnboardingStep", String(step),
+                "-screenshotCloseMainWindow", "YES",
+            ] + extraArguments
+        )
+        XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: Self.windowTimeout))
+        XCTAssertTrue(app.windows["Cheerio"].waitForNonExistence(timeout: Self.windowTimeout))
+        return soleWindow(of: app)
+    }
+
     // MARK: - Shots
 
     private func captureSettings(
