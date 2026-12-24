@@ -11,6 +11,8 @@ public struct ServerConfiguration: Codable, Sendable {
     public let clientId: String
     public let iphoneClientId: String?
     public let scope: String
+    /// Whether this server can share identities. Older servers omit it.
+    public let people: Bool?
 
     /// A validated resource always uses HTTPS and the fixed /cheerio/api path.
     public var displayHost: String {
@@ -27,6 +29,7 @@ public struct ServerConfiguration: Codable, Sendable {
         self.clientId = clientId
         self.iphoneClientId = nil
         self.scope = scope
+        self.people = nil
     }
 
     public static func api(for address: String) throws -> URL {
@@ -76,7 +79,7 @@ public struct ServerConfiguration: Codable, Sendable {
 public enum SyncError: Error, Sendable, Equatable {
     case phoneRegistration
     case invalidServer, signIn, forbidden, identityChanged, unavailable, invalidResponse, conflict, rejected, tooLarge, voice, duplicate,
-        storage, busy, retrySession, voiceUnavailable, notFound
+        storage, busy, retrySession, voiceUnavailable, notFound, personChanged
 }
 
 public struct ServerAuthorization: Sendable {

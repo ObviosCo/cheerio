@@ -350,7 +350,7 @@ struct VoiceEnrollmentRecorder: View {
             return
         }
 
-        let name = pendingName.trimmingCharacters(in: .whitespaces)
+        var name = pendingName.trimmingCharacters(in: .whitespaces)
         if let onTeamTake {
             defer {
                 try? AudioStorage.removeFile(atRelativePath: relativePath)
@@ -366,7 +366,9 @@ struct VoiceEnrollmentRecorder: View {
             }
             return
         }
+        name = SharedPeople.localName(name, isMe: markAsMe, among: SpeakerLabeling.allEnrolled(context: context))
         let speaker = EnrolledSpeaker(name: name, audioPath: relativePath, duration: duration)
+        speaker.isDedicatedRecording = true
         // Snapshot exactly who this is about to demote, so a failed save can put
         // back exactly that — not everything in the context. See below for why
         // `context.rollback()` isn't the tool for that.

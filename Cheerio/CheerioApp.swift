@@ -153,6 +153,7 @@ struct CheerioApp: App {
         // not sourced from the accent at all.
         Window("Cheerio", id: MenuBarView.mainWindowID) {
             ContentView()
+                .environment(meetingSync)
                 .environment(captureSession)
                 .tint(Theme.Colors.accent)
                 // Delivered by `ActivateInstalledCopy`, from a *different* (DMG

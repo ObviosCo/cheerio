@@ -51,6 +51,10 @@ import Testing
         var assigner = meeting.speakerSlotAssigner
         _ = assigner.slot(for: "fixture-speaker", isYou: false)
         meeting.speakerSlotAssigner = assigner
+        let speaker = EnrolledSpeaker(name: "Fixture voice", audioPath: "Speakers/fixture.caf", duration: 30)
+        speaker.formerNames = ["Earlier name"]
+        speaker.serverPersonID = UUID()
+        context.insert(speaker)
         try context.save()
 
         let reopened = try ModelContainer(
@@ -60,6 +64,9 @@ import Testing
         let freshContext = ModelContext(reopened)
         let reloaded = try #require(try freshContext.fetch(FetchDescriptor<Meeting>()).first)
         #expect(reloaded.speakerSlotAssigner.assignments.count == 1)
+        let voice = try #require(try freshContext.fetch(FetchDescriptor<EnrolledSpeaker>()).first)
+        #expect(voice.formerNames == ["Earlier name"])
+        #expect(voice.serverPersonID == speaker.serverPersonID)
     }
 
     /// The facade must round-trip through the optional storage on a fresh model

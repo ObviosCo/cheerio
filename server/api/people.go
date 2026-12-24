@@ -61,8 +61,13 @@ func decodeName(w http.ResponseWriter, r *http.Request) (string, int64, error) {
 	}
 	name := strings.TrimSpace(input.Name)
 	// Teammates' apps show this name on one line next to their own labels.
-	if !nonblankText(name) || len(name) > 512 || strings.ContainsFunc(name, unicode.IsControl) {
+	if !nonblankText(name) || len(name) > 512 || strings.ContainsFunc(name, breaksLine) {
 		return "", 0, invalid("include a display name on one line")
 	}
 	return name, *input.Version, nil
+}
+
+// Unicode has separators that break a line without being control characters.
+func breaksLine(r rune) bool {
+	return unicode.In(r, unicode.Cc, unicode.Zl, unicode.Zp)
 }

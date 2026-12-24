@@ -42,7 +42,9 @@ struct TeamVoicesView: View {
     @State private var removal: EnrolledSpeaker?
 
     private var canSend: Bool { sync.idle && !sync.busy && !sync.needsSignIn }
-    private var displayName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Once you share a name, your voice always carries it.
+    private var sharedName: String? { sync.me.flatMap { $0.name.isEmpty ? nil : $0.name } }
+    private var displayName: String { sharedName ?? name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         Form {
@@ -54,8 +56,9 @@ struct TeamVoicesView: View {
                 if !sync.status.isEmpty { Text(sync.status).foregroundStyle(.secondary) }
                 if sync.busy { ProgressView() }
             }
+            if sync.sharesPeople == true { SharedIdentitySection(ready: canSend) }
             Section("Your team sample") {
-                TextField("Your display name", text: $name)
+                if sharedName == nil { TextField("Your display name", text: $name) }
                 Text("Record only your own voice. Aim for 30 seconds of clear speech.")
                     .font(.footnote).foregroundStyle(.secondary)
                 if let warning { Text(warning).foregroundStyle(.red) }
@@ -86,10 +89,12 @@ struct TeamVoicesView: View {
                 Button("Refresh team voices", systemImage: "arrow.clockwise") { Task { await refresh() } }
                 ForEach(sync.voices) { voice in
                     LabeledContent(voice.name) {
-                        if voice.mine {
-                            Text("You")
-                        } else if let reference = references.first(where: { $0.audioPath == TeamSample.path(voice.id) }) {
+                        if let reference = references.first(where: { $0.audioPath == TeamSample.path(voice.id) }) {
                             Button("Remove from iPhone") { removal = reference }
+                        } else if !sync.canUse(voice, among: references) {
+                            Text("You")
+                        } else if voice.mine {
+                            Button("Recognize me here") { Task { await sync.use(voice) } }
                         } else {
                             Button("Download") { Task { await sync.use(voice) } }
                         }
@@ -102,8 +107,9 @@ struct TeamVoicesView: View {
                     "Choose downloaded voices under Who’s here before recording. Recognition supports up to four people including your selections. Refresh removes withdrawn references."
                 )
             }.disabled(!canSend)
+            if sync.sharesPeople == true { SharedGuestsSection(ready: canSend) }
         }
-        .navigationTitle("Team voices")
+        .navigationTitle("People")
         .onChange(of: phase) { _, new in if new != .active { clean() } }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.didBecomeInactiveNotification)) { _ in
             if recorder != nil || player != nil { clean() }
@@ -116,7 +122,7 @@ struct TeamVoicesView: View {
             ), titleVisibility: .visible, presenting: removal
         ) { reference in
             Button("Remove from iPhone", role: .destructive) {
-                guard canSend, TeamSample.id(for: reference.audioPath) != nil, !reference.isMe else { return }
+                guard canSend, TeamSample.id(for: reference.audioPath) != nil else { return }
                 do {
                     try AudioStorage.removeFile(atRelativePath: reference.audioPath)
                     capture.voiceSelection.remove(reference.name)

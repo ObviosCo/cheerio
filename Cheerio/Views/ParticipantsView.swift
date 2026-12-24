@@ -85,13 +85,22 @@ struct ParticipantsView: View {
         // Snapshot exactly what this call is about to flip, so a failed save can
         // restore precisely that — not everything in the context.
         let previousIsMe = speaker.isMe
+        let previousName = speaker.name
         let previouslyOtherMe = speakers.filter {
             $0.persistentModelID != speaker.persistentModelID && $0.isMe
+        }
+        if isMe {
+            // Before the flags move, so your own downloaded voice doesn't count as somebody else.
+            let others = speakers.filter { $0.persistentModelID != speaker.persistentModelID }
+            speaker.name = SharedPeople.localName(speaker.name, isMe: true, among: others)
         }
         for other in speakers where other.persistentModelID != speaker.persistentModelID {
             other.isMe = false
         }
         speaker.isMe = isMe
+        // The server's record of you belongs to whoever was marked before.
+        // Settings → Sync asks again before this voice takes it over.
+        for changed in previouslyOtherMe + [speaker] { changed.unlinkFromServer() }
         // Changing who "me" is changes who owns every meeting's action items, not
         // just one meeting's — re-check them all before committing (libraries are
         // dozens of meetings, and reconciliation is a cheap in-memory pass).
@@ -111,6 +120,7 @@ struct ParticipantsView: View {
             // along with this failed toggle. Undo only what this method touched
             // instead: restore `isMe` on exactly the speakers it flipped.
             speaker.isMe = previousIsMe
+            speaker.name = previousName
             for other in previouslyOtherMe { other.isMe = true }
             errorMessage = error.localizedDescription
         }

@@ -156,9 +156,14 @@ func TestPostgresGuestTakesOverTheirIdentity(t *testing.T) {
 	if err := s.ClaimGuest(ctx, client, guestID, 1); !errors.Is(err, ErrPersonConflict) {
 		t.Fatalf("stale claim: %v", err)
 	}
-	for range 2 {
-		if err := s.ClaimGuest(ctx, client, guestID, guest.Version); err != nil {
-			t.Fatal(err)
+	// Two of the client's devices can ask at the same moment.
+	claims := make(chan error, 8)
+	for range cap(claims) {
+		go func() { claims <- s.ClaimGuest(ctx, client, guestID, guest.Version) }()
+	}
+	for range cap(claims) {
+		if err := <-claims; err != nil {
+			t.Error(err)
 		}
 	}
 	if _, err := s.GetVoice(ctx, ana, *guest.VoiceID); !errors.Is(err, ErrNotFound) {

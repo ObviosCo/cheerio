@@ -119,12 +119,19 @@ func (s *Postgres) ClaimGuest(ctx context.Context, who Actor, id string, version
 		if err != nil {
 			return err
 		}
-		var done bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM cheerio_guests
-			WHERE team=$1 AND id=$2::uuid AND claimed_subject=$3)`, who.Team, id, who.Subject).Scan(&done); err != nil || done {
-			return err
-		}
 		current, err := lockGuest(ctx, tx, who, id)
+		if errors.Is(err, ErrNotFound) {
+			// Two of this account's devices can ask at once. Look again after
+			// waiting for the lock, so the second one succeeds too.
+			var done bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM cheerio_guests
+				WHERE team=$1 AND id=$2::uuid AND claimed_subject=$3)`, who.Team, id, who.Subject).Scan(&done); err != nil {
+				return err
+			}
+			if done {
+				return nil
+			}
+		}
 		if err != nil {
 			return err
 		}

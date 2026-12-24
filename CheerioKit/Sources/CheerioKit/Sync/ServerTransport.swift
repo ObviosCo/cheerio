@@ -164,7 +164,7 @@ public struct ServerConnection: Codable, Sendable {
         return request
     }
 
-    private func json<T: Decodable>(_ request: URLRequest) async throws -> T {
+    func json<T: Decodable>(_ request: URLRequest) async throws -> T {
         let data = try await ServerHTTP.send(request, for: .data, maximum: 10 * 1024 * 1024)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -217,17 +217,25 @@ public struct ServerConnection: Codable, Sendable {
         return bytes
     }
 
-    public func share(name: String, pcm: Data) async throws -> TeamVoice {
+    /// Pass the shared identity's version whenever the server supports people, so
+    /// that a delayed upload can't restore a voice after its owner withdrew.
+    /// Older servers reject the field, so leave it out for them.
+    public func share(name: String, pcm: Data, personVersion: Int?) async throws -> TeamVoice {
+        try TeamSample.validate(pcm)
+        let body = try Self.voiceBody(name: name, pcm: pcm, personVersion: personVersion)
+        let result: TeamVoice = try await json(dataRequest("voices/me", method: "PUT", body: body))
+        guard result.mine else { throw SyncError.invalidResponse }
+        return result
+    }
+
+    static func voiceBody(name: String, pcm: Data, personVersion: Int?) throws -> Data {
         struct Enrollment: Encodable {
             let consent = true
             let name: String
             let pcm: Data
+            let personVersion: Int?
         }
-        try TeamSample.validate(pcm)
-        let body = try JSONEncoder().encode(Enrollment(name: name, pcm: pcm))
-        let result: TeamVoice = try await json(dataRequest("voices/me", method: "PUT", body: body))
-        guard result.mine else { throw SyncError.invalidResponse }
-        return result
+        return try JSONEncoder().encode(Enrollment(name: name, pcm: pcm, personVersion: personVersion))
     }
 
     public func withdraw() async throws {

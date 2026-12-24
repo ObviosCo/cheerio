@@ -174,14 +174,21 @@ must use the same account and team.
   your work. Imported action items are follow-ups for human review. If the server has a
   newer version, Cheerio stops the upload. Keep the local copy, download the server copy,
   then make your edits in a separate copy if you want to upload a new meeting.
-- **Team voices** is independent of meeting uploads. Record 5–60 seconds of **your own**
-  voice, ideally about 30 seconds. Confirm consent and choose **Share my recording**.
-  Signed-in teammates can download the actual recording and your chosen display name.
-  Cheerio only shares this new microphone take. Other enrollments and excerpts are excluded.
-- Choose **Use on this Mac** beside a teammate to add their recording to Participants,
-  then select them under **Who was here**. Use **Refresh** to remove withdrawn samples
-  or **Participants** to remove a local one yourself. **Withdraw my sample** blocks new
-  downloads. It cannot erase copies already on other devices.
+- **People** is independent of meeting uploads and needs a server that supports shared
+  identities. **Share my name** tells your team who you are. Your other devices then ask
+  whether that’s you and use the same name. Only your account can change it. Cheerio
+  doesn’t rewrite past transcripts, and lines under your earlier name stay yours.
+- Sharing your voice is a separate choice. Record 5–60 seconds of **your own** voice,
+  ideally about 30, or use the recording you made for Participants. Confirm consent and
+  choose **Share my recording**. Signed-in teammates can download the recording and your name.
+- Add clients and other people without an account by name, or choose **Share…** beside a
+  voice saved on this Mac. To send their voice too, listen to the sample, then confirm that
+  they agreed and that nobody else is speaking. Everyone on your team can change or remove
+  these people. If one of them signs in later, they can choose **This is me** to take over.
+- Choose **Use on this Mac** beside a voice to add it to Participants, then select it
+  under **Who was here**. Use **Refresh** to remove withdrawn samples or **Participants**
+  to remove a local one yourself. **Withdraw my sample** or **Stop sharing me** blocks new
+  downloads. Neither can erase copies already on other devices.
 - **Disconnect** removes the local credentials, queue and downloaded team samples.
   Meetings remain on each side. Withdraw your shared sample first if you want to stop
   distribution. Disconnect before switching accounts or servers.

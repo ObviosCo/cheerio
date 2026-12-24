@@ -113,7 +113,7 @@ struct ServerView: View {
                     }
                 }
                 if sync.account != nil {
-                    NavigationLink("Team voices") { TeamVoicesView() }.disabled(sync.needsSignIn)
+                    NavigationLink("People") { TeamVoicesView() }.disabled(sync.needsSignIn)
                 }
                 if sync.account == nil && !sync.needsUnlock && !sync.needsCleanup {
                     Button("Sign in with browser") {

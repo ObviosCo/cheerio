@@ -12,6 +12,7 @@ struct MeetingDetailView: View {
 
     @Environment(\.modelContext) private var context
     @Environment(CaptureSession.self) private var session
+    @Environment(MeetingSyncController.self) private var sync: MeetingSyncController?
     @Query(sort: \EnrolledSpeaker.enrolledAt) private var enrolled: [EnrolledSpeaker]
     @State private var relabelError: String?
     @State private var isDeleteConfirming = false
@@ -739,7 +740,7 @@ struct MeetingDetailView: View {
     private func candidateLabels(for segment: TranscriptSegment) -> [String] {
         var seen = Set([segment.displayLabel])
         var labels: [String] = []
-        for name in enrolled.map(\.name) where seen.insert(name).inserted {
+        for name in enrolled.map(\.name) + (sync?.otherNames(among: enrolled) ?? []) where seen.insert(name).inserted {
             labels.append(name)
         }
         for summary in meeting.speakerSummaries {

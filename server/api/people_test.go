@@ -16,7 +16,7 @@ func TestPersonValidation(t *testing.T) {
 	server := testRoutes(repo, testIdentity)
 	for _, body := range []string{
 		"", `{}`, `{"name":"Example"}`, `{"version":0}`, `{"name":" ","version":0}`, `{"name":"Example","version":-1}`,
-		`{"name":"Two\nlines","version":0}`, `{"name":"Example","version":0,"subject":"someone else"}`,
+		`{"name":"Two\nlines","version":0}`, `{"name":"Two\u2028lines","version":0}`, `{"name":"Example","version":0,"subject":"someone else"}`,
 		`{"name":"Example","NAME":"Other","version":0}`, `{"name":"` + strings.Repeat("a", 513) + `","version":0}`,
 	} {
 		request(t, server, owner, "PUT", "people/me", body, 400)

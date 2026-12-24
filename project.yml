@@ -93,6 +93,7 @@ targets:
       - Cheerio/Audio/SpeakerLabeling.swift
       - Cheerio/Sync/MeetingSyncController.swift
       - Cheerio/Sync/ServerConnection.swift
+      - Cheerio/Sync/SharedPeopleView.swift
       - Cheerio/Resources/Assets.xcassets
       - path: Cheerio/Resources/Models/Sortformer_v2.1.mlmodelc
         type: folder

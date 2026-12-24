@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import SwiftData
 import Testing
@@ -428,5 +429,19 @@ import Testing
         let result = try TeamSample.encode(recording: file)
         #expect(result.count == pcm.count)
         #expect(result.contains { $0 != 0 })
+
+        // A longer recording is refused unless the caller lets someone hear the cut.
+        let long = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".caf")
+        defer { try? FileManager.default.removeItem(at: long) }
+        let input = try AVAudioFile(forReading: file)
+        let buffer = try #require(
+            AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: AVAudioFrameCount(input.length)))
+        try input.read(into: buffer)
+        do {
+            let output = try AVAudioFile(forWriting: long, settings: input.fileFormat.settings)
+            for _ in 0..<11 { try output.write(from: buffer) }
+        }
+        #expect(throws: SyncError.voice) { try TeamSample.encode(recording: long) }
+        #expect(try TeamSample.encode(recording: long, trimming: true).count == TeamSample.maximumBytes)
     }
 }
