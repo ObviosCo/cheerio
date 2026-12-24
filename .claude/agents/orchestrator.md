@@ -51,8 +51,9 @@ release actually ships — the release-notes entry you're about to write is the 
 user-facing capability or status change in it that isn't yet reflected in the README is the gap;
 release notes legitimately cover internal changes (review instructions, build ignores, workflow
 behavior) that don't belong in a product README, so those aren't gaps. Tags are CalVer
-`vYY.M.BUILD`; dry-run
-via `workflow_dispatch` when the pipeline changed; watch the run to completion; verify the
+`vYY.M.BUILD`. A tag alone does not publish. Use the private release process
+for a dry run after pipeline changes and for a separately approved publication.
+Watch the run to completion and verify the
 assets and the live appcast URL; then the release-day site flip (download card + releases.html
 entry per its template contract). Published assets are immutable. The Sparkle private key is
 the maintainer's alone.
