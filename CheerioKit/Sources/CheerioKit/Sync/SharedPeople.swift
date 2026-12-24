@@ -112,7 +112,24 @@ public enum SharedPeople {
     }
 }
 
+extension SharedPeople {
+    /// Clears recordings that the server no longer offers and returns the rows to
+    /// delete. You, and anyone still shared, keep a row without a recording: their
+    /// earlier names still identify them in past meetings, and a replacement
+    /// recording can go to the same person.
+    public static func releaseSamples(keeping ids: Set<UUID>, from speakers: [EnrolledSpeaker]) -> [EnrolledSpeaker] {
+        speakers.filter { speaker in
+            guard let id = TeamSample.id(for: speaker.audioPath), !ids.contains(id) else { return false }
+            speaker.duration = 0
+            return !speaker.isMe && !speaker.isLinkedToServer
+        }
+    }
+}
+
 extension EnrolledSpeaker {
+    /// False for someone whose downloaded recording was withdrawn or replaced.
+    public var hasSample: Bool { duration > 0 }
+
     public var isLinkedToServer: Bool { serverPersonID != nil || serverGuestID != nil }
 
     /// Keeps the old name, so past lines and rosters still mean this person.

@@ -152,6 +152,7 @@ enum SpeakerLabeling {
     /// diarizer ran with three usable voices while a real participant sat in `dropped`.
     static func availableEnrolled(context: ModelContext) -> [EnrolledSpeaker] {
         allEnrolled(context: context).filter { speaker in
+            guard speaker.hasSample else { return false }
             guard let url = try? AudioStorage.url(forRelativePath: speaker.audioPath),
                 FileManager.default.fileExists(atPath: url.path)
             else {

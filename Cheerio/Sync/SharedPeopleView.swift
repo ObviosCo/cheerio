@@ -236,6 +236,19 @@ struct SharedGuestsSection: View {
         }
     }
 
+    /// Stopping a player early never calls this.
+    private final class PlaybackEnd: NSObject, AVAudioPlayerDelegate {
+        private let finished: @MainActor @Sendable (Bool) -> Void
+
+        init(_ finished: @escaping @MainActor @Sendable (Bool) -> Void) {
+            self.finished = finished
+        }
+
+        func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+            Task { @MainActor [finished] in finished(flag) }
+        }
+    }
+
     /// Shares somebody else's name, and their voice only after the person sharing
     /// has heard exactly what will be sent and confirmed that they agreed.
     private struct ShareVoiceSheet: View {
@@ -249,6 +262,7 @@ struct SharedGuestsSection: View {
         @State private var played = false
         @State private var pcm: Data?
         @State private var player: AVAudioPlayer?
+        @State private var listener: PlaybackEnd?
         @State private var preview: URL?
         @State private var problem: String?
 
@@ -267,7 +281,7 @@ struct SharedGuestsSection: View {
                 if includeVoice {
                     Text("Teammates can download this recording so Cheerio recognizes this person in their meetings.")
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(player == nil ? "Listen to what will be sent" : "Stop") { togglePlayback() }
+                    Button(player == nil ? "Listen to all of it" : "Stop") { togglePlayback() }
                         .disabled(pcm == nil)
                     if let problem { StatusLabel(.attention, problem) }
                     Toggle("I listened, and nobody else is speaking.", isOn: $alone).disabled(!played)
@@ -287,12 +301,6 @@ struct SharedGuestsSection: View {
                 includeVoice = share.guest != nil
             }
             .onChange(of: includeVoice, initial: true) { if includeVoice, pcm == nil { prepare() } }
-            .task(id: player == nil) {
-                while let player, player.isPlaying, !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(200))
-                }
-                if !Task.isCancelled { player = nil }
-            }
             .onDisappear {
                 player?.stop()
                 if let preview { try? FileManager.default.removeItem(at: preview) }
@@ -318,12 +326,22 @@ struct SharedGuestsSection: View {
                 self.player = nil
                 return
             }
-            guard let preview, let audio = try? AVAudioPlayer(contentsOf: preview), audio.play() else {
+            guard let preview, let audio = try? AVAudioPlayer(contentsOf: preview) else {
+                problem = "Couldn’t play this recording."
+                return
+            }
+            // Only the whole recording counts. Someone else may speak near the end.
+            let end = PlaybackEnd { completed in
+                if completed { played = true }
+                player = nil
+            }
+            audio.delegate = end
+            listener = end
+            guard audio.play() else {
                 problem = "Couldn’t play this recording."
                 return
             }
             player = audio
-            played = true
         }
 
         private func send() {

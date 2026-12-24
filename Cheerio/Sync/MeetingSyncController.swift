@@ -281,7 +281,7 @@ final class MeetingSyncController {
             case SyncError.notFound: "The server couldn’t find the requested item. Refresh the list or check the server settings."
             case SyncError.forbidden: "Access denied. Check your permissions with the server operator."
             case SyncError.identityChanged: "Account or team changed. Sign in with the original account or disconnect to switch."
-            case SyncError.personChanged: "Someone changed this name first. Check the current one, then try again."
+            case SyncError.personChanged: "This changed on the server first. Check what’s shown now, then try again."
             case SyncError.duplicate: "This device already has that meeting. Download a separate copy to compare."
             case SyncError.conflict: "The server has a different version. Download a separate copy to compare. Both versions are intact."
             case SyncError.rejected: "The server rejected the upload. Review the selected item before trying again."
@@ -363,12 +363,6 @@ final class MeetingSyncController {
     func refreshVoices() async {
         await perform { client in
             try await loadPeople(client)
-            guard idle else { throw SyncError.busy }
-            voices = try await client.voices()
-            guard idle else { throw SyncError.busy }
-            // Your own recording stays only where it stands in for you.
-            let owned = try speakers().filter(\.isMe).compactMap { TeamSample.id(for: $0.audioPath) }
-            try removeWithdrawn(keeping: Set(voices.filter { !$0.mine || owned.contains($0.id) }.map(\.id)))
             return sharesPeople == true ? "People refreshed." : "Team voices refreshed."
         }
     }
@@ -388,22 +382,55 @@ final class MeetingSyncController {
     /// recording of them.
     private var ownNames: [String] { [me?.name, account?.displayName].compactMap(\.self).filter { !$0.isEmpty } }
 
+    /// Names and downloaded voices are always brought up to date together, so a
+    /// withdrawn recording can't outlive its removal here.
     private func loadPeople(_ client: ServerConnection) async throws {
+        try requireIdle()
         let supported = try await client.supportsPeople()
-        guard supported else {
-            sharesPeople = false
-            return
+        var own: SharedPerson?
+        var team: [SharedPerson] = []
+        var visitors: [SharedGuest] = []
+        if supported {
+            try requireIdle()
+            own = try await client.me()
+            try requireIdle()
+            team = try await client.people()
+            try requireIdle()
+            visitors = try await client.guests()
         }
-        let own = try await client.me()
-        let team = try await client.people()
-        let visitors = try await client.guests()
+        try requireIdle()
+        let shared = try await client.voices()
         // Renaming changes labels that processing may be using.
-        guard idle else { throw SyncError.busy }
-        sharesPeople = true
+        try requireIdle()
+        sharesPeople = supported
         me = own
         people = team
         guests = visitors
-        try applyPeople()
+        voices = shared
+        try keepingSelection {
+            if supported { try applyPeople() }
+            // Your own recording stays only where it stands in for you.
+            let owned = try speakers().filter(\.isMe).compactMap { TeamSample.id(for: $0.audioPath) }
+            try removeWithdrawn(keeping: Set(shared.filter { !$0.mine || owned.contains($0.id) }.map(\.id)))
+        }
+    }
+
+    /// Recording can start during any request. Don't begin another one.
+    private func requireIdle() throws {
+        guard idle else { throw SyncError.busy }
+    }
+
+    /// The iPhone recorder selects voices by name, so follow them through a rename
+    /// and drop any that can no longer be recognized.
+    private func keepingSelection(_ update: () throws -> Void) throws {
+        #if os(iOS)
+            let chosen = Set(try speakers().filter { capture.voiceSelection.contains($0.name) }.map(\.persistentModelID))
+            try update()
+            capture.voiceSelection = Set(
+                try speakers().filter { $0.hasSample && chosen.contains($0.persistentModelID) }.map(\.name))
+        #else
+            try update()
+        #endif
     }
 
     private func applyPeople() throws {
@@ -421,7 +448,6 @@ final class MeetingSyncController {
                 try await loadPeople(client)
                 throw SyncError.personChanged
             }
-            guard idle else { throw SyncError.busy }
             try await loadPeople(client)
             return done
         }
@@ -556,25 +582,26 @@ final class MeetingSyncController {
 
     /// Sharing a voice also shares the name, because a voice without one can't be
     /// attributed. `name` is ignored once this account has a shared name.
+    ///
+    /// Uses the identity on screen when the person agreed. Refreshing it first
+    /// would let this upload undo a withdrawal they haven't seen.
     func share(name: String, pcm: Data) async {
+        let supported = sharesPeople
+        let agreed = me
         await perform { client in
             do {
-                try await loadPeople(client)
-                var own = me
-                if sharesPeople == true, own?.name.isEmpty ?? true {
+                guard let supported else { throw SyncError.conflict }
+                var own = agreed
+                if supported, own?.name.isEmpty ?? true {
                     guard let name = SharedPeople.validName(name) else { throw SyncError.rejected }
                     own = try await client.shareMe(name: name, version: own?.version ?? 0)
+                    try requireIdle()
                 }
-                guard idle else { throw SyncError.busy }
-                let voice = try await client.share(
-                    name: own?.name ?? name, pcm: pcm, personVersion: sharesPeople == true ? own?.version : nil)
-                voices.removeAll(where: \.mine)
-                voices.append(voice)
+                _ = try await client.share(name: own?.name ?? name, pcm: pcm, personVersion: supported ? own?.version : nil)
             } catch SyncError.conflict {
                 try await loadPeople(client)
                 throw SyncError.personChanged
             }
-            guard idle else { throw SyncError.busy }
             try await loadPeople(client)
             return "Your enrollment recording is available to your team."
         }
@@ -584,7 +611,6 @@ final class MeetingSyncController {
         await perform { client in
             try await client.withdraw()
             voices.removeAll(where: \.mine)
-            guard idle else { throw SyncError.busy }
             try await loadPeople(client)
             return "Withdrawn. Teammates can no longer download this sample."
         }
@@ -595,7 +621,7 @@ final class MeetingSyncController {
     /// Your own shared voice can stand in for you on a device that has no
     /// recording of you yet.
     func canUse(_ voice: TeamVoice, among speakers: [EnrolledSpeaker]) -> Bool {
-        !voice.mine || (sharesPeople == true && !speakers.contains(where: \.isMe))
+        !voice.mine || (sharesPeople == true && !speakers.contains { $0.isMe && $0.hasSample })
     }
 
     func use(_ voice: TeamVoice) async {
@@ -607,25 +633,36 @@ final class MeetingSyncController {
             guard canUse(voice, among: enrolled) else { return "This device already has a recording of you." }
             let person = people.first { $0.voiceId == voice.id }?.id
             let guest = guests.first { $0.voiceId == voice.id }?.id
-            guard
-                !enrolled.contains(where: {
-                    $0.audioPath == path || (person != nil && $0.serverPersonID == person) || (guest != nil && $0.serverGuestID == guest)
-                })
-            else { return "This person is already in Participants." }
-            let name = SharedPeople.label(voice.name, for: nil, isMe: voice.mine, among: enrolled, ownNames: ownNames)
+            let existing = enrolled.first {
+                $0.audioPath == path || (voice.mine && $0.isMe) || (person != nil && $0.serverPersonID == person)
+                    || (guest != nil && $0.serverGuestID == guest)
+            }
+            // Someone whose earlier recording was replaced keeps their history here.
+            guard existing?.hasSample != true else { return "This person is already in Participants." }
             let file = try AudioStorage.url(forRelativePath: path)
             try FileManager.default.createDirectory(
                 at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            let speaker = EnrolledSpeaker(name: name, audioPath: path, duration: Double(pcm.count) / 32_000)
-            speaker.isMe = voice.mine
-            speaker.serverPersonID = person
-            speaker.serverGuestID = guest
+            let duration = Double(pcm.count) / 32_000
+            let previous = existing.map { ($0.audioPath, $0.duration) }
+            var added: EnrolledSpeaker?
             do {
                 try TeamSample.save(pcm, to: file)
-                context.insert(speaker)
+                if let existing {
+                    existing.audioPath = path
+                    existing.duration = duration
+                } else {
+                    let name = SharedPeople.label(voice.name, for: nil, isMe: voice.mine, among: enrolled, ownNames: ownNames)
+                    let speaker = EnrolledSpeaker(name: name, audioPath: path, duration: duration)
+                    speaker.isMe = voice.mine
+                    speaker.serverPersonID = person
+                    speaker.serverGuestID = guest
+                    context.insert(speaker)
+                    added = speaker
+                }
                 try context.save()
             } catch {
-                if speaker.modelContext != nil { context.delete(speaker) }
+                if let added { context.delete(added) }
+                if let existing, let previous { (existing.audioPath, existing.duration) = previous }
                 try? AudioStorage.removeFile(atRelativePath: path)
                 throw SyncError.storage
             }
@@ -637,11 +674,7 @@ final class MeetingSyncController {
         // Files can outlive their row after a crash or a failed removal in
         // Participants. Scan the dedicated directory even if there are no rows.
         try TeamSample.removeWithdrawnFiles(keeping: ids)
-        let enrolled = try context.fetch(FetchDescriptor<EnrolledSpeaker>())
-        for speaker in enrolled {
-            guard let id = TeamSample.id(for: speaker.audioPath), !ids.contains(id) else { continue }
-            context.delete(speaker)
-        }
+        for speaker in SharedPeople.releaseSamples(keeping: ids, from: try speakers()) { context.delete(speaker) }
         try context.save()
     }
 }

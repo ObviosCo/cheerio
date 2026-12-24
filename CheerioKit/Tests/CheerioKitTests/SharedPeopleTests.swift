@@ -94,6 +94,22 @@ import Testing
         #expect(client.name == "Alex" && me.name == "Casey")
     }
 
+    @Test func aReplacedRecordingKeepsThePersonAndTheirEarlierNames() {
+        let kept = speaker("Robin", voice: UUID())
+        let replaced = speaker("Alex", voice: UUID())
+        replaced.serverPersonID = UUID()
+        replaced.rename(to: "Alex Example")
+        let withdrawn = speaker("Gone", voice: UUID())
+        let me = speaker("Casey", isMe: true, voice: UUID())
+        let local = speaker("Local")
+        let keep = Set([TeamSample.id(for: kept.audioPath)].compactMap(\.self))
+        let removed = SharedPeople.releaseSamples(keeping: keep, from: [kept, replaced, withdrawn, me, local])
+        #expect(removed.map(\.name) == ["Gone"])
+        #expect(kept.hasSample && local.hasSample)
+        #expect(!replaced.hasSample && !me.hasSample)
+        #expect(replaced.allNames == ["Alex Example", "Alex"])
+    }
+
     @Test func anotherAccountIsNeverThisDevicesOwner() {
         let teammate = person("Robin")
         let account = person("Casey", mine: true)

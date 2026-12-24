@@ -147,8 +147,9 @@ speaking. The server records who confirmed and when.
 
 Downloaded references live under `TeamVoices/` and appear in the participant roster.
 Only your own shared voice can be marked as you, on a device that has no other
-recording of you. Refreshing People removes withdrawn references, including the old
-recording after a replacement. If a listed sample is gone, refresh the list. Refresh
+recording of you. Every refresh, including the background one, removes withdrawn recordings and the old
+one after a replacement. You and anyone still shared stay in Participants without
+a recording, so earlier names keep working and you can download the new one. If a listed sample is gone, refresh the list. Refresh
 and disconnect check for leftover downloads even if their participant rows are
 already gone. Offline copies may remain until their owner refreshes, removes the
 reference or disconnects. Disconnecting also clears matches. Names already in use stay.

@@ -12,7 +12,9 @@ struct ParticipantRosterMenu: View {
     let meeting: Meeting
 
     @Environment(\.modelContext) private var context
-    @Query(sort: \EnrolledSpeaker.enrolledAt) private var enrolled: [EnrolledSpeaker]
+    @Query(sort: \EnrolledSpeaker.enrolledAt) private var everyone: [EnrolledSpeaker]
+
+    private var enrolled: [EnrolledSpeaker] { everyone.filter(\.hasSample) }
 
     private var limit: Int { SpeakerAttributionService.maximumSpeakers }
 

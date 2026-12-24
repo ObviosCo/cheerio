@@ -86,6 +86,7 @@ struct ParticipantsView: View {
         // restore precisely that — not everything in the context.
         let previousIsMe = speaker.isMe
         let previousName = speaker.name
+        let previousLinks = speakers.map { ($0, $0.serverPersonID, $0.serverGuestID) }
         let previouslyOtherMe = speakers.filter {
             $0.persistentModelID != speaker.persistentModelID && $0.isMe
         }
@@ -122,11 +123,16 @@ struct ParticipantsView: View {
             speaker.isMe = previousIsMe
             speaker.name = previousName
             for other in previouslyOtherMe { other.isMe = true }
+            for (changed, person, guest) in previousLinks {
+                changed.serverPersonID = person
+                changed.serverGuestID = guest
+            }
             errorMessage = error.localizedDescription
         }
     }
 
     private func durationLabel(for speaker: EnrolledSpeaker) -> String {
+        guard speaker.hasSample else { return "No voice sample. Check for a new one in Settings → Sync → People." }
         let seconds = Int(speaker.duration.rounded())
         return speaker.hasEnoughAudio
             ? "\(seconds)s sample"

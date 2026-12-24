@@ -63,11 +63,11 @@ public enum TeamSample {
         let converter = AnalyzerAudioConverter(channel: .me, target: try format())
         var pcm = Data()
         func append(_ buffer: AVAudioPCMBuffer) throws {
-            guard !trimming || pcm.count < maximumBytes else { return }
             guard let samples = buffer.int16ChannelData else { throw SyncError.voice }
             pcm.append(Data(bytes: samples[0], count: Int(buffer.frameLength) * 2))
         }
-        try ChunkedAudioReader.read(file) { input in
+        // Stop reading once a trimmed sample is full. The source can be a long excerpt.
+        while !trimming || pcm.count < maximumBytes, let input = try ChunkedAudioReader.nextWindow(from: file) {
             guard let buffer = converter.convert(input) else { throw SyncError.voice }
             try append(buffer)
         }

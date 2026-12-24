@@ -13,7 +13,8 @@ func elapsed(_ seconds: Double) -> String {
 struct ReadyView: View {
     @Environment(CaptureSession.self) private var capture
     @Environment(MeetingSyncController.self) private var sync
-    @Query(sort: \EnrolledSpeaker.name) private var speakers: [EnrolledSpeaker]
+    @Query(sort: \EnrolledSpeaker.name) private var everyone: [EnrolledSpeaker]
+    private var speakers: [EnrolledSpeaker] { everyone.filter(\.hasSample) }
 
     var body: some View {
         NavigationStack {
