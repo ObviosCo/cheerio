@@ -59,10 +59,15 @@ public enum TeamSample {
         guard (5...60).contains(duration) else { throw SyncError.voice }
         let converter = AnalyzerAudioConverter(channel: .me, target: try format())
         var pcm = Data()
-        try ChunkedAudioReader.read(file) { input in
-            guard let buffer = converter.convert(input), let samples = buffer.int16ChannelData else { throw SyncError.voice }
+        func append(_ buffer: AVAudioPCMBuffer) throws {
+            guard let samples = buffer.int16ChannelData else { throw SyncError.voice }
             pcm.append(Data(bytes: samples[0], count: Int(buffer.frameLength) * 2))
         }
+        try ChunkedAudioReader.read(file) { input in
+            guard let buffer = converter.convert(input) else { throw SyncError.voice }
+            try append(buffer)
+        }
+        try converter.drain(append)
         try validate(pcm)
         return pcm
     }

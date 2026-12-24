@@ -20,7 +20,7 @@ import Testing
         let url = URL.temporaryDirectory.appending(path: UUID().uuidString + ".wav")
         defer { try? FileManager.default.removeItem(at: url) }
         var prior = 0
-        for rate in [48_000.0, 44_100.0] {
+        for rate in [48_000.0, 44_100.0, 16_000.0, 24_000.0, 8_000.0] {
             let writer = RoomAudioWriter(
                 url: url, create: prior == 0, progress: { _ in },
                 failure: { _ in
@@ -38,7 +38,7 @@ import Testing
                 writer.submit(copy)
             }
             let count = try await writer.finish()
-            #expect(abs(count - prior - RoomRecording.sampleRate) < 128)
+            #expect(count - prior == RoomRecording.sampleRate)
             #expect(try RoomAudioWriter.recover(url) == count)
             let file = try AVAudioFile(forReading: url)
             #expect(file.length == Int64(count))

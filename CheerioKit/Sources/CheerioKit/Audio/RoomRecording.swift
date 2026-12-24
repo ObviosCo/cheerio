@@ -136,13 +136,17 @@ public final class RoomAudioWriter: Sendable {
                         channels: 1, interleaved: false)
                 else { throw Failure.conversion }
                 let converter = AnalyzerAudioConverter(channel: .me, target: target)
+                func append(_ pcm: AVAudioPCMBuffer) throws {
+                    guard let samples = pcm.int16ChannelData, pcm.frameLength > 0 else { throw Failure.conversion }
+                    try file.append(Data(bytes: samples[0], count: Int(pcm.frameLength) * 2))
+                    progress(file.frames)
+                }
                 do {
                     for try await chunk in stream {
-                        guard let pcm = converter.convert(chunk.value), let samples = pcm.int16ChannelData, pcm.frameLength > 0
-                        else { throw Failure.conversion }
-                        try file.append(Data(bytes: samples[0], count: Int(pcm.frameLength) * 2))
-                        progress(file.frames)
+                        guard let pcm = converter.convert(chunk.value) else { throw Failure.conversion }
+                        try append(pcm)
                     }
+                    try converter.drain(append)
                 } catch {
                     try? file.close()
                     throw error
