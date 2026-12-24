@@ -77,6 +77,10 @@ struct MeetingDetailView: View {
     /// Bleed lines stay persisted but never render: showing the far end's words a
     /// second time under "Me" is the duplication the post-processing marks exist
     /// to remove — see `TranscriptSegment.isBleed`.
+    private var hasTranscript: Bool {
+        meeting.segments.contains { !$0.isBleed }
+    }
+
     private var sortedSegments: [TranscriptSegment] {
         meeting.segments
             .filter { !$0.isBleed }
@@ -344,7 +348,7 @@ struct MeetingDetailView: View {
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(Theme.Colors.textSecondary)
                 Spacer(minLength: 0)
-                if meeting.segments.contains(where: { !$0.isBleed }) {
+                if hasTranscript {
                     Button {
                         isTranscriptExpanded = true
                         position.scrollTo(id: Destination.transcript, anchor: .top)
@@ -382,14 +386,15 @@ struct MeetingDetailView: View {
     }
 
     @ViewBuilder private var notes: some View {
-        if let notes = meeting.enhancedNotes, !notes.isEmpty {
-            MarkdownNotesView(markdown: notes)
-        } else {
-            // Summarization can fail, or never have run. The transcript below is
-            // still the record, so point at it.
+        let blocks = MarkdownBlock.blocks(in: meeting.enhancedNotes ?? "")
+        if !blocks.isEmpty {
+            MarkdownNotesView(blocks: blocks)
+        } else if !session.isMidPipeline(meeting) {
             Label(
-                "No enhanced notes for this meeting — the transcript below is intact.",
-                systemImage: "sparkles"
+                hasTranscript
+                    ? "No enhanced notes. You can read the transcript below."
+                    : "No enhanced notes or transcript for this meeting.",
+                systemImage: "doc.text"
             )
             .foregroundStyle(Theme.Colors.textSecondary)
         }
@@ -471,23 +476,16 @@ struct MeetingDetailView: View {
                     .padding(Theme.Space.x1)
                     .background(Theme.Colors.surfaceSunken, in: RoundedRectangle(cornerRadius: Theme.Radius.md))
                     .accessibilityLabel("Rough notes")
-            } else if !MarkdownBlock.blocks(in: meeting.roughNotes, preservingLineBreaksInParagraphs: true).isEmpty {
-                // Checking `blocks(in:)` itself, not `meeting.roughNotes.isEmpty` —
-                // whitespace-only notes (a stray space, a blank line left over from
-                // an edit) are non-empty as a string but parse to zero blocks, and
-                // asking the parser directly is what keeps this in agreement with
-                // what it's about to render instead of guessing at "blank" with a
-                // second, separately-maintained trim check.
-                //
-                // `preservesLineBreaksInParagraphs: true` — see
-                // ``MarkdownBlock/blocks(in:preservingLineBreaksInParagraphs:)``.
-                // A rough note is typed as one line per thought with no blank line
-                // between them (see the demo seed data), unlike the summarizer's
-                // prose above, which wraps a sentence across lines on purpose.
-                MarkdownNotesView(markdown: meeting.roughNotes, preservesLineBreaksInParagraphs: true)
             } else {
-                Text("No rough notes for this meeting yet.")
-                    .foregroundStyle(Theme.Colors.textSecondary)
+                // A line typed by hand is a separate thought. Use the parsed
+                // result for the empty state too, including whitespace-only edits.
+                let blocks = MarkdownBlock.blocks(in: meeting.roughNotes, preservingLineBreaksInParagraphs: true)
+                if blocks.isEmpty {
+                    Text("No rough notes for this meeting yet.")
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                } else {
+                    MarkdownNotesView(blocks: blocks)
+                }
             }
             if !isLiveMeeting && isEditing {
                 Text("Edits stay with this meeting. They won’t change a summary that’s already been written.")
@@ -496,21 +494,15 @@ struct MeetingDetailView: View {
         }
     }
 
-    /// Which segment indices (into ``sortedSegments``) get a leading mm:ss stamp —
-    /// see ``TranscriptTimestamp/markedIndices(startTimes:)`` for why "one per
-    /// elapsed minute" is the density that stays quiet at any turn-taking pace.
-    private var timestampedIndices: Set<Int> {
-        TranscriptTimestamp.markedIndices(startTimes: sortedSegments.map(\.startTime))
-    }
-
     private var transcript: some View {
-        DisclosureGroup(isExpanded: $isTranscriptExpanded) {
-            if sortedSegments.isEmpty {
+        let segments = sortedSegments
+        return DisclosureGroup(isExpanded: $isTranscriptExpanded) {
+            if segments.isEmpty {
                 Text("No transcript for this meeting.")
                     .foregroundStyle(Theme.Colors.textSecondary)
-                    .padding(.top, 6)
+                    .padding(.top, Theme.Space.x2)
             } else {
-                let marked = timestampedIndices
+                let marked = TranscriptTimestamp.markedIndices(startTimes: segments.map(\.startTime))
                 VStack(alignment: .leading, spacing: Theme.Space.x3) {
                     HStack {
                         Text(meeting.startedAt.formatted(date: .abbreviated, time: .shortened))
@@ -524,10 +516,8 @@ struct MeetingDetailView: View {
                     // Lazy: a long meeting runs to hundreds of lines, and each one
                     // carries a menu now.
                     LazyVStack(alignment: .leading, spacing: Theme.Space.x3) {
-                        ForEach(Array(sortedSegments.enumerated()), id: \.element.persistentModelID) {
-                            index,
-                            segment in
-                            VStack(alignment: .leading, spacing: 2) {
+                        ForEach(segments.enumerated(), id: \.element.persistentModelID) { index, segment in
+                            VStack(alignment: .leading, spacing: Theme.Space.x2) {
                                 if marked.contains(index) {
                                     // Orientation only (#130) — one per elapsed
                                     // minute, and never interactive. The seek
@@ -535,11 +525,14 @@ struct MeetingDetailView: View {
                                     // hover-revealed at the trailing edge, so
                                     // it can be exact without becoming the
                                     // column of numbers this stamp avoids.
-                                    Text(TranscriptTimestamp.format(segment.startTime))
-                                        .font(.caption2.monospacedDigit())
-                                        .foregroundStyle(Theme.Colors.textSecondary)
+                                    HStack(spacing: Theme.Space.x2) {
+                                        Text(TranscriptTimestamp.format(segment.startTime))
+                                            .font(.caption.monospacedDigit().weight(.medium))
+                                            .foregroundStyle(Theme.Colors.textSecondary)
+                                        VStack { Divider() }
+                                    }
                                 }
-                                HStack(alignment: .top, spacing: 8) {
+                                HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x3) {
                                     speakerMenu(for: segment)
                                     Text(segment.text)
                                         .chText(.transcriptLine)
@@ -580,11 +573,16 @@ struct MeetingDetailView: View {
                         }
                     }
                 }
-                .padding(.top, 6)
+                .padding(.top, Theme.Space.x2)
             }
         } label: {
-            Text("Transcript (\(sortedSegments.count) segments)")
-                .chText(.documentHeading)
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.x2) {
+                Text("Transcript")
+                    .chText(.documentHeading)
+                Text(segments.count == 1 ? "1 segment" : "\(segments.count) segments")
+                    .chText(.caption)
+            }
+            .accessibilityElement(children: .combine)
         }
     }
 
@@ -643,7 +641,7 @@ struct MeetingDetailView: View {
     /// ``MeetingSpeakersSection`` — this is for the odd line the diarizer put on the
     /// wrong person.
     private func speakerMenu(for segment: TranscriptSegment) -> some View {
-        Menu {
+        SpeakerRailLabel(speaker(for: segment)) {
             ForEach(candidateLabels(for: segment), id: \.self) { label in
                 Button(label) {
                     let prior = SegmentLabelState(segment)
@@ -671,15 +669,7 @@ struct MeetingDetailView: View {
                     save(restoring: segment, to: prior)
                 }
             }
-        } label: {
-            // A minimum-width rail, not a fixed 72pt one — `SpeakerRailLabel`'s
-            // provenance styling (bold, primary text for a settled label) already
-            // carries what the hand icon used to say on its own.
-            SpeakerRailLabel(speaker(for: segment))
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
     }
 
     /// Who this line could plausibly belong to: anyone enrolled, plus the other

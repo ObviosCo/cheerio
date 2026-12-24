@@ -117,9 +117,25 @@ final class ScreenshotCaptureTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.8)
         XCTAssertTrue(back.isHittable)
         capture(window, named: "library-transcript")
+        assertAlignedTranscript(in: window)
         back.click()
         Thread.sleep(forTimeInterval: 0.5)
         XCTAssertTrue(transcript.isHittable)
+    }
+
+    /// The two names have different intrinsic widths. Check the rendered words,
+    /// since a native macOS menu can discard layout inside its SwiftUI label.
+    private func assertAlignedTranscript(in window: XCUIElement) {
+        func line(startingWith prefix: String) -> XCUIElement {
+            window.staticTexts.matching(
+                NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", prefix, prefix)
+            ).firstMatch
+        }
+        let sam = line(startingWith: "How many of the four")
+        let dana = line(startingWith: "Two, every day.")
+        XCTAssertTrue(sam.waitForExistence(timeout: 5))
+        XCTAssertTrue(dana.waitForExistence(timeout: 5))
+        XCTAssertEqual(sam.frame.minX, dana.frame.minX, accuracy: 1)
     }
 
     /// The empty-state dashboard (#124): no `-screenshotSelectMeeting` argument, so
@@ -151,7 +167,35 @@ final class ScreenshotCaptureTests: XCTestCase {
     func testCompactNoteHighContrast() throws {
         let compact = Self.libraryArguments.map { $0 == "980x680" ? "820x580" : $0 }
         let app = try launchSeeded(compact + ["-screenshotSelectMeeting", "2", "-screenshotAppearance", "contrast"])
-        capture(soleWindow(of: app), named: "library-compact-contrast")
+        let window = soleWindow(of: app)
+        capture(window, named: "library-compact-contrast")
+        window.buttons["Show transcript"].click()
+        let back = window.buttons["Back to notes"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertTrue(back.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        capture(window, named: "library-transcript-compact-contrast")
+        assertAlignedTranscript(in: window)
+    }
+
+    func testTranscriptDark() throws {
+        // The design review has one name that fits a native menu and one
+        // that wraps. The accessible control must carry the name in both.
+        let app = try launchSeeded(Self.libraryArguments + ["-screenshotSelectMeeting", "5", "-screenshotAppearance", "dark"])
+        let window = soleWindow(of: app)
+        window.buttons["Show transcript"].click()
+        let back = window.buttons["Back to notes"]
+        XCTAssertTrue(back.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        capture(window, named: "library-transcript-dark")
+        for speaker in ["Sam Whitfield", "Wren Halliday-Fernández"] {
+            let label = "\(speaker), assigned automatically, not checked"
+            let menu = window.descendants(matching: .any).matching(
+                NSPredicate(
+                    format: "identifier == %@ AND (label == %@ OR title == %@)", "transcript-speaker", label, label)
+            ).firstMatch
+            XCTAssertTrue(menu.waitForExistence(timeout: 5), "Missing transcript menu for \(speaker)")
+        }
+        back.click()
+        XCTAssertTrue(window.buttons["Show transcript"].wait(for: \.isHittable, toEqual: true, timeout: 5))
     }
 
     func testRenameAndCancel() throws {

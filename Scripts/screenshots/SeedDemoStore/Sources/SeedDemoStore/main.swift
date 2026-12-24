@@ -392,21 +392,21 @@ let demos: [Demo] = [
                 owner: "Sam Whitfield", disposition: .actionable),
             ActionItemDraft(
                 task: "Redraw the enrollment screen with the warning state included",
-                owner: "Wren Halliday", disposition: .followUp),
+                owner: "Wren Halliday-Fernández", disposition: .followUp),
         ],
         lines: [
             Line(
-                speaker: "Wren Halliday", channel: .them,
+                speaker: "Wren Halliday-Fernández", channel: .them,
                 text: "Watch what people actually do — they press record, say their name, and stop. Four seconds."),
             Line(speaker: owner, channel: .me, text: "And then it fails three meetings later and looks like the model is bad."),
             Line(
-                speaker: "Wren Halliday", channel: .them,
+                speaker: "Wren Halliday-Fernández", channel: .them,
                 text: "Right. So show them the thirty seconds filling up. Don't tell them about it in a paragraph they won't read."),
             Line(
                 speaker: owner, channel: .me,
                 text: "I'll put the counter in. And a short sample should still save — just with the warning on it."),
         ],
-        participants: [owner, "Wren Halliday"]
+        participants: [owner, "Wren Halliday-Fernández"]
     ),
 
     Demo(

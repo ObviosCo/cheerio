@@ -63,7 +63,9 @@ public enum Theme {
 
     public enum Layout {
         /// Keep the reading column bounded as the library window grows.
-        public static let readingWidth: CGFloat = 704
+        public static let readingWidth: CGFloat = 640
+        /// A prose line needs less room than speech with a speaker and a seek control.
+        public static let notesWidth: CGFloat = 496
         public static let settingsWidth: CGFloat = 520
         public static let notesLeading: CGFloat = 4
         public static let sidebarWidth: CGFloat = 300
@@ -71,7 +73,7 @@ public enum Theme {
         /// The transcript speaker rail. A *minimum*, never a fixed width — a
         /// pinned 72 pt clips at larger Dynamic Type sizes.
         public static let speakerRailMinWidth: CGFloat = 72
-        public static let speakerRailMaxWidth: CGFloat = 148
+        public static let speakerRailMaxWidth: CGFloat = 136
         public static let chipDiameter: CGFloat = 22
         public static let chipRingInset: CGFloat = -3
         /// The menu-bar template image. Single-colour by definition, so the

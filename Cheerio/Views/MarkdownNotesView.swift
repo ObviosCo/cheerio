@@ -9,31 +9,17 @@ import SwiftUI
 /// which is the bulk of the summarizer's output. So block structure is resolved by
 /// ``MarkdownBlock`` and only inline markup is left to `Text`.
 struct MarkdownNotesView: View {
-    let markdown: String
-    /// See ``MarkdownBlock/blocks(in:preservingLineBreaksInParagraphs:)`` — pass
-    /// `true` for rough notes, whose lines are separate thoughts with no blank
-    /// line between them. The enhanced-notes call site above leaves this `false`,
-    /// since the summarizer's prose wraps a sentence across lines on purpose.
-    var preservesLineBreaksInParagraphs = false
+    let blocks: [MarkdownBlock]
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.x2) {
-            ForEach(
-                Array(
-                    MarkdownBlock.blocks(
-                        in: markdown,
-                        preservingLineBreaksInParagraphs: preservesLineBreaksInParagraphs
-                    ).enumerated()
-                ),
-                id: \.offset
-            ) { index, block in
+            ForEach(blocks.enumerated(), id: \.offset) { index, block in
                 view(for: block, isFirst: index == 0)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .font(.body)
+        .frame(maxWidth: Theme.Layout.notesWidth, alignment: .leading)
+        .chText(.notesBody)
         .lineSpacing(Theme.Layout.notesLeading)
-        .foregroundStyle(Theme.Colors.textPrimary)
         .textSelection(.enabled)
     }
 
@@ -44,7 +30,7 @@ struct MarkdownNotesView: View {
                 .font(Self.font(forHeadingLevel: level))
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, isFirst ? 0 : Theme.Space.x4)
-                .padding(.bottom, Theme.Space.x1)
+
         case .listItem(let marker, let text):
             // Render Markdown task syntax without suggesting that the generated
             // summary edits the underlying action items. Export stays verbatim.
@@ -56,10 +42,12 @@ struct MarkdownNotesView: View {
                     Text(marker)
                         .foregroundStyle(Theme.Colors.textSecondary)
                         .monospacedDigit()
+                        .frame(minWidth: Theme.Space.x4)
                 }
                 if let checked = task?.checked {
                     Image(systemName: checked ? "checkmark.square" : "square")
                         .foregroundStyle(Theme.Colors.textSecondary)
+                        .frame(minWidth: Theme.Space.x4)
                         .accessibilityLabel(checked ? "Checked" : "Unchecked")
                 }
                 Text(body)
