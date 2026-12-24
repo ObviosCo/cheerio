@@ -11,18 +11,51 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      iphone:
+        description: 'Manual iPhone release action (trusted branch only)'
+        type: choice
+        default: checks
+        options: [checks, prepare, upload, verify]
+      build_number:
+        description: 'Existing iPhone build number for verify only'
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.iphone || 'checks' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.iphone == 'checks' }}
 
 jobs:
+  iphone-account:
+    name: Cheerio iPhone signing prerequisites
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'ObviosCo/cheerio' &&
+      (github.ref == 'refs/heads/codex/cheerio-iphone' || github.ref == 'refs/heads/main') &&
+      (inputs.iphone == 'prepare' || inputs.iphone == 'verify')
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: xcrun swiftc Scripts/testflight.swift -o "$RUNNER_TEMP/testflight"
+      - name: Check Apple registration or verify an existing upload
+        env:
+          ASC_PRIVATE_KEY: ${{ secrets.NOTARY_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          MODE: ${{ inputs.iphone }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: '"$RUNNER_TEMP/testflight" "$MODE"'
+
   server-contract:
     name: Server contract
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.iphone == 'checks'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -52,6 +85,7 @@ jobs:
           node --check examples/oidc-provider.mjs
 
   lint:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.iphone == 'checks' }}
     name: Lint
     runs-on: xcode-27
     steps:
@@ -63,6 +97,7 @@ jobs:
         run: swift format lint --recursive --strict Cheerio CheerioPhone CheerioScreenshotTests CheerioAccessibilityTests CheerioKit/Sources CheerioKit/Tests
 
   test:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.iphone == 'checks' }}
     name: Package tests
     runs-on: xcode-27
     steps:
@@ -96,6 +131,7 @@ jobs:
         run: xcodebuild build -scheme CheerioKit -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet
 
   build:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.iphone == 'checks' }}
     name: Build app
     runs-on: xcode-27
     steps:
