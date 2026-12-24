@@ -80,15 +80,31 @@ func TestPostgresWithdrawnPersonRejectsOldDevices(t *testing.T) {
 	if voices, err := s.ListVoices(ctx, ana); err != nil || len(voices) != 0 {
 		t.Fatalf("withdrawal kept the voice: %+v %v", voices, err)
 	}
-	if _, err := s.PutPerson(ctx, ana, "Old device", first.Version); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("old device restored a withdrawn identity: %v", err)
+	// A lost response makes the first device retry its original request.
+	for _, version := range []int64{0, first.Version} {
+		if _, err := s.PutPerson(ctx, ana, "Ana", version); !errors.Is(err, ErrPersonConflict) {
+			t.Fatalf("version %d restored a withdrawn identity: %v", version, err)
+		}
 	}
-	again, err := s.PutPerson(ctx, ana, "Ana", 0)
-	if err != nil || again.ID != first.ID || again.Version <= first.Version {
+	withdrawn, err := s.GetPerson(ctx, ana)
+	if err != nil || withdrawn.Name != "" || withdrawn.Version <= first.Version {
+		t.Fatalf("own withdrawn record: %+v %v", withdrawn, err)
+	}
+	again, err := s.PutPerson(ctx, ana, "Ana", withdrawn.Version)
+	if err != nil || again.ID != first.ID || again.Name != "Ana" {
 		t.Fatalf("sharing again: %+v %v", again, err)
 	}
-	if _, err := s.PutPerson(ctx, ana, "Old device", first.Version); !errors.Is(err, ErrPersonConflict) {
-		t.Fatalf("old device overwrote a newer identity: %v", err)
+
+	// Withdrawing before the first request arrives stops that request too.
+	late := Actor{Team: "team-a", Subject: "late"}
+	if _, err := s.GetPerson(ctx, late); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("never shared: %v", err)
+	}
+	if err := s.DeletePerson(ctx, late); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PutPerson(ctx, late, "Late", 0); !errors.Is(err, ErrPersonConflict) {
+		t.Fatalf("delayed first share: %v", err)
 	}
 }
 

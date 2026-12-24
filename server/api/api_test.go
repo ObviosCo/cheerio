@@ -79,7 +79,7 @@ func TestAllRoutesRequireVerifiedIdentity(t *testing.T) {
 			for _, route := range []struct{ method, path string }{
 				{"GET", "me"}, {"GET", "meetings"}, {"GET", meetingPath}, {"PUT", meetingPath},
 				{"GET", "voices"}, {"GET", "voices/" + testUUID}, {"PUT", "voices/me"}, {"DELETE", "voices/me"},
-				{"GET", "people"}, {"PUT", "people/me"}, {"DELETE", "people/me"},
+				{"GET", "people"}, {"GET", "people/me"}, {"PUT", "people/me"}, {"DELETE", "people/me"},
 				{"GET", "guests"}, {"PUT", "guests/" + testUUID}, {"DELETE", "guests/" + testUUID},
 				{"PUT", "guests/" + testUUID + "/voice"}, {"DELETE", "guests/" + testUUID + "/voice"}, {"POST", "guests/" + testUUID + "/claim"},
 			} {

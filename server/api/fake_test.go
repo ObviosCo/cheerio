@@ -102,6 +102,13 @@ func (f *fakeRepository) ListPeople(_ context.Context, who store.Actor) ([]store
 	return []store.Person{p}, nil
 }
 
+func (f *fakeRepository) GetPerson(_ context.Context, who store.Actor) (store.Person, error) {
+	if who != f.named {
+		return store.Person{}, store.ErrNotFound
+	}
+	return f.person, nil
+}
+
 func (f *fakeRepository) PutPerson(_ context.Context, who store.Actor, name string, version int64) (store.Person, error) {
 	if f.person.Version != version {
 		return store.Person{}, store.ErrPersonConflict

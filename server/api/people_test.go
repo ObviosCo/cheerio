@@ -57,6 +57,10 @@ func TestPeopleStayWithinTeamAndOwner(t *testing.T) {
 			t.Error("incorrect identity ownership")
 		}
 	}
+	request(t, server, teammate, "GET", "people/me", "", 404)
+	if w := request(t, server, owner, "GET", "people/me", "", 200); !strings.Contains(w.Body.String(), `"version":1`) {
+		t.Fatalf("own record: %s", w.Body)
+	}
 	// There is no route that names another person.
 	for _, method := range []string{"PUT", "DELETE"} {
 		w := statusOf(t, server, teammate, method, "people/"+testUUID)

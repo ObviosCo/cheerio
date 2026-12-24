@@ -19,6 +19,14 @@ func (a *API) listPeople(w http.ResponseWriter, r *http.Request, who store.Actor
 	return err
 }
 
+func (a *API) getPerson(w http.ResponseWriter, r *http.Request, who store.Actor) error {
+	person, err := a.store.GetPerson(r.Context(), who)
+	if err == nil {
+		reply(w, http.StatusOK, person)
+	}
+	return err
+}
+
 // The path has no ID on purpose. An account can only ever name itself.
 func (a *API) putPerson(w http.ResponseWriter, r *http.Request, who store.Actor) error {
 	name, version, err := decodeName(w, r)

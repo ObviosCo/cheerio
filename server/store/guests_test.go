@@ -88,7 +88,14 @@ func TestPostgresGuestSharingAndRemoval(t *testing.T) {
 	if err != nil || len(guests) != 1 || guests[0].VoiceID != nil || guests[0].Version != 4 {
 		t.Fatalf("after voice removal: %+v %v", guests, err)
 	}
-	if voiced, err = s.PutGuestVoice(ctx, ana, guestID, 4, pcm, nil); err != nil {
+	// Removing again must also stop an upload that was already on its way.
+	if err := s.DeleteGuestVoice(ctx, teammate, guestID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PutGuestVoice(ctx, ana, guestID, 4, pcm, nil); !errors.Is(err, ErrPersonConflict) {
+		t.Fatalf("pending upload survived removal: %v", err)
+	}
+	if voiced, err = s.PutGuestVoice(ctx, ana, guestID, 5, pcm, nil); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {

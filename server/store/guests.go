@@ -89,10 +89,10 @@ func (s *Postgres) PutGuestVoice(ctx context.Context, who Actor, id string, vers
 		voice_confirmed_at=date_trunc('second', clock_timestamp()), voice_agreed_in=$5::uuid, `+nextVersion+activeGuest, who.Team, id, pcm, who.Subject, agreedIn)
 }
 
-// DeleteGuestVoice needs no version. Removing a recording always wins.
+// DeleteGuestVoice needs no version. Removing a recording always wins, and
+// advances the version even without one so that a pending upload fails.
 func (s *Postgres) DeleteGuestVoice(ctx context.Context, who Actor, id string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE cheerio_guests g SET `+clearVoice+`, `+nextVersion+activeGuest+
-		` AND g.voice_id IS NOT NULL`, who.Team, id)
+	_, err := s.pool.Exec(ctx, `UPDATE cheerio_guests g SET `+clearVoice+`, `+nextVersion+activeGuest, who.Team, id)
 	return err
 }
 

@@ -23,6 +23,7 @@ type Repository interface {
 	PutVoice(context.Context, store.Actor, string, []byte) (store.Voice, error)
 	DeleteVoice(context.Context, store.Actor) error
 	ListPeople(context.Context, store.Actor) ([]store.Person, error)
+	GetPerson(context.Context, store.Actor) (store.Person, error)
 	PutPerson(context.Context, store.Actor, string, int64) (store.Person, error)
 	DeletePerson(context.Context, store.Actor) error
 	ListGuests(context.Context, store.Actor) ([]store.Guest, error)
@@ -122,6 +123,7 @@ func (a *API) Routes(mux *http.ServeMux, base string, protect func(http.Handler)
 	})
 	route("PUT", "meetings/{uuid}", a.putMeeting)
 	route("GET", "people", a.listPeople)
+	route("GET", "people/me", a.getPerson)
 	route("PUT", "people/me", a.putPerson)
 	route("DELETE", "people/me", a.deletePerson)
 	route("GET", "guests", a.listGuests)

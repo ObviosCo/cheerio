@@ -313,7 +313,9 @@ package access before sharing a pull command.
   PUT /cheerio/api/people/me with name and version (zero to start) names the
   signed-in account. No route changes another account's record. A stale version
   returns 409. That name also replaces the one typed with the account's voice.
-  DELETE /cheerio/api/people/me removes the name and the account's voice.
+  DELETE /cheerio/api/people/me removes the name and the account's voice. To
+  share again, GET /cheerio/api/people/me and send the version it returns. A
+  withdrawn record has an empty name. An old request cannot undo a withdrawal.
 - GET /cheerio/api/guests lists people without an account, such as clients.
   Any team member can PUT /cheerio/api/guests/{uuid} with name and version, or
   DELETE it. A removed guest cannot return under the same UUID.
