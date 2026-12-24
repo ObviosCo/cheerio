@@ -24,22 +24,51 @@ and a synthetic meeting. Verify both clients before inviting anyone.
 
 ### Docker Compose
 
-From a reviewed checkout, build the local image. The version below is an
-example local label. This guide assumes no public registry image exists.
+For Linux amd64 and arm64, use the [public Cheerio Server image](https://github.com/ObviosCo/cheerio/pkgs/container/cheerio-server).
+You can pull `ghcr.io/obviosco/cheerio-server:0.1.0` without a registry login.
+The [example configuration](.env.example) pins `CHEERIO_IMAGE` to the digest
+of that release so both architectures use the same published version.
+
+For a new installation, start at the root of the current repository checkout.
+For an existing installation, keep your configuration and follow the
+[upgrade steps](#upgrades-backups-and-recovery).
 
 ```sh
 cd server
-docker build --build-arg VERSION=0.1.0-local -t cheerio-server:0.1.0-local .
-docker run --rm --network none --read-only cheerio-server:0.1.0-local --version
-cp .env.example .env
-mkdir -m 700 secrets
+test -e .env || cp -n .env.example .env
+mkdir -p -m 700 secrets && chmod 700 secrets
 ```
 
-Set the public values in `.env`. Have your secret manager write one connection
-string to `secrets/database_url`. Keep the parent directory private. Give
-UID 65532 read access to the file inside the container. For example, on
-rootful Linux use a host-owned directory with mode 0700 and a file owned
-by 65532 with mode 0400. Adjust for user namespaces or Docker Desktop.
+**Pull the published image.** [Compose](compose.yaml) uses `pull_policy: never`.
+Pull the exact reference Compose will use, then check that the last command
+prints `cheerio-server 0.1.0`.
+
+```sh
+image="$(docker compose config --images cheerio)"
+docker pull "$image"
+docker run --rm --network none --read-only "$image" --version
+```
+
+**Build from source instead.** To skip the pull, stay in `server/` and
+build from the [server/v0.1.0 tag](https://github.com/ObviosCo/cheerio/tree/server/v0.1.0/server).
+If your checkout lacks the tag, run `git -C .. fetch origin tag server/v0.1.0`
+first. Only the tagged server files go to Docker. Your checkout and local
+configuration stay in place.
+
+```sh
+git -C .. archive --format=tar refs/tags/server/v0.1.0:server |
+  docker build --build-arg VERSION=0.1.0-local -t cheerio-server:0.1.0-local - &&
+  docker run --rm --network none --read-only cheerio-server:0.1.0-local --version
+```
+
+For this local build, set `CHEERIO_IMAGE=cheerio-server:0.1.0-local` in `.env`.
+
+**Configure the service.** Set the public values in `.env`. Have your secret
+manager write one connection string to `secrets/database_url`. Keep the
+parent directory private. Give UID 65532 read access to the file inside the
+container. For example, on rootful Linux use a host-owned directory with
+mode 0700 and a file owned by 65532 with mode 0400. Adjust for user
+namespaces or Docker Desktop.
 [Compose file secrets](https://docs.docker.com/compose/how-tos/use-secrets/)
 are mounted files. Check permissions on the host too. Never put the URL in
 the image, Git, build arguments, shell history or service logs.
