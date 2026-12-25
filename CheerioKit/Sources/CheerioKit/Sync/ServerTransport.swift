@@ -174,7 +174,9 @@ public struct ServerConnection: Codable, Sendable {
     public func meetings(offset: Int, query: String = "", limit: Int = 30) async throws -> MeetingPage {
         var page = try dataRequest("meetings")
         if !query.isEmpty { page.url?.append(queryItems: [URLQueryItem(name: "q", value: query)]) }
-        page.url?.append(queryItems: [URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "limit", value: String(limit))])
+        page.url?.append(queryItems: [
+            URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "limit", value: String(limit)),
+        ])
         return try await json(page)
     }
 

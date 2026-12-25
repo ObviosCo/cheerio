@@ -266,7 +266,7 @@ struct ServerSettingsView: View {
             Text(
                 "Edits made on the server also reach meetings already on this Mac. If both changed the same thing, open the meeting to choose. Imported action items are follow-ups for you to review."
             )
-                .font(.caption)
+            .font(.caption)
             if let page = sync.page {
                 if page.meetings.isEmpty { Text("No meetings on this page.") }
                 ForEach(page.meetings, id: \.uuid) { row in
