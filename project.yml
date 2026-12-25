@@ -91,6 +91,8 @@ targets:
       - CheerioPhone/Shared
       - Cheerio/Audio/BundledModels.swift
       - Cheerio/Audio/SpeakerLabeling.swift
+      - Cheerio/Sync/MeetingConflictView.swift
+      - Cheerio/Sync/MeetingEditorHold.swift
       - Cheerio/Sync/MeetingSyncController.swift
       - Cheerio/Sync/ServerConnection.swift
       - Cheerio/Sync/SharedPeopleView.swift
