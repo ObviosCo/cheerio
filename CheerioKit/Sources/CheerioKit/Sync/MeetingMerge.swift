@@ -1,0 +1,182 @@
+import CryptoKit
+import Foundation
+import SwiftData
+
+/// What a meeting said on the server when this device last agreed with it. Comparing
+/// against it tells an edit made here from one made elsewhere. Holds digests only,
+/// so the sync ledger never contains meeting text.
+public struct MeetingFingerprint: Codable, Sendable, Equatable {
+    enum Field: String, CaseIterable, Sendable {
+        case title, roughNotes, enhancedNotes, participants, actionItems
+        /// Whose task it is and whether an agent may do it. Kept apart from the
+        /// text because each device decides this for itself.
+        case actionTrust
+        case lines, speakers
+    }
+
+    private var digests: [String: String] = [:]
+
+    subscript(field: Field) -> String? { digests[field.rawValue] }
+
+    init(_ meeting: MeetingExport) throws {
+        let segments = meeting.segments.inMergeOrder
+        try set(.title, meeting.title)
+        try set(.roughNotes, meeting.roughNotes)
+        try set(.enhancedNotes, meeting.enhancedNotes)
+        try set(.participants, meeting.participantNames)
+        try set(.actionItems, meeting.actionItems.map { [$0.text, $0.owner] })
+        try set(.actionTrust, meeting.actionItems.map { [$0.isOwner ? "owner" : "other", $0.disposition.rawValue] })
+        try set(.lines, segments.map { Line(channel: $0.channel, start: $0.startTime, end: $0.endTime, text: $0.text) })
+        try set(.speakers, segments.map(\.displayLabel))
+    }
+
+    private struct Line: Encodable {
+        let channel: SpeakerChannel
+        let start: TimeInterval
+        let end: TimeInterval
+        let text: String
+    }
+
+    private mutating func set(_ field: Field, _ value: some Encodable) throws {
+        let hash = SHA256.hash(data: try MeetingExport.makeJSONEncoder().encode(value))
+        digests[field.rawValue] = Data(hash.prefix(16)).base64EncodedString()
+    }
+
+    func differences(from other: Self) -> Set<Field> {
+        Set(Field.allCases.filter { self[$0] != other[$0] })
+    }
+
+    /// The fields to take from this server copy. Nil means both sides changed the
+    /// same thing, or there's no record to tell who did.
+    func changes(since base: Self?, keeping local: Self) -> Set<Field>? {
+        var incoming = Set<Field>()
+        var kept = Set<Field>()
+        for field in differences(from: local) {
+            if field == .actionTrust {
+                // Taking this can only lower trust, so it never conflicts.
+                if let base, self[field] != base[field] { incoming.insert(field) }
+                continue
+            }
+            guard let old = base?[field] else { return nil }
+            if self[field] == old {
+                kept.insert(field)
+            } else if local[field] == old {
+                incoming.insert(field)
+            } else {
+                return nil
+            }
+        }
+        // Speaker names belong to particular lines. Never mix one side's names
+        // with the other side's transcript.
+        let transcript: Set<Field> = [.lines, .speakers]
+        guard incoming.isDisjoint(with: transcript) || kept.isDisjoint(with: transcript) else { return nil }
+        return incoming
+    }
+}
+
+extension [MeetingExport.Segment] {
+    /// The export breaks ties by speaker, so a rename can reorder simultaneous
+    /// lines. Order by what a rename can't change first.
+    fileprivate var inMergeOrder: Self {
+        sorted {
+            ($0.startTime, $0.endTime, $0.channel.rawValue, $0.text, $0.displayLabel)
+                < ($1.startTime, $1.endTime, $1.channel.rawValue, $1.text, $1.displayLabel)
+        }
+    }
+}
+
+extension ServerMeeting {
+    /// Brings changes made elsewhere into this device's copy, and keeps edits made
+    /// here that haven't been uploaded. Throws `conflict` with the meeting untouched
+    /// if both sides changed the same thing. Returns whether anything changed here.
+    ///
+    /// Merging is what authorizes a later upload to replace this server version: by
+    /// then the local copy contains it.
+    @MainActor
+    public func merge(
+        into entry: Meeting, ledger: inout MeetingSyncLedger, ownerNames: Set<String>, replacingLocal: Bool = false
+    ) throws -> Bool {
+        guard let context = entry.modelContext, let export = entry.readOnlyExport(ownerNames: ownerNames) else {
+            throw SyncError.storage
+        }
+        guard export.uuid == meeting.uuid else { throw SyncError.invalidResponse }
+        let id = export.uuid
+        let local = try MeetingFingerprint(export)
+        let remote = try MeetingFingerprint(meeting)
+        let fields: Set<MeetingFingerprint.Field>
+        if replacingLocal {
+            fields = remote.differences(from: local)
+        } else {
+            // Meetings synced by an earlier app have no fingerprint. An unchanged
+            // version still holds exactly what this device last sent or received.
+            let base = ledger.fingerprint(id) ?? (ledger.versions[id] == version ? remote : nil)
+            guard let incoming = remote.changes(since: base, keeping: local) else { throw SyncError.conflict }
+            fields = incoming
+        }
+        if fields.contains(.lines), !meeting.hasUsableTranscript { throw SyncError.invalidResponse }
+        if !fields.isEmpty {
+            // Save edits in progress first, so undoing a failed merge can't lose them.
+            do { try context.save() } catch { throw SyncError.storage }
+            entry.take(fields, from: meeting, ownerNames: ownerNames)
+            do {
+                try context.save()
+            } catch {
+                context.rollback()
+                throw SyncError.storage
+            }
+        }
+        ledger.accepted(id, version: version, fingerprint: remote)
+        return !fields.isEmpty
+    }
+}
+
+extension Meeting {
+    /// Leaves audio, the calendar link, hidden bleed lines and everything else
+    /// outside the export alone.
+    @MainActor
+    fileprivate func take(_ fields: Set<MeetingFingerprint.Field>, from remote: MeetingExport, ownerNames: Set<String>) {
+        if fields.contains(.title) {
+            title = remote.title
+            isTitleAutomatic = false
+        }
+        if fields.contains(.roughNotes) { roughNotes = remote.roughNotes }
+        if fields.contains(.enhancedNotes) { enhancedNotes = remote.enhancedNotes }
+        if fields.contains(.participants) { participantNames = remote.participantNames }
+        if fields.contains(.actionItems) {
+            actionItems = remote.actionItems.map { item in
+                let known = actionItems.first { $0.text == item.text && $0.owner == item.owner }
+                return known?.lowered(to: item) ?? ActionItem(text: item.text, owner: item.owner, isOwner: false, disposition: .followUp)
+            }
+        } else if fields.contains(.actionTrust) {
+            actionItems = actionItems.map { item in
+                let incoming = remote.actionItems.first { $0.text == item.text && $0.owner == item.owner }
+                return incoming.map { item.lowered(to: $0) } ?? item
+            }
+        }
+        if fields.contains(.lines) {
+            for line in segments where !line.isBleed { modelContext?.delete(line) }
+            segments = segments.filter(\.isBleed) + remote.importedSegments()
+        } else if fields.contains(.speakers) {
+            let lines = segments.filter { !$0.isBleed }.sorted {
+                ($0.startTime, $0.endTime, $0.channelRaw, $0.text, $0.displayLabel)
+                    < ($1.startTime, $1.endTime, $1.channelRaw, $1.text, $1.displayLabel)
+            }
+            for (line, incoming) in zip(lines, remote.segments.inMergeOrder) where line.displayLabel != incoming.displayLabel {
+                line.assignSpeaker(incoming.displayLabel)
+            }
+        }
+        if !fields.isDisjoint(with: [.lines, .speakers]) {
+            resolveSpeakerSlots(ownerNames: ownerNames)
+            reconcileActionItems(ownerNames: ownerNames)
+        }
+    }
+}
+
+extension ActionItem {
+    /// A server copy can take trust away but never grant it.
+    fileprivate func lowered(to other: ActionItem) -> ActionItem {
+        let owner = isOwner && other.isOwner
+        let actionable = owner && disposition == .actionable && other.disposition == .actionable
+        return ActionItem(text: text, owner: self.owner, isOwner: owner, disposition: actionable ? .actionable : .followUp)
+    }
+}

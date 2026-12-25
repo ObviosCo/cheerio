@@ -135,7 +135,10 @@ struct PhoneRoot: View {
             if new == .active {
                 capture.foreground()
                 sync.restore()
-                Task { await sync.retry() }
+                Task {
+                    await sync.retry()
+                    await sync.pull(everything: true)
+                }
             } else {
                 capture.save()
                 capture.stopSpeech()

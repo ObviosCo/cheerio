@@ -52,15 +52,7 @@ struct MeetingView: View {
                         Text(issue).font(.subheadline).foregroundStyle(.secondary)
                         if capture.installed == nil { SpeechSetup() }
                     }
-                    if let id = meeting.uuid, sync.ledger.conflicts.contains(id) {
-                        Text("This meeting changed on another device. Save its version separately to compare.")
-                        Button("Save comparison copy") {
-                            Task {
-                                await sync.download(id, asCopy: true)
-                                transferMessage = sync.status
-                            }
-                        }.disabled(!sync.idle || sync.busy || sync.needsSignIn)
-                    }
+                    if let id = meeting.uuid, sync.ledger.conflicts.contains(id) { MeetingConflictView(id: id, sync: sync) }
                     Picker("Meeting", selection: $transcript) {
                         Text("Notes").tag(false)
                         Text("Transcript").tag(true)
@@ -84,6 +76,15 @@ struct MeetingView: View {
                         Button("Edit title and notes", systemImage: "square.and.pencil") { edit = true }
                         ShareLink(item: markdown, subject: Text(meeting.title)) {
                             Label("Share Markdown", systemImage: "square.and.arrow.up")
+                        }
+                        if let id = meeting.uuid, sync.ledger.versions[id] != nil, !sync.ledger.conflicts.contains(id) {
+                            Button("Check for server changes", systemImage: "icloud.and.arrow.down") {
+                                Task {
+                                    transferMessage = "Checking…"
+                                    await sync.update(id)
+                                    transferMessage = sync.status
+                                }
+                            }.disabled(sync.busy || !sync.idle || sync.needsSignIn)
                         }
                         if sync.account != nil {
                             Button("Server settings", systemImage: "gearshape") { server = true }
@@ -297,6 +298,7 @@ private struct EditNote: View {
     @State private var note = ""
     @Environment(\.dismiss) private var dismiss
     @Environment(CaptureSession.self) private var capture
+    @Environment(MeetingSyncController.self) private var sync
 
     var body: some View {
         NavigationStack {
@@ -316,9 +318,11 @@ private struct EditNote: View {
                     }
                 }
                 .onAppear {
+                    sync.editing = meeting.uuid
                     title = meeting.title
                     note = meeting.roughNotes
                 }
+                .onDisappear { sync.editing = nil }
         }
     }
 }

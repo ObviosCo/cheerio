@@ -98,6 +98,10 @@ struct MeetingDetailView: View {
             VStack(alignment: .leading, spacing: Theme.Space.x6) {
                 header(hasTranscript: !segments.isEmpty, match: match)
 
+                if let sync, let id = meeting.uuid, sync.ledger.conflicts.contains(id) {
+                    MeetingConflictView(id: id, sync: sync).id(id)
+                }
+
                 notes
 
                 Divider()

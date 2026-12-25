@@ -96,8 +96,33 @@ again. If the Keychain write fails, the app retains the replacement in memory
 and pauses data requests until it can save it. Quitting before the save may
 require signing in again. If recording starts or the check fails, no data request starts until
 identity verification succeeds while idle. A denied grant or changed identity pauses requests. Sign in again with the same server, issuer, client, account and team to resume the queue, or disconnect to clear it. The
-server accepts identical retries. A different stale update
-stops with a conflict. Refreshing history never advances the local write version.
+server accepts identical retries. It refuses a different stale update. The app then
+merges the newer version and retries once. If they overlap, it stops with a conflict.
+Listing history never advances the local write version. Only an upload, an import or a
+completed merge does.
+
+### Changes made on the server
+
+The app lists server versions at launch, about every two minutes while idle and on refresh. It downloads
+a meeting only if this device already shares it and the server's version is newer.
+Most checks read the 100 newest meetings. Launch, refresh and an hourly check read all of them.
+On a Mac this works with automatic uploads off, because it sends nothing. On an iPhone it
+follows **Automatic sync**, and the meeting menu has a manual check.
+
+The ledger keeps a short digest of each field from the last version both sides agreed on, never the text.
+Comparing it with both copies shows who changed what:
+
+- Changed only on the server: the app takes it.
+- Changed only here: the app keeps it, and it stays unsent until you upload.
+- Changed on both sides, or a transcript changed on one side and its speaker names on
+  the other: nothing is replaced. The meeting offers **Use server version**, **Keep this
+  version** and a separate copy to compare.
+
+Audio, the calendar link and hidden duplicate lines are never touched. A server copy can turn an
+action item into a follow-up but can't make one actionable. New items arrive as follow-ups.
+A meeting synced by an earlier app version has no digest. The app records one
+from the server if the version hasn't moved. If it has and the copies differ, the app asks.
+Deleting a meeting on either side still doesn't affect the other.
 
 Use `GET /cheerio/api/me` to verify subject and team. The Mac sends the
 verified identifiers as percent-encoded UTF-8 in `X-Cheerio-Subject` and
@@ -164,9 +189,10 @@ reference or disconnects. Disconnecting also clears matches. Names already in us
    Restore connectivity and retry. Check one server copy and no audio.
 3. Select one earlier meeting and send it. Sign in on another test Mac, download
    the meeting and check the transcript, labels, notes and follow-ups.
-4. Change the meeting separately on both Macs. Upload the first edit, then the
-   second. The second must show a conflict. Download a separate copy and verify
-   that both edits remain. Verify a different server account cannot read it.
+4. Change the notes on one Mac and upload. Within a few minutes the other must show them.
+   Then change the title on one and the notes on the other, and upload both. Both edits must
+   reach both Macs. Finally change the same notes on both. The second upload must show a conflict on
+   the meeting and replace nothing. Try each choice. Verify a different server account cannot read it.
 5. On one Mac record a test voice. Discard it before consent and check the roster
    is unchanged. Repeat with consent, download from the other account and check
    local recognition. Withdraw, refresh the other Mac and verify removal.

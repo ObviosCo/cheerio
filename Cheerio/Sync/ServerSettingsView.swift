@@ -248,7 +248,7 @@ struct ServerSettingsView: View {
                                 Text("The server rejected this version. Edit the meeting before selecting it again.").font(.caption)
                             }
                             if sync.ledger.conflicts.contains(id) {
-                                Text("Conflict · Download a separate copy from Server history.").font(.caption)
+                                Text("Changed here and on the server · Open the meeting to choose a version.").font(.caption)
                             } else if let version = sync.ledger.versions[id] {
                                 Text("Last synced version \(version)").font(.caption)
                             }
@@ -263,7 +263,9 @@ struct ServerSettingsView: View {
 
     @ViewBuilder private var history: some View {
         Section("Download to your library") {
-            Text("An existing meeting is never replaced. Imported action items are follow-ups for you to review.")
+            Text(
+                "Edits made on the server also reach meetings already on this Mac. If both changed the same thing, open the meeting to choose. Imported action items are follow-ups for you to review."
+            )
                 .font(.caption)
             if let page = sync.page {
                 if page.meetings.isEmpty { Text("No meetings on this page.") }
