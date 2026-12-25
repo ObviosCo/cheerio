@@ -14,6 +14,7 @@ struct MeetingSpeakersSection: View {
     let meeting: Meeting
 
     @Environment(\.modelContext) private var context
+    @Environment(MeetingSyncController.self) private var sync: MeetingSyncController?
     @Query(sort: \EnrolledSpeaker.enrolledAt) private var enrolled: [EnrolledSpeaker]
 
     @State private var enrolling: SpeakerSummary?
@@ -176,7 +177,7 @@ struct MeetingSpeakersSection: View {
     private func candidates(for summary: SpeakerSummary) -> [String] {
         var seen = Set([summary.label])
         var names: [String] = []
-        for name in enrolled.map(\.name) where seen.insert(name).inserted {
+        for name in enrolled.map(\.name) + (sync?.otherNames(among: enrolled) ?? []) where seen.insert(name).inserted {
             names.append(name)
         }
         for other in meeting.speakerSummaries where other.id != summary.id {

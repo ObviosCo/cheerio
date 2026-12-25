@@ -12,7 +12,9 @@ struct ParticipantRosterMenu: View {
     let meeting: Meeting
 
     @Environment(\.modelContext) private var context
-    @Query(sort: \EnrolledSpeaker.enrolledAt) private var enrolled: [EnrolledSpeaker]
+    @Query(sort: \EnrolledSpeaker.enrolledAt) private var everyone: [EnrolledSpeaker]
+
+    private var enrolled: [EnrolledSpeaker] { everyone.filter(\.hasSample) }
 
     private var limit: Int { SpeakerAttributionService.maximumSpeakers }
 
@@ -27,8 +29,12 @@ struct ParticipantRosterMenu: View {
     /// those against the cap claimed "over the 4-voice cap" when four or fewer usable
     /// voices remained.
     private var usableSelectedNames: [String] {
-        let available = Set(enrolled.map(\.name))
-        return selectedNames.filter { available.contains($0) }
+        enrolled.filter(isSelected).map(\.name)
+    }
+
+    /// A roster saved before the server renamed someone still holds the old name.
+    private func isSelected(_ speaker: EnrolledSpeaker) -> Bool {
+        !Set(selectedNames).isDisjoint(with: speaker.allNames)
     }
 
     private var isOverCap: Bool { usableSelectedNames.count > limit }
@@ -88,14 +94,14 @@ struct ParticipantRosterMenu: View {
 
     private func binding(for speaker: EnrolledSpeaker) -> Binding<Bool> {
         Binding(
-            get: { selectedNames.contains(speaker.name) },
+            get: { isSelected(speaker) },
             set: { isOn in
                 var names = selectedNames
                 if isOn {
-                    guard !names.contains(speaker.name) else { return }
+                    guard !isSelected(speaker) else { return }
                     names.append(speaker.name)
                 } else {
-                    names.removeAll { $0 == speaker.name }
+                    names.removeAll { speaker.allNames.contains($0) }
                 }
                 setRoster(names)
             }

@@ -51,7 +51,7 @@ struct EmptyStateDashboardView: View {
 
                 actions
 
-                if enrolledSpeakers.isEmpty {
+                if !enrolledSpeakers.contains(where: \.hasSample) {
                     VoiceEnrollmentPrompt(
                         isDismissed: enrollmentPromptDismissed,
                         onDismiss: { enrollmentPromptDismissed = true }

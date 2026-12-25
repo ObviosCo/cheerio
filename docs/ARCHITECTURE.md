@@ -134,7 +134,7 @@ rules. A compatible server supplies a separate read-only MCP resource.
 
 ## Storage
 
-SwiftData, single local store. `Meeting` (title, times, event ID, rough notes, enhanced notes, per-meeting participant roster) 1-many `TranscriptSegment` (speaker channel, text, time range, resolved speaker label, and whether that label was set by hand). `EnrolledSpeaker` holds a known voice: name, reference-audio path, duration, and an `isMe` flag.
+SwiftData, single local store. `Meeting` (title, times, event ID, rough notes, enhanced notes, per-meeting participant roster) 1-many `TranscriptSegment` (speaker channel, text, time range, resolved speaker label, and whether that label was set by hand). `EnrolledSpeaker` holds a known voice: name, reference-audio path, duration, and an `isMe` flag. If it is matched with someone on a server, it also holds their permanent ID and any earlier names, which still count as that person in transcripts and rosters.
 
 Audio lives in Application Support, referenced by path, one CAF per channel per meeting. `AudioRetention` purges it on a schedule — immediately, 24 hours, 3 days, 7 days, 30 days, or never — defaulting to 3 days. Transcripts and notes are never touched by retention; only the raw audio.
 

@@ -646,7 +646,7 @@ extension Meeting {
         let selected: [EnrolledSpeaker]
         if let participantNames {
             let wanted = Set(participantNames)
-            selected = enrolled.filter { wanted.contains($0.name) }
+            selected = enrolled.filter { !wanted.isDisjoint(with: $0.allNames) }
         } else {
             // Nobody has chosen yet, so behave as the app did before rosters existed.
             selected = enrolled

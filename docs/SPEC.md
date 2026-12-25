@@ -17,14 +17,14 @@ Meeting transcripts are already used as instructions for AI agents — record a 
 7. **Speakers** — Tell people apart *within* a channel, not just Me vs Them: Sortformer diarization as a post-pass over the recorded audio, voices enrolled by name, and a per-meeting roster of who was there. Hand corrections outrank the model. Originally a v1 non-goal; it turned out to be the difference between a usable in-person transcript and one where three people are all "Me".
 8. **Menu-bar first** — The `MenuBarExtra` is the primary surface, not a mirror of the sidebar: start, stop, and tell at a glance whether it's recording, without finding a window first. The window becomes the library — where you read, search, and correct. The reasoning is that the moment you need to start recording is the moment you have the least attention to spare, and it should cost one click from wherever you already are.
 9. **Local review** — correct names and notes, export Markdown, or capture a directive for personal use.
-10. **Optional server** — Sign in to a compatible Cheerio server to upload new meetings privately, which you can turn off before or after signing in. Team voice enrollment is a separate choice. Upload selected existing meetings and new completed meetings. Download without replacing local work. Treat remote action items as follow-ups. Never send meeting audio or directive sessions. Team enrollment uses a fresh recording with explicit consent, and withdrawal stops future downloads. See [Server sync](SERVER-SYNC.md).
+10. **Optional server** — Sign in to a compatible Cheerio server to upload new meetings privately, which you can turn off before or after signing in. Sharing people with your team is a separate choice. Upload selected existing meetings and new completed meetings. Download without replacing local work. Treat remote action items as follow-ups. Never send whole meeting recordings or directive sessions. Each account controls its own shared name and voice. Teammates can share the name of someone without an account, and their voice once that person agrees. Withdrawal stops future downloads. See [Server sync](SERVER-SYNC.md).
 
 ## Optional server
 
 The [open-source server](../server/README.md) provides private, versioned
 meeting exports across devices and a read-only assistant connection. The
 operator supplies PostgreSQL, a trusted identity provider and team membership.
-Sharing a short voice reference is voluntary and separate from meeting sync.
+Sharing names and short voice references is voluntary and separate from meeting sync.
 Local recording and processing work without any server.
 
 ## Non-goals (v1)
@@ -34,7 +34,7 @@ Local recording and processing work without any server.
 - More than four distinct speakers resolved per channel (Sortformer's hard limit)
 - Meeting bots or calendar-service integrations beyond local EventKit
 - Windows/Linux
-- Public meeting links, meeting audio uploads, sharing another person’s voice or automatic backfill
+- Public meeting links, whole-meeting audio uploads, sharing another person’s voice without their agreement or automatic backfill
 - Local command execution, a bundled MCP helper or built-in remote automation
 - iPad support
 

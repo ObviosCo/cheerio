@@ -85,13 +85,25 @@ struct ParticipantsView: View {
         // Snapshot exactly what this call is about to flip, so a failed save can
         // restore precisely that — not everything in the context.
         let previousIsMe = speaker.isMe
+        let previousName = speaker.name
+        let previousLinks = speakers.map { ($0, $0.serverPersonID, $0.serverGuestID, $0.formerOwnerID) }
         let previouslyOtherMe = speakers.filter {
             $0.persistentModelID != speaker.persistentModelID && $0.isMe
         }
-        for other in speakers where other.persistentModelID != speaker.persistentModelID {
-            other.isMe = false
+        if isMe {
+            // Before the flags move, so your own downloaded voice doesn't count as somebody else.
+            let others = speakers.filter { $0.persistentModelID != speaker.persistentModelID }
+            speaker.name = SharedPeople.localName(speaker.name, isMe: true, among: others)
         }
-        speaker.isMe = isMe
+        // The server's record of you stays with whoever was marked before, until
+        // you confirm in Settings → Sync that this voice is the same account.
+        for other in previouslyOtherMe { other.stopBeingMe() }
+        if isMe {
+            speaker.isMe = true
+            speaker.unlinkFromServer()
+        } else {
+            speaker.stopBeingMe()
+        }
         // Changing who "me" is changes who owns every meeting's action items, not
         // just one meeting's — re-check them all before committing (libraries are
         // dozens of meetings, and reconciliation is a cheap in-memory pass).
@@ -111,12 +123,19 @@ struct ParticipantsView: View {
             // along with this failed toggle. Undo only what this method touched
             // instead: restore `isMe` on exactly the speakers it flipped.
             speaker.isMe = previousIsMe
+            speaker.name = previousName
             for other in previouslyOtherMe { other.isMe = true }
+            for (changed, person, guest, account) in previousLinks {
+                changed.serverPersonID = person
+                changed.serverGuestID = guest
+                changed.formerOwnerID = account
+            }
             errorMessage = error.localizedDescription
         }
     }
 
     private func durationLabel(for speaker: EnrolledSpeaker) -> String {
+        guard speaker.hasSample else { return "No voice sample. Check for a new one in Settings → Sync → People." }
         let seconds = Int(speaker.duration.rounded())
         return speaker.hasEnoughAudio
             ? "\(seconds)s sample"
@@ -125,6 +144,20 @@ struct ParticipantsView: View {
 
     private func remove(_ speaker: EnrolledSpeaker) {
         let audioPath = speaker.audioPath
+        // Remove only the recording of an identity you share, because past lines
+        // under your earlier names depend on it. Removing it again deletes it.
+        if speaker.isMe, speaker.serverPersonID != nil, speaker.hasSample {
+            let duration = speaker.duration
+            speaker.duration = 0
+            do {
+                try context.save()
+                try? AudioStorage.removeFile(atRelativePath: audioPath)
+            } catch {
+                speaker.duration = duration
+                errorMessage = error.localizedDescription
+            }
+            return
+        }
         let wasOwner = speaker.isMe
         context.delete(speaker)
         // Deleting the "me" enrollment changes who the owner is just as surely as

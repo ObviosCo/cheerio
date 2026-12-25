@@ -14,6 +14,7 @@ struct ServerSettingsView: View {
     @State private var consent = false
     @State private var pcm: Data?
     @State private var name = ""
+    @State private var unusableRecording = false
     @State private var confirmingUpload = false
     @State private var confirmingDisconnect = false
     @State private var confirmingWithdrawal = false
@@ -22,7 +23,7 @@ struct ServerSettingsView: View {
     private enum SectionChoice: String, CaseIterable {
         case thisMac = "This Mac"
         case history = "Server history"
-        case voices = "Team voices"
+        case voices = "People"
     }
 
     private var ready: Bool { !sync.busy && sync.idle && !sync.needsSignIn }
@@ -166,6 +167,11 @@ struct ServerSettingsView: View {
         } message: {
             Text("This blocks new downloads. Devices that already downloaded your recording may still have a copy.")
         }
+        .alert("Record a new sample instead", isPresented: $unusableRecording) {
+            Button("OK") {}
+        } message: {
+            Text("The saved recording is missing or shorter than 5 seconds.")
+        }
         .sheet(isPresented: $showingRecording) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Record your own voice").font(.headline)
@@ -290,14 +296,22 @@ struct ServerSettingsView: View {
         }
     }
 
+    /// Offered only for a take from the voice recorder. Any other sample of you
+    /// may hold somebody else's voice.
+    private var ownRecording: EnrolledSpeaker? { speakers.first { $0.isMe && $0.hasSample && $0.isDedicatedRecording == true } }
+
+    /// Once you share a name, your voice always carries it.
+    private var sampleName: String { sync.me.flatMap { $0.name.isEmpty ? nil : $0.name } ?? name }
+
     @ViewBuilder private var roster: some View {
-        Section("My team enrollment") {
+        if sync.sharesPeople == true { SharedIdentitySection(ready: ready) }
+        Section("My voice") {
             Text(
                 "Other signed-in teammates can download your actual recording and name for local speaker recognition. Withdrawal stops future downloads, but can’t erase copies on offline devices."
             )
             let enrolled = sync.voices.contains(where: \.mine)
             if let pcm {
-                Text("\(name) · \(pcm.count / 32_000)s")
+                Text("\(sampleName) · \(pcm.count / 32_000)s")
                 Toggle("This is my voice and I agree to share this recording with my team.", isOn: $consent)
                     .toggleStyle(.checkbox)
                 HStack {
@@ -312,6 +326,17 @@ struct ServerSettingsView: View {
             } else {
                 Button(enrolled ? "Record replacement…" : "Record my voice…") { showingRecording = true }
                     .disabled(!ready)
+                if let ownRecording {
+                    Button("Use the recording in Participants…") {
+                        do {
+                            pcm = try TeamSample.encode(
+                                recording: AudioStorage.url(forRelativePath: ownRecording.audioPath), trimming: true)
+                            name = ownRecording.name
+                            consent = false
+                        } catch { unusableRecording = true }
+                    }
+                    .disabled(!ready)
+                }
             }
             if enrolled {
                 Button("Withdraw my sample…", role: .destructive) { confirmingWithdrawal = true }
@@ -323,11 +348,11 @@ struct ServerSettingsView: View {
                 "Download individual recordings for recognition on this Mac. Remove them under Participants. Refresh to remove withdrawn samples."
             )
             .font(.caption)
-            ForEach(sync.voices.filter { !$0.mine }) { voice in
+            ForEach(sync.voices.filter { sync.canUse($0, among: speakers) || inParticipants($0) }) { voice in
                 HStack {
-                    Text(voice.name)
+                    Text(voice.mine ? "\(voice.name) (you)" : voice.name)
                     Spacer()
-                    if speakers.contains(where: { $0.audioPath == MeetingSyncController.path(voice.id) }) {
+                    if inParticipants(voice) {
                         Text("In Participants")
                     } else {
                         Button("Use on this Mac") { Task { await sync.use(voice) } }.disabled(!ready)
@@ -335,5 +360,13 @@ struct ServerSettingsView: View {
                 }
             }
         }
+        if sync.sharesPeople == true {
+            SharedGuestsSection(ready: ready)
+            LocalVoicesSection(ready: ready)
+        }
+    }
+
+    private func inParticipants(_ voice: TeamVoice) -> Bool {
+        speakers.contains { $0.hasSample && $0.audioPath == MeetingSyncController.path(voice.id) }
     }
 }

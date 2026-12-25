@@ -17,6 +17,20 @@ public final class EnrolledSpeaker {
     /// Marks your own voice. You're in every meeting you record, so this one is
     /// selected by default and kept first if the speaker cap has to drop someone.
     public var isMe: Bool = false
+    /// Names this person had before a server renamed them. Transcripts and rosters
+    /// store names, so a rename must not orphan the lines and meetings that
+    /// already use the old one. Optional so that older stores migrate.
+    public var formerNames: [String]?
+    /// The account this voice belongs to on the connected server.
+    public var serverPersonID: UUID?
+    /// The person without an account that this voice belongs to on the server.
+    public var serverGuestID: UUID?
+    /// The account this voice stood for before another voice was marked as you. If
+    /// you confirm that the new one is the same account, it takes over the names.
+    public var formerOwnerID: UUID?
+    /// True only for a take from the voice recorder. A sample cut from a meeting,
+    /// or one saved before this was tracked, may contain somebody else.
+    public var isDedicatedRecording: Bool?
 
     public init(name: String, audioPath: String, duration: TimeInterval, enrolledAt: Date = .now) {
         self.name = name
@@ -24,6 +38,9 @@ public final class EnrolledSpeaker {
         self.duration = duration
         self.enrolledAt = enrolledAt
     }
+
+    /// Every name that means this person on this device.
+    public var allNames: [String] { [name] + (formerNames ?? []) }
 
     /// Below this, diarization struggles to distinguish similar voices.
     ///

@@ -2,7 +2,8 @@ import AVFoundation
 import Foundation
 
 /// The wire representation contains just 16 kHz mono signed little-endian PCM.
-/// The only upload source is a single dedicated microphone enrollment take.
+/// Your own sample always comes from the voice recorder. A guest's may come from
+/// a meeting, once the person sharing has heard it and confirmed the guest agreed.
 public enum TeamSample {
     public static let directory = "TeamVoices/"
     public static let maximumBytes = 60 * 32_000
@@ -53,21 +54,25 @@ public enum TeamSample {
         return format
     }
 
-    public static func encode(recording: URL) throws -> Data {
+    /// With `trimming`, a longer recording gives its first 60 seconds. Callers must
+    /// then let the person hear what will be sent.
+    public static func encode(recording: URL, trimming: Bool = false) throws -> Data {
         let file = try AVAudioFile(forReading: recording)
         let duration = Double(file.length) / file.processingFormat.sampleRate
-        guard (5...60).contains(duration) else { throw SyncError.voice }
+        guard duration >= 5, trimming || duration <= 60 else { throw SyncError.voice }
         let converter = AnalyzerAudioConverter(channel: .me, target: try format())
         var pcm = Data()
         func append(_ buffer: AVAudioPCMBuffer) throws {
             guard let samples = buffer.int16ChannelData else { throw SyncError.voice }
             pcm.append(Data(bytes: samples[0], count: Int(buffer.frameLength) * 2))
         }
-        try ChunkedAudioReader.read(file) { input in
+        // Stop reading once a trimmed sample is full. The source can be a long excerpt.
+        while !trimming || pcm.count < maximumBytes, let input = try ChunkedAudioReader.nextWindow(from: file) {
             guard let buffer = converter.convert(input) else { throw SyncError.voice }
             try append(buffer)
         }
         try converter.drain(append)
+        if trimming { pcm = pcm.prefix(maximumBytes) }
         try validate(pcm)
         return pcm
     }

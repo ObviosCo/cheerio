@@ -116,19 +116,44 @@ meeting without audio and never trigger automatic uploads. A comparison
 copy gets a new UUID. Remote actions enter as follow-ups. Review the text before
 acting on it or making it available to a connected assistant.
 
-Team enrollment records a separate take. The recorder deletes the temporary
-CAF after conversion. The user confirms consent before sending signed 16-bit
-little-endian mono PCM at 16 kHz. Explicitly downloaded references live under
-`TeamVoices/` and appear in the ordinary participant roster with a team suffix.
-They cannot be marked as the local owner. Refreshing Team voices removes withdrawn references,
-including the old recording after a replacement. If a listed sample is gone,
-refresh the list. Refresh and disconnect check for leftover downloads even if
-their participant rows are already gone. Offline copies may remain
-until their owner refreshes, removes the reference or disconnects.
+### People
 
-The server can also store each account's own name and people without an
-account. [Its API](../server/README.md#behavior) describes both. The Mac and
-iPhone apps do not use these routes yet.
+**People** shares identities if discovery includes `"people": true`. The app checks
+at each refresh, so an upgraded server needs no new sign-in. While connected and
+idle it refreshes names at launch and about once an hour, even with automatic
+uploads off. [The server's rules](../server/README.md#behavior) describe each route.
+
+- **You.** Sharing your name creates your account's own record. Other devices on the
+  account show both names and ask before using it. After that they follow the
+  server. Every change sends the version on screen. If another device got there
+  first, the app shows the current name and asks you to try again.
+- **People without an account.** Any teammate can add, rename or remove them. A
+  matching name is only a suggestion. The only automatic matches follow the exact
+  recording you downloaded, or a guest who signed in and chose **This is me**.
+- **Names on this device.** Transcripts store names, including which lines are
+  yours. When the server renames a matched voice, the app keeps its earlier names,
+  so past lines and rosters still belong to that person. If a shared name is already in use on the device,
+  or could mean you, it gets a “(team)” suffix. Two shared people with
+  one name each show part of their permanent ID. Past transcripts are not rewritten.
+
+Your own voice comes from a new take, or from the voice recorder's saved recording
+under Participants. The app never offers a sample cut from a meeting, or one saved
+before it recorded where samples came from. The recorder deletes the temporary CAF
+after conversion. You confirm consent before sending signed 16-bit little-endian
+mono PCM at 16 kHz. Longer recordings are cut to 60 seconds.
+
+A guest's voice may come from a meeting excerpt. The person sharing must play
+exactly what will be sent, then confirm that the guest agreed and nobody else is
+speaking. The server records who confirmed and when.
+
+Downloaded references live under `TeamVoices/` and appear in the participant roster.
+Only your own shared voice can be marked as you, on a device that has no other
+recording of you. Every refresh, including the background one, removes withdrawn recordings and the old
+one after a replacement. You and anyone still shared stay in Participants without
+a recording, so earlier names keep working and you can download the new one. If a listed sample is gone, refresh the list. Refresh
+and disconnect check for leftover downloads even if their participant rows are
+already gone. Offline copies may remain until their owner refreshes, removes the
+reference or disconnects. Disconnecting also clears matches. Names already in use stay.
 
 ## Verification on a development installation
 
@@ -145,4 +170,9 @@ iPhone apps do not use these routes yet.
 5. On one Mac record a test voice. Discard it before consent and check the roster
    is unchanged. Repeat with consent, download from the other account and check
    local recognition. Withdraw, refresh the other Mac and verify removal.
-6. Disconnect both Macs, confirm the upload queue is clear, then record offline.
+6. Share a name on one Mac. On the second, check that it asks before using the name.
+   Rename it on both without refreshing. The second attempt must show the first
+   change. Check that lines under the earlier name still count as yours.
+7. Add a guest with a voice, download it from the other account and check
+   recognition. Rename the guest and refresh the other Mac.
+8. Disconnect both Macs, confirm the upload queue is clear, then record offline.

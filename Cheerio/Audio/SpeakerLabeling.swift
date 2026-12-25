@@ -135,14 +135,14 @@ enum SpeakerLabeling {
 
     /// The names that mark the owner's own voice, for
     /// ``Meeting/isOwnerAttributed(_:ownerNames:)`` and everything built on it —
-    /// owner-attributed action items, the export. Normally one name; empty until
-    /// someone marks a voice "this is me".
+    /// owner-attributed action items, the export. Usually one name, plus any the
+    /// server has since replaced. Empty until someone marks a voice "this is me".
     ///
     /// Not filtered by whether the sample file survives, unlike
     /// ``availableEnrolled(context:)``: a missing recording stops that voice being
     /// primed, but it doesn't stop the person being the owner.
     static func ownerNames(context: ModelContext) -> Set<String> {
-        Set(allEnrolled(context: context).filter(\.isMe).map(\.name))
+        Set(allEnrolled(context: context).filter(\.isMe).flatMap(\.allNames))
     }
 
     /// Enrolled voices whose sample file is still on disk.
@@ -152,6 +152,7 @@ enum SpeakerLabeling {
     /// diarizer ran with three usable voices while a real participant sat in `dropped`.
     static func availableEnrolled(context: ModelContext) -> [EnrolledSpeaker] {
         allEnrolled(context: context).filter { speaker in
+            guard speaker.hasSample else { return false }
             guard let url = try? AudioStorage.url(forRelativePath: speaker.audioPath),
                 FileManager.default.fileExists(atPath: url.path)
             else {
