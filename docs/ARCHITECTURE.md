@@ -131,7 +131,7 @@ controller can queue an eligible ID and transfer a text export while idle.
 The same idle loop reads newer server versions of meetings it already shares and
 merges them field by field in `MeetingMerge.swift`.
 See [Server sync](SERVER-SYNC.md) for scope, identity, retry and migration
-rules. A compatible server supplies a separate read-only MCP resource.
+rules. A compatible server supplies a separate MCP resource, read-only unless its operator allows edits.
 
 
 ## Storage

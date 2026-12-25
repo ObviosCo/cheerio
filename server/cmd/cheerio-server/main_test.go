@@ -43,7 +43,7 @@ func TestServer(t *testing.T) {
 		}
 	}))
 	defer issuer.Close()
-	c := config{"https://meetings.example.org", issuer.URL, "mac-test", "test-team", "organization", "sync:write", "meetings:read", "phone-test"}
+	c := config{"https://meetings.example.org", issuer.URL, "mac-test", "test-team", "organization", "sync:write", "meetings:read", "phone-test", "meetings:edit"}
 	ctx := oidc.ClientContext(t.Context(), issuer.Client())
 	provider, err := oidc.NewProvider(ctx, c.issuer)
 	if err != nil {
@@ -187,6 +187,12 @@ func TestServer(t *testing.T) {
 	if !strings.Contains(tools, "list_cheerio_meetings") || !strings.Contains(tools, "get_cheerio_meeting") || strings.Contains(tools, "voices") {
 		t.Fatalf("unexpected MCP tools: %s", tools)
 	}
+	editor := sign("owner", c.team, "assistant", "mcp", c.readScope+" "+c.editScope, "at+jwt")
+	list := `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`
+	if strings.Contains(tools, "update_cheerio_meeting") || !strings.Contains(call("POST", base+"mcp", editor, list, 200), "update_cheerio_meeting") {
+		t.Fatal("editing must follow its own scope")
+	}
+	call("POST", base+"mcp", sign("owner", c.team, "assistant", "mcp", c.editScope, "at+jwt"), list, 401)
 	t.Run("PublicHostOnLoopback", func(t *testing.T) {
 		srv := httptest.NewServer(handler)
 		defer srv.Close()
@@ -235,6 +241,25 @@ func TestServer(t *testing.T) {
 		if strings.Contains(call("POST", base+"mcp", sign("another", c.team, "assistant", "mcp", c.readScope, "at+jwt"), msg, 200), "Only for the owner") {
 			t.Fatal("disclosed export")
 		}
+		edit := `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"update_cheerio_meeting","arguments":{"uuid":"` + id + `","version":1,"roughNotes":"Edited notes"}}}`
+		if strings.Contains(call("POST", base+"mcp", reader, edit, 200), `"version":2`) || call("GET", path, native, "", 200) != saved {
+			t.Fatal("edited with a read-only grant")
+		}
+		other := sign("another", c.team, "assistant", "mcp", c.readScope+" "+c.editScope, "at+jwt")
+		if !strings.Contains(call("POST", base+"mcp", other, edit, 200), "not found") {
+			t.Fatal("edited another person's meeting")
+		}
+		if got := call("POST", base+"mcp", editor, edit, 200); !strings.Contains(got, `"version":2`) {
+			t.Fatalf("edit failed: %s", got)
+		}
+		if got := call("GET", path, native, "", 200); !strings.Contains(got, "Edited notes") || !strings.Contains(got, "Synthetic session") {
+			t.Fatal("Mac cannot read the edit")
+		}
+		if !strings.Contains(call("GET", base+"api/meetings?q=Edited", native, "", 200), "Synthetic session") {
+			t.Fatal("search missed the edit")
+		}
+		// A device still on version 1 must not overwrite the edit.
+		call("PUT", path, native, strings.Replace(strings.Replace(data, `"version":0`, `"version":1`, 1), "Synthetic session", "From the Mac", 1), 409)
 	})
 	t.Run("SharedIdentity", func(t *testing.T) {
 		path := base + "api/people"
@@ -312,7 +337,7 @@ func TestShutdownCancelsOutstandingRequest(t *testing.T) {
 }
 
 func TestInvalidOptions(t *testing.T) {
-	c := config{"https://demo.test", "https://issuer.test", "client", "team", "team", "sync", "read", ""}
+	c := config{"https://demo.test", "https://issuer.test", "client", "team", "team", "sync", "read", "", ""}
 	for _, id := range []string{c.client, "bad id", "bad\n", "hidden\x00", "phone🎤"} {
 		bad := c
 		bad.iphoneClient = id
@@ -328,6 +353,13 @@ func TestInvalidOptions(t *testing.T) {
 		b.origin = bad
 		if b.valid() {
 			t.Errorf("accepted %s", bad)
+		}
+	}
+	for _, scope := range []string{c.syncScope, c.readScope, "two words"} {
+		bad := c
+		bad.editScope = scope
+		if bad.valid() {
+			t.Errorf("accepted edit scope %q", scope)
 		}
 	}
 	c.readScope = c.syncScope

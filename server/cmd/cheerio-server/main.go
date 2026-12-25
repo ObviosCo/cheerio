@@ -1,5 +1,5 @@
-// Command cheerio-server runs the Cheerio sync API and read-only MCP
-// server behind a TLS reverse proxy. It does not issue tokens or manage users.
+// Command cheerio-server runs the Cheerio sync API and MCP server
+// behind a TLS reverse proxy. It does not issue tokens or manage users.
 package main
 
 import (
@@ -36,7 +36,7 @@ const (
 )
 
 type config struct {
-	origin, issuer, client, team, teamClaim, syncScope, readScope, iphoneClient string
+	origin, issuer, client, team, teamClaim, syncScope, readScope, iphoneClient, editScope string
 }
 
 func env(name, fallback string) string {
@@ -63,6 +63,9 @@ func (c config) valid() bool {
 			}
 		}
 	}
+	if c.editScope != "" && (c.editScope == c.syncScope || c.editScope == c.readScope || strings.ContainsAny(c.editScope, " \r\n\t\"\\")) {
+		return false
+	}
 	u, err := url.Parse(c.origin)
 	if err != nil || !secureURL(c.origin) || u.Path != "" || !secureURL(c.issuer) || c.syncScope == c.readScope || strings.TrimSpace(c.team) == "" || c.teamClaim == "" {
 		return false
@@ -78,6 +81,7 @@ func (c config) valid() bool {
 type caller struct {
 	actor store.Actor
 	name  string
+	edit  bool // may change meetings through MCP
 }
 type identityKey struct{}
 
@@ -116,7 +120,9 @@ func (g grant) authenticate(ctx context.Context, raw string) (caller, bool) {
 		return caller{}, false
 	}
 	name, _ := claims["name"].(string)
-	return caller{actor: store.Actor{Team: g.team, Subject: token.Subject}, name: name}, true
+	// Editing is an extra permission on top of the read scope checked above.
+	edit := g.scope == g.readScope && g.editScope != "" && slices.Contains(strings.Fields(scope), g.editScope)
+	return caller{actor: store.Actor{Team: g.team, Subject: token.Subject}, name: name, edit: edit}, true
 }
 
 func (g grant) protect(next http.Handler) http.Handler {
@@ -185,6 +191,9 @@ func routes(c config, provider *oidc.Provider, repo api.Repository) (http.Handle
 	app.Routes(mux, base, native.protect)
 	server := mcp.NewServer(&mcp.Implementation{Name: "cheerio", Version: "1"}, &mcp.ServerOptions{Instructions: api.Instructions})
 	app.MCPTools(server, nil)
+	editor := mcp.NewServer(&mcp.Implementation{Name: "cheerio", Version: "1"}, &mcp.ServerOptions{Instructions: api.EditInstructions})
+	app.MCPTools(editor, nil)
+	app.MCPEditTools(editor, nil)
 	// The TLS proxy preserves the public authority even when the service
 	// listens on loopback. Check that exact authority on every MCP request
 	// instead of the SDK's loopback-only Host check.
@@ -192,7 +201,12 @@ func routes(c config, provider *oidc.Provider, repo api.Repository) (http.Handle
 	if err != nil || public.Host == "" {
 		return nil, errors.New("invalid public origin")
 	}
-	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
+	handler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		if user, _ := r.Context().Value(identityKey{}).(caller); user.edit {
+			return editor
+		}
+		return server
+	}, &mcp.StreamableHTTPOptions{
 		Stateless: true, JSONResponse: true, DisableLocalhostProtection: true,
 	})
 	protected := assistant.protect(http.MaxBytesHandler(handler, 1<<20))
@@ -230,7 +244,7 @@ func poolConfig(raw string) (*pgxpool.Config, error) {
 
 func run(ctx context.Context) error {
 	c := config{strings.TrimSuffix(os.Getenv("PUBLIC_URL"), "/"), os.Getenv("OIDC_ISSUER"), env("OIDC_CLIENT_ID", "cheerio-mac"),
-		os.Getenv("TEAM_ID"), env("TEAM_CLAIM", "team"), env("SYNC_SCOPE", "cheerio:sync"), env("MCP_SCOPE", "cheerio:mcp"), os.Getenv("OIDC_IPHONE_CLIENT_ID")}
+		os.Getenv("TEAM_ID"), env("TEAM_CLAIM", "team"), env("SYNC_SCOPE", "cheerio:sync"), env("MCP_SCOPE", "cheerio:mcp"), os.Getenv("OIDC_IPHONE_CLIENT_ID"), os.Getenv("MCP_EDIT_SCOPE")}
 	if !c.valid() {
 		return errors.New("check PUBLIC_URL, OIDC_ISSUER, TEAM_ID and client scopes")
 	}

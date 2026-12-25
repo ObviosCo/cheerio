@@ -50,6 +50,8 @@ var (
 	errTooLarge = errors.New("request body is too large")
 )
 
+const maxExport = 8 << 20
+
 type invalid string
 
 func (e invalid) Error() string { return string(e) }
@@ -218,7 +220,7 @@ func (a *API) putMeeting(w http.ResponseWriter, r *http.Request, who store.Actor
 		Meeting *store.Meeting `json:"meeting"`
 		Version *int64         `json:"version"`
 	}
-	if err := decodeBody(w, r, &input, 8<<20); err != nil {
+	if err := decodeBody(w, r, &input, maxExport); err != nil {
 		return err
 	}
 	if input.Version == nil || *input.Version < 0 || input.Meeting == nil {

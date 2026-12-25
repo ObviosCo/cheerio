@@ -113,6 +113,7 @@ Send SIGTERM and allow at least 20 seconds for shutdown.
 | `OIDC_IPHONE_CLIENT_ID` | Empty | Optional, distinct public iPhone client ID, e.g. `cheerio-iphone`. |
 | `SYNC_SCOPE` | `cheerio:sync` | Single API scope for the registered native clients. |
 | `MCP_SCOPE` | `cheerio:mcp` | Separate single read-only assistant scope. Must differ from the sync scope. |
+| `MCP_EDIT_SCOPE` | Empty | Optional extra scope, e.g. `cheerio:edit`, that lets an assistant edit its owner's meetings. A token needs it together with `MCP_SCOPE`. Leave it empty to keep every assistant read-only. |
 | `CHEERIO_IMAGE` | Compose only, required | Prebuilt local tag or a pre-pulled verified digest. Compose never pulls implicitly. |
 | `CHEERIO_PORT` | Compose only, `8080` | Host loopback port for the proxy. |
 
@@ -337,8 +338,17 @@ package access before sharing a pull command.
   voice shared for them and points the guest at their own record. The server
   never matches people by name.
 - GET /cheerio/api/config includes `"people": true` on servers with these routes.
-- MCP supports list_cheerio_meetings and get_cheerio_meeting only. No voice
-  samples or write operations are available.
+- MCP supports list_cheerio_meetings and get_cheerio_meeting. With
+  `MCP_EDIT_SCOPE` set, a token that carries both scopes also gets
+  update_cheerio_meeting. It changes the title, notes, summary, participants,
+  action items and speaker names of the caller's own meeting. Transcript text,
+  times and voice samples are never available for editing. Every edit names the
+  version it is based on, so a stale one fails. Public metadata lists the read
+  scope only. Configure the client or the service that issues its tokens to
+  request the edit scope, and ask for separate consent.
+- An edit through MCP creates a new version on the server. The apps do not pull
+  it into a local meeting. Uploading the older local copy again reports a
+  conflict and keeps both. Download a separate copy to compare.
 
 ## Embed or test
 
