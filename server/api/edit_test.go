@@ -161,3 +161,15 @@ func TestDisownedLinesNeedActionItems(t *testing.T) {
 		t.Fatal("still the user's")
 	}
 }
+
+func TestRenameLimitsTotalSize(t *testing.T) {
+	in := make([]store.Segment, 100)
+	for i := range in {
+		in[i] = line("Ana", "me", false)
+	}
+	for size, want := range map[int]error{maxExport / 100: nil, maxExport/100 + 1: errTooLarge} {
+		if _, _, err := rename(in, []renameInput{{From: "Ana", To: strings.Repeat("x", size)}}); err != want {
+			t.Errorf("%d bytes: %v", size, err)
+		}
+	}
+}

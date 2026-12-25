@@ -146,6 +146,7 @@ func rename(segments []store.Segment, changes []renameInput) (out []store.Segmen
 	}
 	out = slices.Clone(segments)
 	found := map[*renameInput]string{}
+	added := 0
 	for i, segment := range segments {
 		c := names[speaker{*segment.DisplayLabel, segment.Channel}]
 		if c == nil {
@@ -157,6 +158,11 @@ func rename(segments []store.Segment, changes []renameInput) (out []store.Segmen
 			return nil, false, invalid("two different people have this label, send the channel to rename")
 		}
 		found[c] = segment.Channel
+		// One long name can repeat on thousands of lines. Stop before
+		// encoding a meeting that could never be saved.
+		if added += len(c.To); added > maxExport {
+			return nil, false, errTooLarge
+		}
 		out[i].DisplayLabel = &c.To
 		if c.IsOwner != nil {
 			out[i].IsOwner = c.IsOwner
