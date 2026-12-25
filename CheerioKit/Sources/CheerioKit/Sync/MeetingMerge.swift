@@ -53,8 +53,9 @@ public struct MeetingFingerprint: Codable, Sendable, Equatable {
         var kept = Set<Field>()
         for field in differences(from: local) {
             if field == .actionTrust {
-                // Taking this can only lower trust, so it never conflicts.
-                if let base, self[field] != base[field] { incoming.insert(field) }
+                // Taking this can only lower trust, so it never conflicts and
+                // doesn't need a record of who changed it.
+                if base == nil || self[field] != base?[field] { incoming.insert(field) }
                 continue
             }
             guard let old = base?[field] else { return nil }

@@ -104,6 +104,7 @@ struct MeetingView: View {
                 if capture.active != nil { ReturnToRecording().padding() } else { playback }
             }
             .sheet(isPresented: $edit) { EditNote(meeting: meeting) }
+            .holdsServerChanges(to: edit || speaker != nil ? meeting.uuid : nil)
             .sheet(isPresented: $server, onDismiss: { transferMessage = nil }) {
                 NavigationStack { ServerView() }.presentationDragIndicator(.visible)
             }
@@ -298,7 +299,6 @@ private struct EditNote: View {
     @State private var note = ""
     @Environment(\.dismiss) private var dismiss
     @Environment(CaptureSession.self) private var capture
-    @Environment(MeetingSyncController.self) private var sync
 
     var body: some View {
         NavigationStack {
@@ -318,11 +318,9 @@ private struct EditNote: View {
                     }
                 }
                 .onAppear {
-                    sync.editing = meeting.uuid
                     title = meeting.title
                     note = meeting.roughNotes
                 }
-                .onDisappear { sync.editing = nil }
         }
     }
 }

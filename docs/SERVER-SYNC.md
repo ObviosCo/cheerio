@@ -121,6 +121,7 @@ Comparing it with both copies shows who changed what:
   the other: nothing is replaced. The meeting offers **Use server version**, **Keep this
   version** and a separate copy to compare.
 
+Changes wait while an open editor holds a copy of the title, notes or a speaker name.
 Audio, the calendar link and hidden duplicate lines are never touched. A server copy can turn an
 action item into a follow-up but can't make one actionable. New items arrive as follow-ups.
 A meeting synced by an earlier app version has no digest. The app records one

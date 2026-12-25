@@ -157,6 +157,15 @@ import Testing
         #expect(entry.actionItems.isEmpty)
     }
 
+    @Test mutating func aServerCopyLowersTrustWithoutARecordOfTheLastSync() throws {
+        ledger.accepted(id, version: 1)
+        let remote = try edited {
+            $0["actionItems"] = [["text": "Send the plan", "isOwner": false, "disposition": "followUp"]]
+        }
+        _ = try remote.merge(into: entry, ledger: &ledger, ownerNames: ["Me"])
+        #expect(entry.actionItems == [ActionItem(text: "Send the plan", isOwner: false, disposition: .followUp)])
+    }
+
     @Test mutating func aNewTranscriptReplacesOnlyAnUntouchedOne() throws {
         let remote = try edited {
             $0["segments"] = [

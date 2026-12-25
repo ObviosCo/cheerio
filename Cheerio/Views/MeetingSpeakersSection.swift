@@ -59,6 +59,7 @@ struct MeetingSpeakersSection: View {
                     enroll(summary, as: name)
                 }
             }
+            .holdsServerChanges(to: enrolling == nil ? nil : meeting.uuid)
             .onAppear {
                 // No-op without the launch argument — see `ScreenshotMode`. The
                 // sheet is otherwise only reachable through a row's menu, which

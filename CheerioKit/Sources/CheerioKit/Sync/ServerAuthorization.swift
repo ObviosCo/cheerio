@@ -79,7 +79,7 @@ public struct ServerConfiguration: Codable, Sendable {
 public enum SyncError: Error, Sendable, Equatable {
     case phoneRegistration
     case invalidServer, signIn, forbidden, identityChanged, unavailable, invalidResponse, conflict, rejected, tooLarge, voice, duplicate,
-        storage, busy, retrySession, voiceUnavailable, notFound, personChanged
+        storage, busy, retrySession, voiceUnavailable, notFound, personChanged, editing
 }
 
 public struct ServerAuthorization: Sendable {

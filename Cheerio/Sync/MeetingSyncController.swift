@@ -39,9 +39,8 @@ final class MeetingSyncController {
     var server: String { connection?.config.resource.deletingLastPathComponent().absoluteString ?? "" }
     var assistantURL: String { connection?.config.resource.deletingLastPathComponent().appending(path: "mcp").absoluteString ?? "" }
     var enabled: Bool { ledger.enabledSince != nil }
-    /// A meeting open in an editor that saves a copy of its fields. Changes from the
-    /// server wait, because saving would silently undo them.
-    var editing: UUID?
+    /// Meetings open in an editor. Set through `holdsServerChanges(to:)`.
+    var editing = Set<UUID>()
     /// The iPhone has one switch for sync in both directions. The Mac's covers
     /// uploads only.
     private var pullsAutomatically: Bool {
@@ -308,6 +307,7 @@ final class MeetingSyncController {
             case SyncError.storage where pendingRotation != nil:
                 "Sync paused. Unlock your Keychain and retry to save the renewed sign-in. Quitting may require signing in again."
             case SyncError.storage: "Check local storage and Keychain access, then try again."
+            case SyncError.editing: "Finish editing this meeting, then try again."
             case SyncError.busy: "Wait for recording and processing to finish."
             case is URLError, SyncError.unavailable:
                 "Server unavailable. Pending uploads will retry while idle. Your library is still available."
@@ -350,7 +350,7 @@ final class MeetingSyncController {
                         try requireIdle()
                         let remote = try await client.meeting(id)
                         try requireIdle()
-                        guard editing != id, let entry = try eligible(id) else { throw SyncError.conflict }
+                        guard let entry = try eligible(id) else { throw SyncError.conflict }
                         _ = try merge(remote, into: entry, ownerNames: ownerNames)
                         try await send(entry, id, client, ownerNames: ownerNames)
                     }
@@ -397,6 +397,8 @@ final class MeetingSyncController {
     private func merge(
         _ remote: ServerMeeting, into entry: Meeting, ownerNames: Set<String>, replacingLocal: Bool = false
     ) throws -> Bool {
+        // An editor may have opened during the download.
+        guard !editing.contains(remote.meeting.uuid) else { throw SyncError.editing }
         // Saving can notify observers that read the ledger, so work on a copy.
         var next = ledger
         let changed = try remote.merge(into: entry, ledger: &next, ownerNames: ownerNames, replacingLocal: replacingLocal)
@@ -431,7 +433,7 @@ final class MeetingSyncController {
             let list = try await client.meetings(offset: start, limit: 100)
             for row in list.meetings {
                 let id = row.uuid
-                guard let version = ledger.versions[id], !ledger.conflicts.contains(id), editing != id else { continue }
+                guard let version = ledger.versions[id], !ledger.conflicts.contains(id), !editing.contains(id) else { continue }
                 let newer = row.version > version
                 guard newer || (row.version == version && ledger.fingerprint(id) == nil && unknown > 0) else { continue }
                 guard try eligible(id) != nil else { continue }
@@ -439,14 +441,14 @@ final class MeetingSyncController {
                 try requireIdle()
                 do {
                     let remote = try await client.meeting(id)
-                    // Recording, editing or deleting may have started meanwhile.
+                    // Recording or deleting may have started meanwhile.
                     try requireIdle()
-                    guard editing != id, let entry = try eligible(id) else { continue }
+                    guard let entry = try eligible(id) else { continue }
                     if try merge(remote, into: entry, ownerNames: ownerNames) { updated += 1 }
                 } catch SyncError.conflict {
                     ledger.conflict(id)
                     persist()
-                } catch let error as SyncError where [.notFound, .invalidResponse, .tooLarge].contains(error) {
+                } catch let error as SyncError where [.notFound, .invalidResponse, .tooLarge, .editing].contains(error) {
                     continue
                 } catch is DecodingError {
                     continue
