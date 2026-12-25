@@ -26,6 +26,7 @@ type renameInput struct {
 	From    string `json:"from" jsonschema:"The displayLabel in the transcript now."`
 	Channel string `json:"channel,omitempty" jsonschema:"Only rename lines on this channel, me or them. Required when a numbered label such as Speaker 2 is on both, because those are different people."`
 	To      string `json:"to" jsonschema:"The name to show instead."`
+	IsOwner *bool  `json:"isOwner,omitempty" jsonschema:"True if this person is the signed-in user, false if not. Required when the lines are marked isOwner now."`
 }
 
 // Omitted fields keep their value. An empty list or text clears the field.
@@ -86,7 +87,14 @@ func (a *API) update(ctx context.Context, who store.Actor, in updateInput) (stor
 			m.ActionItems[i] = store.ActionItem{Text: item.Text, Owner: item.Owner, IsOwner: &item.IsOwner, Disposition: item.Disposition}
 		}
 	}
-	if m.Segments, err = rename(m.Segments, in.SpeakerNames); err != nil {
+	var disowned bool
+	m.Segments, disowned, err = rename(m.Segments, in.SpeakerNames)
+	if err == nil && disowned && in.ActionItems == nil &&
+		slices.ContainsFunc(m.ActionItems, func(item store.ActionItem) bool { return *item.IsOwner }) {
+		// Some of the user's tasks may be this other person's.
+		err = invalid("those lines are no longer the user's, so also send actionItems with the right owners")
+	}
+	if err != nil {
 		if in.Version != current.Version {
 			err = store.ErrConflict // the names may have changed since
 		}
@@ -111,40 +119,56 @@ func (a *API) update(ctx context.Context, who store.Actor, in updateInput) (stor
 }
 
 // rename applies every change to the original labels at once, so two
-// speakers can swap names.
-func rename(segments []store.Segment, changes []renameInput) ([]store.Segment, error) {
+// speakers can swap names. It reports whether any line stopped being the
+// user's own.
+func rename(segments []store.Segment, changes []renameInput) (out []store.Segment, disowned bool, err error) {
 	if len(changes) == 0 {
-		return segments, nil
+		return segments, false, nil
 	}
-	for i, c := range changes {
+	type speaker struct{ label, channel string }
+	names := map[speaker]*renameInput{}
+	for i := range changes {
+		c := &changes[i]
 		if (c.Channel != "" && c.Channel != "me" && c.Channel != "them") || !nonblankText(c.To) {
-			return nil, invalid("give each speaker a new name, and a channel of me or them if you send one")
+			return nil, false, invalid("give each speaker a new name, and a channel of me or them if you send one")
 		}
-		for _, other := range changes[:i] {
-			if other.From == c.From && (other.Channel == c.Channel || other.Channel == "" || c.Channel == "") {
-				return nil, invalid("name each speaker once")
+		channels := []string{c.Channel}
+		if c.Channel == "" {
+			channels = []string{"me", "them"}
+		}
+		for _, channel := range channels {
+			key := speaker{c.From, channel}
+			if names[key] != nil {
+				return nil, false, invalid("name each speaker once")
 			}
+			names[key] = c
 		}
 	}
-	out := slices.Clone(segments)
-	for _, c := range changes {
-		channels := map[string]bool{}
-		for i, segment := range segments {
-			if *segment.DisplayLabel == c.From && (c.Channel == "" || segment.Channel == c.Channel) {
-				channels[segment.Channel] = true
-				out[i].DisplayLabel = &c.To
-			}
-		}
-		if len(channels) == 0 {
-			return nil, invalid("a speaker to rename is not in this transcript")
+	out = slices.Clone(segments)
+	found := map[*renameInput]string{}
+	for i, segment := range segments {
+		c := names[speaker{*segment.DisplayLabel, segment.Channel}]
+		if c == nil {
+			continue
 		}
 		// The apps number unknown speakers separately on each channel. Any
 		// other label is the same person on both.
-		if len(channels) > 1 && numberedSpeaker.MatchString(c.From) {
-			return nil, invalid("two different people have this label, send the channel to rename")
+		if channel, seen := found[c]; seen && channel != segment.Channel && numberedSpeaker.MatchString(c.From) {
+			return nil, false, invalid("two different people have this label, send the channel to rename")
+		}
+		found[c] = segment.Channel
+		out[i].DisplayLabel = &c.To
+		if c.IsOwner != nil {
+			out[i].IsOwner = c.IsOwner
+			disowned = disowned || *segment.IsOwner && !*c.IsOwner
+		} else if *segment.IsOwner {
+			return nil, false, invalid("these lines are marked as the user's own, send isOwner to say if the new name is the user")
 		}
 	}
-	return out, nil
+	if len(found) != len(changes) {
+		return nil, false, invalid("a speaker to rename is not in this transcript")
+	}
+	return out, disowned, nil
 }
 
 var numberedSpeaker = regexp.MustCompile(`^Speaker [0-9]+$`)
