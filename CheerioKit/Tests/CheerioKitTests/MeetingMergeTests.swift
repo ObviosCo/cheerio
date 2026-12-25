@@ -131,6 +131,8 @@ import Testing
         let changed = try remote.merge(into: entry, ledger: &ledger, ownerNames: [])
         #expect(!changed)
         #expect(ledger.versions[id] == 2)
+        // The ledger now says this device has the edit, so it must be on disk.
+        #expect(!container.mainContext.hasChanges)
     }
 
     @Test mutating func aServerCopyCanLowerTrustButNeverGrantIt() throws {
@@ -182,6 +184,24 @@ import Testing
         #expect(entry.visibleTranscript.map(\.displayLabel) == ["Dana"])
         let stored = try container.mainContext.fetchCount(FetchDescriptor<TranscriptSegment>())
         #expect(stored == 2)
+    }
+
+    @Test mutating func matchingNamesOnDifferentTranscriptsAreAConflict() throws {
+        let retranscribed = try edited {
+            var lines = $0["segments"] as? [[String: Any]] ?? []
+            lines[1]["text"] = "Transcribed again"
+            $0["segments"] = lines
+            rename(&$0, line: 1, to: "Robin")
+        }
+        let renamed = try edited { rename(&$0, line: 1, to: "Robin") }
+        entry.visibleTranscript[1].assignSpeaker("Robin")
+        #expect(throws: SyncError.conflict) { try retranscribed.merge(into: entry, ledger: &ledger, ownerNames: []) }
+        #expect(entry.visibleTranscript.map(\.text) == ["Hi", "Hello there"])
+
+        // The same holds when the new transcript is the one here.
+        entry.visibleTranscript[1].text = "Transcribed again"
+        #expect(throws: SyncError.conflict) { try renamed.merge(into: entry, ledger: &ledger, ownerNames: []) }
+        #expect(ledger.versions[id] == 1)
     }
 
     @Test mutating func simultaneousLinesKeepTheirOwnNames() throws {

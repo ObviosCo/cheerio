@@ -67,10 +67,11 @@ public struct MeetingFingerprint: Codable, Sendable, Equatable {
                 return nil
             }
         }
-        // Speaker names belong to particular lines. Never mix one side's names
-        // with the other side's transcript.
-        let transcript: Set<Field> = [.lines, .speakers]
-        guard incoming.isDisjoint(with: transcript) || kept.isDisjoint(with: transcript) else { return nil }
+        // Speaker names belong to particular lines. If one side has a new
+        // transcript, the other side's names must be untouched. Matching lists
+        // of names don't mean the same lines were corrected.
+        if incoming.contains(.lines), local[.speakers] != base?[.speakers] { return nil }
+        if kept.contains(.lines), self[.speakers] != base?[.speakers] { return nil }
         return incoming
     }
 }
@@ -115,9 +116,11 @@ extension ServerMeeting {
             fields = incoming
         }
         if fields.contains(.lines), !meeting.hasUsableTranscript { throw SyncError.invalidResponse }
+        // Save edits in progress first, so undoing a failed merge can't lose them.
+        // Do it even with nothing to take: the ledger is about to record that this
+        // device has the server's version, and that must survive a crash.
+        do { try context.save() } catch { throw SyncError.storage }
         if !fields.isEmpty {
-            // Save edits in progress first, so undoing a failed merge can't lose them.
-            do { try context.save() } catch { throw SyncError.storage }
             entry.take(fields, from: meeting, ownerNames: ownerNames)
             do {
                 try context.save()
