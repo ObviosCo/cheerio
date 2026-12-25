@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"slices"
 
 	"github.com/ObviosCo/cheerio/server/store"
@@ -22,8 +23,9 @@ type actionItemInput struct {
 }
 
 type renameInput struct {
-	From string `json:"from" jsonschema:"The displayLabel in the transcript now."`
-	To   string `json:"to" jsonschema:"The name to show instead."`
+	From    string `json:"from" jsonschema:"The displayLabel in the transcript now."`
+	Channel string `json:"channel,omitempty" jsonschema:"Only rename lines on this channel, me or them. Required when a numbered label such as Speaker 2 is on both, because those are different people."`
+	To      string `json:"to" jsonschema:"The name to show instead."`
 }
 
 // Omitted fields keep their value. An empty list or text clears the field.
@@ -114,23 +116,35 @@ func rename(segments []store.Segment, changes []renameInput) ([]store.Segment, e
 	if len(changes) == 0 {
 		return segments, nil
 	}
-	names := map[string]string{}
-	for _, c := range changes {
-		if _, twice := names[c.From]; twice || !nonblankText(c.To) {
-			return nil, invalid("name each speaker once and give a new name")
+	for i, c := range changes {
+		if (c.Channel != "" && c.Channel != "me" && c.Channel != "them") || !nonblankText(c.To) {
+			return nil, invalid("give each speaker a new name, and a channel of me or them if you send one")
 		}
-		names[c.From] = c.To
+		for _, other := range changes[:i] {
+			if other.From == c.From && (other.Channel == c.Channel || other.Channel == "" || c.Channel == "") {
+				return nil, invalid("name each speaker once")
+			}
+		}
 	}
 	out := slices.Clone(segments)
-	found := map[string]bool{}
-	for i, segment := range out {
-		if to, ok := names[*segment.DisplayLabel]; ok {
-			found[*segment.DisplayLabel] = true
-			out[i].DisplayLabel = &to
+	for _, c := range changes {
+		channels := map[string]bool{}
+		for i, segment := range segments {
+			if *segment.DisplayLabel == c.From && (c.Channel == "" || segment.Channel == c.Channel) {
+				channels[segment.Channel] = true
+				out[i].DisplayLabel = &c.To
+			}
 		}
-	}
-	if len(found) != len(names) {
-		return nil, invalid("a speaker to rename is not in this transcript")
+		if len(channels) == 0 {
+			return nil, invalid("a speaker to rename is not in this transcript")
+		}
+		// The apps number unknown speakers separately on each channel. Any
+		// other label is the same person on both.
+		if len(channels) > 1 && numberedSpeaker.MatchString(c.From) {
+			return nil, invalid("two different people have this label, send the channel to rename")
+		}
 	}
 	return out, nil
 }
+
+var numberedSpeaker = regexp.MustCompile(`^Speaker [0-9]+$`)

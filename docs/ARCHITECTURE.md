@@ -129,7 +129,7 @@ last step after a successful save is to signal the app-owned sync controller
 with the finished meeting. Launch recovery only processes local data. The
 controller can queue an eligible ID and transfer a text export while idle.
 See [Server sync](SERVER-SYNC.md) for scope, identity, retry and migration
-rules. A compatible server supplies a separate read-only MCP resource.
+rules. A compatible server supplies a separate MCP resource, read-only unless its operator allows edits.
 
 
 ## Storage
