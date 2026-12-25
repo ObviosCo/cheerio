@@ -22,7 +22,8 @@ Meeting transcripts are already used as instructions for AI agents — record a 
 ## Optional server
 
 The [open-source server](../server/README.md) provides private, versioned
-meeting exports across devices and a read-only assistant connection. The
+meeting exports across devices and an assistant connection that is read-only
+unless the operator allows edits. The
 operator supplies PostgreSQL, a trusted identity provider and team membership.
 Sharing names and short voice references is voluntary and separate from meeting sync.
 Local recording and processing work without any server.

@@ -2,7 +2,7 @@
 
 # Cheerio
 
-[Self-host the optional Cheerio Server](server/README.md) for cross-device meeting history, read-only assistant access and opt-in team voice references.
+[Self-host the optional Cheerio Server](server/README.md) for cross-device meeting history, private assistant access and opt-in team voice references.
 
 [![CI](https://github.com/ObviosCo/cheerio/actions/workflows/ci.yml/badge.svg)](https://github.com/ObviosCo/cheerio/actions/workflows/ci.yml)
 
@@ -196,7 +196,8 @@ must use the same account and team.
 
 To connect an assistant, use the HTTPS address shown under **Assistant access** in
 an MCP client that supports remote OAuth. It gets read-only search and lookup of
-your synced meetings. Remove the former `cheerio-mcp` command from your client.
+your synced meetings, and can edit notes and titles only if whoever runs the server
+allows it. Remove the former `cheerio-mcp` command from your client.
 The Mac leaves callback settings in place and never runs them. Server sync does
 not run commands, publish meetings to customers or schedule processing jobs.
 

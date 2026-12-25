@@ -22,6 +22,7 @@ services:
       OIDC_IPHONE_CLIENT_ID: ${OIDC_IPHONE_CLIENT_ID:-}
       SYNC_SCOPE: ${SYNC_SCOPE:-cheerio:sync}
       MCP_SCOPE: ${MCP_SCOPE:-cheerio:mcp}
+      MCP_EDIT_SCOPE: ${MCP_EDIT_SCOPE:-}
       DATABASE_URL_FILE: /run/secrets/database_url
     secrets: [database_url]
 
