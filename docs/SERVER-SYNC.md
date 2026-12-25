@@ -37,7 +37,8 @@ download a meeting to create a local text copy. Audio stays on the recording dev
   `cheerio:mcp`) can only call `list_cheerio_meetings` and `get_cheerio_meeting`
   for the signed-in account. It cannot read local data, write or access voices.
   An operator can enable a [separate edit scope](../server/README.md#configuration) that adds `update_cheerio_meeting`.
-  Those edits change the server copy only. Uploading an older local copy then shows a conflict.
+  Those edits change the server copy. The apps [bring them in](#changes-made-on-the-server) while idle. App versions without that
+  keep their own copy and show a conflict on upload.
   Review any assistant’s data policy. Custom processing is up to the deployment.
   There is no callback translation, job submission or customer publication.
 
