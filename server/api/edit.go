@@ -13,7 +13,7 @@ import (
 // EditInstructions replaces Instructions for callers who may also edit.
 const EditInstructions = Instructions + `
 Use update_cheerio_meeting to correct a title, notes, summary, participants, action items or speaker names when the user asks. Read the meeting first and send its version. Transcript text, times and recordings cannot be changed.
-An edit changes the server copy. It does not change the copy on the user's Mac or iPhone, and if that app uploads the meeting again it reports a conflict instead of overwriting the edit.`
+An edit changes the server copy. The user's Mac or iPhone app may keep its own copy without the edit. If that app uploads its older copy, it reports a conflict instead of overwriting the edit.`
 
 type actionItemInput struct {
 	Text        string  `json:"text" jsonschema:"What needs to happen."`
