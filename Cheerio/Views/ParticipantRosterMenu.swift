@@ -4,10 +4,10 @@ import SwiftUI
 
 /// Chooses which enrolled voices were in one meeting.
 ///
-/// Sortformer resolves at most four speakers and every primed voice takes one, so
-/// priming someone who wasn't there costs a slot a real participant needed. Picking
-/// per meeting means you can keep as many saved voices as you like and still only
-/// spend the four on people who were actually in the room.
+/// Cheerio looks for at most four voices on a channel, which is as many as Sortformer
+/// can separate. Every extra candidate is also a chance to name the wrong person.
+/// Picking per meeting means you can keep as many saved voices as you like and only
+/// look for people who were actually there.
 struct ParticipantRosterMenu: View {
     let meeting: Meeting
 
@@ -54,7 +54,7 @@ struct ParticipantRosterMenu: View {
                 }
                 Divider()
                 Button("Everyone enrolled") { setRoster(enrolled.map(\.name)) }
-                // An all-remote call needs no priming at all: the mic/system split
+                // An all-remote call needs no voices at all: the mic/system split
                 // already separates you from them.
                 Button("Nobody — all remote") { setRoster([]) }
             } label: {
@@ -67,7 +67,7 @@ struct ParticipantRosterMenu: View {
         }
     }
 
-    /// `person` for exactly one primed voice, `person.2` otherwise — including
+    /// `person` for exactly one chosen voice, `person.2` otherwise — including
     /// zero, where there's no single participant to be specific about.
     private var summaryIcon: String {
         if isOverCap { return "exclamationmark.triangle" }
@@ -76,7 +76,7 @@ struct ParticipantRosterMenu: View {
 
     private var summary: String {
         let names = usableSelectedNames
-        if names.isEmpty { return "No voices primed" }
+        if names.isEmpty { return "No voices chosen" }
         if isOverCap { return "\(names.count) selected — over the \(limit)-voice cap" }
         return names.joined(separator: ", ")
     }
@@ -85,7 +85,7 @@ struct ParticipantRosterMenu: View {
         if isOverCap {
             let (chosen, dropped) = meeting.participants(from: enrolled, limit: limit)
             return """
-                Only \(limit) voices can be primed. Using \(chosen.map(\.name).joined(separator: ", ")); \
+                Cheerio looks for at most \(limit) voices. Using \(chosen.map(\.name).joined(separator: ", ")); \
                 leaving out \(dropped.map(\.name).joined(separator: ", ")). Deselect someone to choose.
                 """
         }

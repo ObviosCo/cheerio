@@ -14,7 +14,7 @@ Meeting transcripts are already used as instructions for AI agents — record a 
 4. **Enhance** — After the meeting, the on-device Foundation Model merges your rough notes with the transcript into structured enhanced notes: summary, key points, decisions, action items.
 5. **Calendar** — Read today's events via EventKit; suggest recording when a meeting starts; attach notes to the event.
 6. **Library** — Browse, search, and export past meetings (Markdown export).
-7. **Speakers** — Tell people apart *within* a channel, not just Me vs Them: Sortformer diarization as a post-pass over the recorded audio, voices enrolled by name, and a per-meeting roster of who was there. Hand corrections outrank the model. Originally a v1 non-goal; it turned out to be the difference between a usable in-person transcript and one where three people are all "Me".
+7. **Speakers** — Tell people apart *within* a channel, not just Me vs Them: Sortformer diarization as a post-pass over the recorded audio, voices enrolled by name and recognized by voiceprint, and a per-meeting roster of who was there. Hand corrections outrank the model. Originally a v1 non-goal; it turned out to be the difference between a usable in-person transcript and one where three people are all "Me".
 8. **Menu-bar first** — The `MenuBarExtra` is the primary surface, not a mirror of the sidebar: start, stop, and tell at a glance whether it's recording, without finding a window first. The window becomes the library — where you read, search, and correct. The reasoning is that the moment you need to start recording is the moment you have the least attention to spare, and it should cost one click from wherever you already are.
 9. **Local review** — correct names and notes, export Markdown, or capture a directive for personal use.
 10. **Optional server** — Sign in to a compatible Cheerio server to upload new meetings privately, which you can turn off before or after signing in. Sharing people with your team is a separate choice. Upload selected existing meetings and new completed meetings. Download without replacing local work. Bring server edits into meetings already synced, and ask when both sides changed the same part. Treat remote action items as follow-ups. Never send whole meeting recordings or directive sessions. Each account controls its own shared name and voice. Teammates can share the name of someone without an account, and their voice once that person agrees. Withdrawal stops future downloads. See [Server sync](SERVER-SYNC.md).
@@ -51,7 +51,7 @@ single deferred platform decision.
 - macOS 27+, Apple Silicon
 - Permissions: microphone, system audio capture (TCC), calendar (optional)
 - Transcription model downloaded on first run via `AssetInventory` (one-time, per-locale)
-- Diarization model (~93 MB, CC BY 4.0 — attribution in `THIRD-PARTY-NOTICES.md`) fetched at build time by `Scripts/fetch-models.sh` and bundled — never downloaded at runtime
+- Speaker models (~108 MB, CC BY 4.0 — attribution in `THIRD-PARTY-NOTICES.md`) fetched at build time by `Scripts/fetch-models.sh` and bundled — never downloaded at runtime
 - Distributed outside the Mac App Store. App Sandbox has to be off for process taps to capture anything at all, which makes the App Store unavailable; see [ARCHITECTURE.md](ARCHITECTURE.md#permissions--entitlements)
 
 ## Success criteria

@@ -32,9 +32,9 @@ microphone capture, transcription, speaker labeling, server login and sync.
 
 ## Dependencies
 
-One third-party package: **FluidAudio** (Apache-2.0), pinned to an exact version. It wraps NVIDIA's Sortformer diarization model for Core ML / the Neural Engine.
+One third-party package: **FluidAudio** (Apache-2.0), pinned to an exact version. It wraps two models for Core ML / the Neural Engine: NVIDIA's Sortformer, which separates voices, and the voice model from pyannote's Community-1, which turns a voice into a voiceprint.
 
-The model itself (~93 MB) is not committed. `Scripts/fetch-models.sh` downloads it against pinned SHA-256 hashes and also runs as a pre-build phase. The model is **CC BY 4.0** (© NVIDIA; Core ML conversion by FluidInference), not MIT — redistribution is allowed with attribution, which ships in `THIRD-PARTY-NOTICES.md` inside the app bundle. Keeping it out of the tree is a size decision, not a license requirement.
+The models themselves (~108 MB) are not committed. `Scripts/fetch-models.sh` downloads them against pinned SHA-256 hashes and also runs as a pre-build phase. Both are **CC BY 4.0** (© NVIDIA; pyannote and WeSpeaker; Core ML conversions by FluidInference), not MIT — redistribution is allowed with attribution, which ships in `THIRD-PARTY-NOTICES.md` inside the app bundle. Keeping them out of the tree is a size decision, not a license requirement.
 
 `Scripts/bootstrap.sh` is what a fresh checkout should run — it verifies the toolchain, fetches the model, and generates the project in that order. The order is load-bearing: `project.yml` references the `.mlmodelc` as a folder reference, so `xcodegen generate` refuses to write a project until the model is on disk, and the pre-build phase can't cover that gap because there's no project yet to hang a phase on.
 
@@ -94,8 +94,10 @@ Flagged segments are **marked (`TranscriptSegment.isBleed`), never deleted**: `t
 `SpeakerAttributionService` (actor) separates speakers *within* one recorded channel. It exists because `SpeechTranscriber` exposes no speaker information whatsoever — the channel split gives Me vs Them and nothing finer, which is useless for three people in a room or two participants on one Zoom connection.
 
 - Runs as a **post-pass over the CAF files**, not during capture. It therefore has to run *before* the retention policy purges them.
-- Enrolled voices (`EnrolledSpeaker`) prime the model so turns come back as names rather than "Speaker 2". Sortformer is primed by *processing* the enrollment audio before each meeting, not by storing an embedding — which is why the reference recordings must be kept on disk.
-- Enrollment samples need **≥ 30s**. Measured on 2026-08-03: a 23.6s sample still let Sortformer split one person across two speaker slots mid-meeting, while 26.5s and 27.8s samples held. The earlier 20s guidance was too optimistic.
+- **Naming is a second step.** `VoiceprintNaming` makes a voiceprint (256 numbers) of up to a minute of each separated voice, only from stretches where nobody else is speaking, and one of each enrolled voice (`EnrolledSpeaker`) from its sample. `VoiceprintMatcher` gives a voice the nearest name if it is within 0.45 and at least 0.1 nearer than the next person. Otherwise it stays "Speaker 2": a wrong name is worse than none, because action items trust it.
+- Sortformer used to be primed with the enrollment audio instead. That used up its four slots, and one person's sample could land in another's slot, so the second person was never named. On ten recordings of five public meetings, speech without the right name fell from 51.7% to 29.5% and speech with a wrong name from 5.2% to 0.9%. Most of what's left is speech Sortformer doesn't detect.
+- A voiceprint only means something to the model that made it, so each one carries `VoiceprintNaming.model` and prints from different models are never compared. The enrollment recordings stay on disk because a new model needs them to make new voiceprints.
+- Enrollment samples should be **≥ 30s**. That was measured when samples primed Sortformer, on 2026-08-03: a 23.6s sample still let Sortformer split one person across two speaker slots mid-meeting, while 26.5s and 27.8s samples held. The earlier 20s guidance was too optimistic.
 - **Sortformer resolves at most 4 speakers** per channel. Past that, voices merge into existing slots; `SpeakerLabeling` reports who it left out rather than truncating silently. `isMe` is kept first when the cap has to drop someone.
 - Labels are scoped per channel, so "Speaker 2" on the mic and "Speaker 2" on the system tap are never merged. The "me" voice is dropped from the system-tap channel — you can't be on the far end of your own call.
 - Manual corrections (`TranscriptSegment.isSpeakerLabelManual`) outrank the model and survive re-runs.

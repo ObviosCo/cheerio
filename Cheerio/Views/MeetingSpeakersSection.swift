@@ -364,7 +364,7 @@ private struct EnrollFromMeetingSheet: View {
                 // was otherwise the only signal a plain orange `Text` could give.
                 StatusLabel(
                     .attention,
-                    "“\(trimmedName)” is already enrolled — this adds a second sample under the same name, which wastes one of the four speaker slots."
+                    "“\(trimmedName)” is already enrolled — this adds a second sample under the same name, which counts twice toward the four voices Cheerio looks for."
                 )
                 .fixedSize(horizontal: false, vertical: true)
             }

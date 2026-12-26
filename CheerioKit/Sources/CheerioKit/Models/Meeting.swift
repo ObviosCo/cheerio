@@ -628,13 +628,11 @@ extension Meeting {
         return changed
     }
 
-    /// The enrolled voices to prime for this meeting, and anyone the diarizer's cap
-    /// forced out.
+    /// The enrolled voices to look for in this meeting, and anyone the cap forced out.
     ///
-    /// Sortformer resolves at most `limit` speakers and every primed voice consumes one
-    /// of them, so priming someone who wasn't in the room costs a slot a real
-    /// participant needed — that's the whole reason a per-meeting roster exists rather
-    /// than "the first four enrolled". `dropped` is returned instead of silently
+    /// Sortformer separates at most `limit` speakers, and looking for someone who wasn't
+    /// there only adds a chance of naming the wrong person — that's why a per-meeting
+    /// roster exists rather than "the first four enrolled". `dropped` is returned instead of silently
     /// truncating, so callers can say who got left out.
     /// Pass the channel being diarized so the cap is spent on voices that could
     /// actually appear on it. Nil asks for the roster as a whole, for display.
@@ -654,7 +652,7 @@ extension Meeting {
 
         // You can't be on the far end of your own call, so your voice isn't a candidate
         // for the system tap at all. Dropping it *before* the cap matters: capping first
-        // and filtering after would leave that channel priming three voices while a
+        // and filtering after would leave that channel looking for three voices while a
         // real remote participant sat in `dropped`.
         let candidates = channel == .them ? selected.filter { !$0.isMe } : selected
 
@@ -669,8 +667,8 @@ extension Meeting {
     /// Bleed ranges are excluded even though ``speakerSummaries`` already hides
     /// them from selection: during those seconds the mic CAF holds the far end's
     /// voice, and an enrollment sample is the one place a few misfiled seconds
-    /// would keep doing damage — every future diarization pass would be primed
-    /// with the wrong person's audio under this speaker's name.
+    /// would keep doing damage — every future voiceprint of them would be made
+    /// from the wrong person's audio under this speaker's name.
     public func ranges(for speaker: SpeakerSummary) -> [AudioExcerpt.Range] {
         segments
             .filter { speaker.matches($0) && $0.channel == speaker.channel && !$0.isBleed }
@@ -703,7 +701,7 @@ extension Meeting {
     /// inference the flag marks as false for that line. Enforced here, not just at
     /// the call sites that happen to pre-filter bleed today, so a future consumer
     /// can't accidentally count the far end's words as the owner's. An explicit
-    /// owner-name label still wins — that's a human's (or the diarizer's primed)
+    /// owner-name label still wins — that's a human's (or a recognized voice's)
     /// testimony about the voice, which outranks the detector the same way it
     /// outranks the channel.
     public static func isOwnerAttributed(_ segment: TranscriptSegment, ownerNames: Set<String>) -> Bool {

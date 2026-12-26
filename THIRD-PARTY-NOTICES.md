@@ -17,6 +17,19 @@ not, and their notices must accompany any redistributed build. This file is bund
   requirement). `Scripts/fetch-models.sh` downloads it at build time against pinned
   SHA-256 hashes, and it ships inside the built app.
 
+## Community-1 voice model — speaker recognition
+
+- **Speaker embedding model** from [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1)
+  by pyannote, based on [WeSpeaker](https://github.com/wenet-e2e/wespeaker), licensed under
+  [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
+- Core ML conversion by [FluidInference](https://huggingface.co/FluidInference/speaker-diarization-coreml),
+  also published under CC BY 4.0.
+- Changes from the original: converted to Core ML, with the audio filterbank split from the
+  embedding network, fixed input shapes and mixed-precision weights. Cheerio includes only
+  these two parts and renames their folders.
+- Not committed to this repository. `Scripts/fetch-models.sh` downloads it at build time
+  against pinned SHA-256 hashes, and it ships inside the built app.
+
 ## FluidAudio — Swift diarization framework
 
 [FluidAudio](https://github.com/FluidInference/FluidAudio) © FluidInference, licensed under

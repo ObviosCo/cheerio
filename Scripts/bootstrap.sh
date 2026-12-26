@@ -5,8 +5,8 @@
 #     ./Scripts/bootstrap.sh
 #
 # The order here matters, which is the whole reason this script exists. The
-# diarization model has to be on disk *before* `xcodegen generate` runs:
-# project.yml references the .mlmodelc as a folder reference, and XcodeGen
+# speaker models have to be on disk *before* `xcodegen generate` runs:
+# project.yml references each .mlmodelc as a folder reference, and XcodeGen
 # validates that the path exists before it will write a project. Run generate
 # first on a fresh clone and you get
 #
@@ -72,9 +72,9 @@ if [ "${xcode_version%%.*}" -lt 27 ]; then
 fi
 step "Xcode ${xcode_version} at ${developer_dir}"
 
-# 3. The diarization model (~93 MB, CC BY 4.0, not committed).
-#    Checksummed and idempotent — a no-op once it's present and intact.
-step "Fetching the diarization model"
+# 3. The speaker models (~108 MB, CC BY 4.0, not committed).
+#    Checksummed and idempotent — a no-op once they're present and intact.
+step "Fetching the speaker models"
 "${SCRIPT_DIR}/fetch-models.sh"
 
 # 4. Generate the project. Exits non-zero if anything above left a gap.
