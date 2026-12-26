@@ -24,6 +24,8 @@ type fakeRepository struct {
 	guest   store.Guest
 	calls   []string
 	agreed  *string
+	print   store.Voiceprint
+	fail    error
 }
 
 func (f *fakeRepository) ListMeetings(_ context.Context, who store.Actor, q string, offset, _ int64) (store.MeetingList, error) {
@@ -81,6 +83,9 @@ func (f *fakeRepository) GetVoice(_ context.Context, who store.Actor, id string)
 }
 
 func (f *fakeRepository) PutVoice(_ context.Context, who store.Actor, name string, pcm []byte, personVersion *int64) (store.Voice, error) {
+	if f.fail != nil {
+		return store.Voice{}, f.fail
+	}
 	if personVersion != nil && *personVersion != f.person.Version {
 		return store.Voice{}, store.ErrPersonConflict
 	}
@@ -158,4 +163,31 @@ func (f *fakeRepository) DeleteGuest(_ context.Context, _ store.Actor, id string
 func (f *fakeRepository) ClaimGuest(_ context.Context, _ store.Actor, id string, _ int64) error {
 	f.calls = append(f.calls, "claim "+id)
 	return nil
+}
+
+func (f *fakeRepository) ListVoiceprints(context.Context, store.Actor) ([]store.SharedVoiceprint, error) {
+	if f.print.Model == "" {
+		return nil, nil
+	}
+	return []store.SharedVoiceprint{{ID: testUUID, Name: "Example", SharedAt: testTime, Mine: true, Voiceprint: f.print}}, nil
+}
+
+func (f *fakeRepository) PutVoiceprint(_ context.Context, _ store.Actor, print store.Voiceprint, _ int64) (store.SharedVoiceprint, error) {
+	f.calls, f.print = append(f.calls, "print"), print
+	return store.SharedVoiceprint{ID: testUUID, Voiceprint: print}, nil
+}
+
+func (f *fakeRepository) ReplaceVoice(_ context.Context, _ store.Actor, id string, print store.Voiceprint) (store.SharedVoiceprint, error) {
+	f.calls, f.print = append(f.calls, "replace "+id), print
+	return store.SharedVoiceprint{ID: id, Voiceprint: print}, nil
+}
+
+func (f *fakeRepository) PutGuestVoiceprint(_ context.Context, _ store.Actor, id string, _ int64, _ store.Voiceprint, agreedIn *string) (store.Guest, error) {
+	f.calls, f.agreed = append(f.calls, "guest print "+id), agreedIn
+	return f.guest, nil
+}
+
+func (f *fakeRepository) ConvertGuestVoice(_ context.Context, _ store.Actor, _, voice string, _ store.Voiceprint) (store.Guest, error) {
+	f.calls = append(f.calls, "convert "+voice)
+	return f.guest, nil
 }

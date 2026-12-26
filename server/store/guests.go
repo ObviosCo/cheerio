@@ -13,7 +13,7 @@ const guestColumns = `upper(g.id::text), g.display_name, g.version, g.updated_at
 // An active guest has neither been removed nor taken over by an account.
 const activeGuest = ` WHERE g.team=$1 AND g.id=$2::uuid AND g.display_name IS NOT NULL`
 
-const clearVoice = `voice_id=NULL, pcm=NULL, voice_confirmed_by=NULL, voice_confirmed_at=NULL, voice_agreed_in=NULL`
+const clearVoice = `voice_id=NULL, pcm=NULL, voiceprint_model=NULL, voiceprint=NULL, voice_confirmed_by=NULL, voice_confirmed_at=NULL, voice_agreed_in=NULL`
 
 const nextVersion = `version=g.version+1, updated_at=date_trunc('second', clock_timestamp())`
 
@@ -71,7 +71,7 @@ func (s *Postgres) PutGuest(ctx context.Context, who Actor, id, name string, ver
 
 // PutGuestVoice stores a recording that the actor confirmed the guest agreed
 // to share, optionally naming the meeting where they agreed. Every replacement
-// gets a new voice ID.
+// gets a new voice ID. It never takes the place of a voiceprint.
 func (s *Postgres) PutGuestVoice(ctx context.Context, who Actor, id string, version int64, pcm []byte, agreedIn *string) (Guest, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -85,18 +85,23 @@ func (s *Postgres) PutGuestVoice(ctx context.Context, who Actor, id string, vers
 	if current.Version != version {
 		return Guest{}, ErrPersonConflict
 	}
-	return finishGuest(ctx, tx, `UPDATE cheerio_guests g SET voice_id=gen_random_uuid(), pcm=$3, voice_confirmed_by=$4,
-		voice_confirmed_at=date_trunc('second', clock_timestamp()), voice_agreed_in=$5::uuid, `+nextVersion+activeGuest, who.Team, id, pcm, who.Subject, agreedIn)
+	guest, err := finishGuest(ctx, tx, `UPDATE cheerio_guests g SET voice_id=gen_random_uuid(), pcm=$3, voice_confirmed_by=$4,
+		voice_confirmed_at=date_trunc('second', clock_timestamp()), voice_agreed_in=$5::uuid, `+nextVersion+activeGuest+` AND g.voiceprint IS NULL`, who.Team, id, pcm, who.Subject, agreedIn)
+	if errors.Is(err, ErrNotFound) {
+		// The guest is locked and active, so only a voiceprint is in the way.
+		err = ErrVoiceprintShared
+	}
+	return guest, err
 }
 
-// DeleteGuestVoice needs no version. Removing a recording always wins, and
+// DeleteGuestVoice needs no version. Removing a voice always wins, and
 // advances the version even without one so that a pending upload fails.
 func (s *Postgres) DeleteGuestVoice(ctx context.Context, who Actor, id string) error {
 	_, err := s.pool.Exec(ctx, `UPDATE cheerio_guests g SET `+clearVoice+`, `+nextVersion+activeGuest, who.Team, id)
 	return err
 }
 
-// DeleteGuest removes the name and recording for the whole team. It records
+// DeleteGuest removes the name and voice for the whole team. It records
 // the removal even for an unknown ID, so a delayed first request fails too.
 func (s *Postgres) DeleteGuest(ctx context.Context, who Actor, id string) error {
 	_, err := s.pool.Exec(ctx, `INSERT INTO cheerio_guests AS g (team, id) VALUES ($1, $2::uuid)
@@ -106,7 +111,7 @@ func (s *Postgres) DeleteGuest(ctx context.Context, who Actor, id string) error 
 }
 
 // ClaimGuest replaces a guest with the actor's own shared identity. The
-// recording someone else shared for them is deleted.
+// voice someone else shared for them is deleted.
 func (s *Postgres) ClaimGuest(ctx context.Context, who Actor, id string, version int64) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// Lock the identity so it cannot be withdrawn during the handover.

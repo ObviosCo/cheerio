@@ -171,12 +171,14 @@ const voiceName = `coalesce((SELECT p.display_name FROM cheerio_people p
 
 const voiceColumns = `upper(id::text), ` + voiceName + `, consented_at, octet_length(pcm), owner_subject=$2`
 
+// ListVoices returns only recordings. Apps that don't know about voiceprints
+// remove their downloaded copy of any recording that is no longer listed.
 func (s *Postgres) ListVoices(ctx context.Context, who Actor) ([]Voice, error) {
 	// Guests appear here too, so existing apps can use and withdraw them.
-	rows, err := s.pool.Query(ctx, `SELECT * FROM (SELECT `+voiceColumns+` FROM cheerio_voices WHERE team=$1
+	rows, err := s.pool.Query(ctx, `SELECT * FROM (SELECT `+voiceColumns+` FROM cheerio_voices WHERE team=$1 AND pcm IS NOT NULL
 		UNION ALL
 		SELECT upper(voice_id::text), display_name, voice_confirmed_at, octet_length(pcm), false
-		FROM cheerio_guests WHERE team=$1 AND voice_id IS NOT NULL) AS roster (id, name, shared, bytes, mine)
+		FROM cheerio_guests WHERE team=$1 AND pcm IS NOT NULL) AS roster (id, name, shared, bytes, mine)
 		ORDER BY lower(name), id`, who.Team, who.Subject)
 	if err != nil {
 		return nil, err
@@ -186,8 +188,8 @@ func (s *Postgres) ListVoices(ctx context.Context, who Actor) ([]Voice, error) {
 
 func (s *Postgres) GetVoice(ctx context.Context, who Actor, id string) ([]byte, error) {
 	var pcm []byte
-	err := s.pool.QueryRow(ctx, `SELECT pcm FROM cheerio_voices WHERE team=$1 AND id=$2::uuid
-		UNION ALL SELECT pcm FROM cheerio_guests WHERE team=$1 AND voice_id=$2::uuid`, who.Team, id).Scan(&pcm)
+	err := s.pool.QueryRow(ctx, `SELECT pcm FROM cheerio_voices WHERE team=$1 AND id=$2::uuid AND pcm IS NOT NULL
+		UNION ALL SELECT pcm FROM cheerio_guests WHERE team=$1 AND voice_id=$2::uuid AND pcm IS NOT NULL`, who.Team, id).Scan(&pcm)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNotFound
 	}
@@ -196,7 +198,8 @@ func (s *Postgres) GetVoice(ctx context.Context, who Actor, id string) ([]byte, 
 
 // PutVoice shares the actor's recording. Apps that share an identity send its
 // version, so an upload that arrives after a withdrawal fails. Existing apps
-// share a voice alone and send none.
+// share a voice alone and send none. A recording never takes the place of a
+// voiceprint. The person has to withdraw the voiceprint first.
 func (s *Postgres) PutVoice(ctx context.Context, who Actor, name string, pcm []byte, personVersion *int64) (Voice, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -217,7 +220,11 @@ func (s *Postgres) PutVoice(ctx context.Context, who Actor, name string, pcm []b
 		ON CONFLICT (team, owner_subject) DO UPDATE
 		SET id=EXCLUDED.id, display_name=EXCLUDED.display_name, pcm=EXCLUDED.pcm,
 		    consented_at=date_trunc('second', clock_timestamp())
+		WHERE cheerio_voices.pcm IS NOT NULL
 		RETURNING `+voiceColumns, who.Team, who.Subject, name, pcm))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Voice{}, ErrVoiceprintShared
+	}
 	if err != nil {
 		return Voice{}, err
 	}

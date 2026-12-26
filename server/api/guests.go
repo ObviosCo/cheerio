@@ -47,16 +47,8 @@ func (a *API) putGuestVoice(w http.ResponseWriter, r *http.Request, who store.Ac
 	if err := decodeBody(w, r, &input, 3<<20); err != nil {
 		return err
 	}
-	if !input.GuestAgreed {
-		return invalid("confirm that this person agreed to share their voice")
-	}
-	if input.Version == nil || *input.Version < 1 {
-		return invalid("include the confirmed version")
-	}
-	if input.AgreedIn != nil {
-		if *input.AgreedIn = canonicalUUID(*input.AgreedIn); *input.AgreedIn == "" {
-			return invalid("agreedInMeeting must be a meeting uuid")
-		}
+	if err := checkAgreement(input.GuestAgreed, input.Version, input.AgreedIn); err != nil {
+		return err
 	}
 	pcm, err := decodePCM(input.PCM)
 	if err != nil {
@@ -67,6 +59,22 @@ func (a *API) putGuestVoice(w http.ResponseWriter, r *http.Request, who store.Ac
 		reply(w, http.StatusOK, guest)
 	}
 	return err
+}
+
+// checkAgreement also puts the optional meeting's UUID in its stored form.
+func checkAgreement(agreed bool, version *int64, meeting *string) error {
+	if !agreed {
+		return invalid("confirm that this person agreed to share their voice")
+	}
+	if version == nil || *version < 1 {
+		return invalid("include the confirmed version")
+	}
+	if meeting != nil {
+		if *meeting = canonicalUUID(*meeting); *meeting == "" {
+			return invalid("agreedInMeeting must be a meeting uuid")
+		}
+	}
+	return nil
 }
 
 func (a *API) deleteGuest(w http.ResponseWriter, r *http.Request, who store.Actor) error {

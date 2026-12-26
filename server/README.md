@@ -261,8 +261,9 @@ identity service.
 
 1. Schedule encrypted [PostgreSQL backups](https://www.postgresql.org/docs/current/backup-dump.html)
    and restore drills. Include schema, data, migration ledger and identity
-   binding. Set retention for private notes and withdrawn voice samples,
-   including backups. Local deletion does not delete a server copy.
+   binding. Set retention for private notes, voiceprints and withdrawn voice
+   samples, including backups. A recording replaced by a voiceprint stays in
+   older backups until they expire. Local deletion does not delete a server copy.
 2. Before upgrading, record the current image digest, issuer, claim and team.
    Stop writes, take a fresh backup and restore it into an isolated empty
    database. For example, use a private libpq service file and protected
@@ -310,6 +311,21 @@ package access before sharing a pull command.
   /cheerio/api/voices/{id} returns raw PCM to team members. DELETE
   /cheerio/api/voices/me withdraws it. Replacement invalidates the old ID.
   Withdrawal stops future downloads. It cannot erase a prior offline copy.
+- GET /cheerio/api/voiceprints lists the team voices stored as voiceprints, each
+  with its id, name, sharedAt, mine, model and vector (base64, 32 to 2048
+  little-endian float32 values). A voiceprint is made on the device. It can be
+  compared with others from the same model, but not played back. It still
+  identifies a person, so treat it as personal data.
+- PUT /cheerio/api/voiceprints/me with model, vector, consent set to true and
+  personVersion shares the signed-in account's voiceprint. The account must
+  already share its identity. To convert a voice it already shares, send model,
+  vector and replaces, the ID of that voice. That keeps the ID, name and time of
+  consent. It returns 409 if the voice was withdrawn or replaced in the meantime.
+- Saving a voiceprint deletes that person's recording in the same step. The
+  voice then leaves GET /cheerio/api/voices, so apps without voiceprints remove
+  their downloaded copy and no longer recognize that person. They get 409 if
+  they try to upload a recording over a voiceprint. Withdrawal uses the same
+  DELETE routes for both. Recordings nobody has converted keep working.
 - GET /cheerio/api/people lists the team members who share their own identity.
   PUT /cheerio/api/people/me with name and version (zero to start) names the
   signed-in account. No route changes another account's record. A stale version
@@ -333,11 +349,17 @@ package access before sharing a pull command.
   deletes this record.
   Guest voices also appear in GET /cheerio/api/voices, so existing apps can
   download them and remove withdrawn copies on refresh.
+- PUT /cheerio/api/guests/{uuid}/voiceprint with model, vector, version and
+  guestAgreed set to true shares a guest's voiceprint, with the same optional
+  agreedInMeeting and the same record of who confirmed. To convert the guest's
+  recording, send only model, vector and replaces, the guest's voiceId. The
+  original record of who confirmed, when and where stays unchanged.
 - POST /cheerio/api/guests/{uuid}/claim with version says that a guest is the
   signed-in account, which must already share its identity. This deletes the
   voice shared for them and points the guest at their own record. The server
   never matches people by name.
-- GET /cheerio/api/config includes `"people": true` on servers with these routes.
+- GET /cheerio/api/config includes `"people": true` on servers with these routes,
+  and `"voiceprints": true` on servers that store voiceprints.
 - MCP supports list_cheerio_meetings and get_cheerio_meeting. With
   `MCP_EDIT_SCOPE` set, a token that carries both scopes also gets
   update_cheerio_meeting. It changes the title, notes, summary, participants,
