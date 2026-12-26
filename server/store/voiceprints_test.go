@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func testPrint(model string, seed byte) Voiceprint {
@@ -273,5 +274,70 @@ func TestPostgresVoiceprintMigrationKeepsRecordings(t *testing.T) {
 		if got, err := s.GetVoice(ctx, ana, voice.ID); err != nil || !bytes.Equal(got, pcm) {
 			t.Fatalf("download: length=%d %v", len(got), err)
 		}
+	}
+}
+
+// An upload can already be waiting on the database when a withdrawal commits.
+func TestPostgresWithdrawalStopsWaitingVoiceprint(t *testing.T) {
+	s := testStore(t)
+	ctx := t.Context()
+	ana := Actor{Team: "team-a", Subject: "person-a"}
+	print := testPrint("model-1", 1)
+	person, err := s.PutPerson(ctx, ana, "Ana", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, upload := range map[string]func(string) error{
+		"share": func(string) error {
+			_, err := s.PutVoiceprint(ctx, ana, print, person.Version)
+			return err
+		},
+		"convert": func(id string) error {
+			_, err := s.ReplaceVoice(ctx, ana, id, print)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			voice, err := s.PutVoice(ctx, ana, "Ana", bytes.Repeat([]byte{0, 1}, 5*16000), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if person, err = s.GetPerson(ctx, ana); err != nil {
+				t.Fatal(err)
+			}
+			// Hold the withdrawal open after its writes, before it commits.
+			withdrawal, err := s.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer withdrawal.Rollback(ctx)
+			if err := withdrawVoice(ctx, withdrawal, ana); err != nil {
+				t.Fatal(err)
+			}
+			result := make(chan error, 1)
+			go func() { result <- upload(voice.ID) }()
+			holder := withdrawal.Conn().PgConn().PID()
+			for waiting := false; !waiting; time.Sleep(5 * time.Millisecond) {
+				select {
+				case err := <-result:
+					t.Fatalf("upload did not wait for the withdrawal: %v", err)
+				default:
+				}
+				if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+					WHERE $1::int = ANY (pg_blocking_pids(pid)))`, int32(holder)).Scan(&waiting); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := withdrawal.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-result; !errors.Is(err, ErrPersonConflict) {
+				t.Fatalf("waiting upload survived withdrawal: %v", err)
+			}
+			var stored int
+			if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM cheerio_voices").Scan(&stored); err != nil || stored != 0 {
+				t.Fatalf("a voice is still stored: %d %v", stored, err)
+			}
+		})
 	}
 }
