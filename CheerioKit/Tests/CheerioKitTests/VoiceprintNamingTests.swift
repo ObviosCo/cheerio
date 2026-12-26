@@ -38,10 +38,11 @@ import Testing
         }
     }
 
-    @Test func readsAWholeSample() throws {
-        let url = try recording(seconds: 5, sampleRate: 16_000)
+    @Test(arguments: [(5, 5), (90, 60)])
+    func readsNoMoreThanTheFirstMinuteOfASample(seconds: Int, read: Int) throws {
+        let url = try recording(seconds: seconds, sampleRate: 16_000)
         defer { try? FileManager.default.removeItem(at: url) }
-        #expect(try VoiceprintNaming.read(nil, from: url).samples.count == 5 * 16_000)
+        #expect(try VoiceprintNaming.read([0..<60], from: url).samples.count == read * 16_000)
     }
 
     /// Someone with a sample must come back under their own name, not "Speaker N".
