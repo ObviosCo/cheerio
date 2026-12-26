@@ -450,6 +450,55 @@ final class ScreenshotCaptureTests: XCTestCase {
         capture(soleWindow(of: app), named: "onboarding-welcome")
     }
 
+    /// Closing the walkthrough on a first run has to land in the library and stay
+    /// there. The library window once kept its first-run content, so it closed itself
+    /// and reopened the walkthrough every time.
+    ///
+    /// The one launch here that leaves the completed flag out of its arguments. The
+    /// argument domain outranks what the app writes, so with the flag passed as "NO"
+    /// the walkthrough could never finish. The saved flag is cleared instead, and put
+    /// back afterward for anyone running this on a Mac that uses Cheerio.
+    func testFirstRunEndsInLibrary() throws {
+        let wasCompleted = Self.savedOnboardingCompleted()
+        addTeardownBlock { Self.saveOnboardingCompleted(wasCompleted) }
+        Self.saveOnboardingCompleted(false)
+
+        let app = launch(
+            home: try freshHome(),
+            arguments: ["-SUEnableAutomaticChecks", "NO", "-SUAutomaticallyUpdate", "NO"]
+        )
+        let getStarted = app.buttons["Get Started"]
+        XCTAssertTrue(getStarted.waitForExistence(timeout: Self.windowTimeout), "The walkthrough never appeared.")
+        XCTAssertTrue(app.windows["Cheerio"].waitForNonExistence(timeout: Self.windowTimeout))
+        // Clicking through one step also makes the walkthrough the key window,
+        // which is what the close shortcut acts on.
+        getStarted.click()
+        let skip = app.buttons["Skip for now"]
+        XCTAssertTrue(skip.waitForExistence(timeout: Self.windowTimeout))
+        app.typeKey("w", modifierFlags: .command)
+
+        let library = app.staticTexts["Your meeting notes"]
+        XCTAssertTrue(library.waitForExistence(timeout: Self.windowTimeout), "The library never replaced the walkthrough.")
+        // Long enough for a second handoff to show itself.
+        Thread.sleep(forTimeInterval: Self.settle)
+        XCTAssertTrue(library.exists, "The library closed again.")
+        XCTAssertFalse(getStarted.exists || skip.exists, "The walkthrough came back.")
+        XCTAssertEqual(app.windows.count, 1)
+    }
+
+    private nonisolated static let preferencesDomain = "co.obvios.cheerio.mac"
+    private nonisolated static let onboardingCompletedKey = "onboardingHasCompleted"
+
+    private nonisolated static func savedOnboardingCompleted() -> Bool {
+        CFPreferencesGetAppBooleanValue(onboardingCompletedKey as CFString, preferencesDomain as CFString, nil)
+    }
+
+    private nonisolated static func saveOnboardingCompleted(_ completed: Bool) {
+        let value: NSNumber? = completed ? NSNumber(value: true) : nil
+        CFPreferencesSetAppValue(onboardingCompletedKey as CFString, value, preferencesDomain as CFString)
+        CFPreferencesAppSynchronize(preferencesDomain as CFString)
+    }
+
     /// Exercise the real navigation buttons without ever requesting access.
     func testOnboardingPermissions() throws {
         let window = try permissionWindow(showGuidance: false)
