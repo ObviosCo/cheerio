@@ -612,6 +612,8 @@ final class MeetingSyncController {
             try requireIdle()
             do {
                 if model == nil { model = try await voiceModel() }
+                // Loading the model takes a moment, and recording may have started.
+                try requireIdle()
                 let pcm = try await client.downloadVoice(voice.id)
                 guard let print = try await model?.voiceprint(ofSample: pcm) else { throw SyncError.voice }
                 try requireIdle()
@@ -635,6 +637,8 @@ final class MeetingSyncController {
     /// Follows changes to the voices this device uses, and replaces recordings that an
     /// earlier version downloaded. The cleanup that follows deletes those.
     private func updateDownloads(from voices: [TeamVoice]) async throws {
+        // Labeling a meeting may be reading these files.
+        try requireIdle()
         let voices = Dictionary(voices.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var model: VoiceprintNaming?
         for speaker in try speakers() where speaker.hasSample {
@@ -649,15 +653,19 @@ final class MeetingSyncController {
                 try requireIdle()
             }
             // Making one takes a moment, and Participants can remove the voice meanwhile.
-            guard let latest, latest != TeamSample.voiceprint(at: file), speaker.modelContext != nil, speaker.audioPath == old
+            guard let latest, latest != TeamSample.voiceprint(at: file), speaker.modelContext != nil, speaker.hasSample,
+                speaker.audioPath == old
             else { continue }
+            let new = TeamSample.path(id)
             do {
-                try TeamSample.save(latest, to: AudioStorage.url(forRelativePath: TeamSample.path(id)))
-                speaker.audioPath = TeamSample.path(id)
+                try TeamSample.save(latest, to: AudioStorage.url(forRelativePath: new))
+                speaker.audioPath = new
                 try context.save()
             } catch {
-                // Try again at the next refresh. Withdrawn voices must still be removed in this one.
+                // Try again at the next refresh. Withdrawn voices must still be removed in this
+                // one, and that would delete the recording if its voiceprint stayed here.
                 speaker.audioPath = old
+                if new != old { try? AudioStorage.removeFile(atRelativePath: new) }
             }
         }
     }

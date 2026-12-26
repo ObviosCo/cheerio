@@ -177,7 +177,7 @@ under Participants. The app never offers a sample cut from a meeting, or one sav
 before it recorded where samples came from. You confirm consent before anything is sent.
 The voiceprint uses at most the first 60 seconds. A new take becomes this device's
 recording of you if it has none, because a later voice model needs it to make a new
-voiceprint. On an iPhone you can delete it under **People**. Otherwise the take is deleted.
+voiceprint. On an iPhone you can delete it in **Settings**, signed in or not. Otherwise the take is deleted.
 
 A guest's voice may come from a meeting excerpt. The person sharing must play
 exactly what the voiceprint is made from, then confirm that the guest agreed and nobody

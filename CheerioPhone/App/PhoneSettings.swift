@@ -1,5 +1,6 @@
 import ActivityKit
 import CheerioKit
+import SwiftData
 import SwiftUI
 
 struct PhoneSettings: View {
@@ -40,6 +41,7 @@ struct PhoneSettings: View {
                         Text(sync.enabled ? "Automatic sync is on." : "Automatic sync is off.")
                     }
                 }
+                OwnRecordingSection()
                 Section {
                     Link(destination: URL(string: "https://obviosco.github.io/cheerio/privacy.html")!) {
                         Label("Privacy policy", systemImage: "hand.raised")
@@ -55,6 +57,45 @@ struct PhoneSettings: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("Recorder", systemImage: "waveform") { capture.openRecorder() } }
             }
         }
+    }
+}
+
+/// The recording kept after you share your voice, so that a later voice model can make a
+/// new voiceprint. Deleting it never depends on the server.
+private struct OwnRecordingSection: View {
+    @Environment(CaptureSession.self) private var capture
+    @Environment(MeetingSyncController.self) private var sync
+    @Query(filter: #Predicate<EnrolledSpeaker> { $0.isMe }) private var mine: [EnrolledSpeaker]
+    @State private var confirming = false
+    @State private var warning: String?
+
+    private var recording: EnrolledSpeaker? { mine.first { $0.hasSample && !$0.isTeamSample } }
+
+    var body: some View {
+        if let recording {
+            Section {
+                Button("Delete my voice recording…", role: .destructive) { confirming = true }
+                    .disabled(!sync.idle || sync.busy)
+                if let warning { Text(warning).foregroundStyle(.red) }
+            } footer: {
+                Text("This iPhone uses it to recognize you. It never leaves this iPhone.")
+            }
+            .confirmationDialog("Delete your recording?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Delete recording", role: .destructive) { delete(recording) }
+            } message: {
+                Text("This iPhone stops recognizing you. If you share a voiceprint, your team keeps it.")
+            }
+        }
+    }
+
+    private func delete(_ recording: EnrolledSpeaker) {
+        guard sync.idle, !sync.busy else { return }
+        do {
+            try AudioStorage.removeFile(atRelativePath: recording.audioPath)
+            capture.voiceSelection.remove(recording.name)
+            recording.duration = 0
+            try capture.context.save()
+        } catch { warning = "Couldn’t delete the recording. Try again." }
     }
 }
 

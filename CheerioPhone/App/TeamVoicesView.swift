@@ -40,11 +40,8 @@ struct TeamVoicesView: View {
     @State private var consent = false
     @State private var withdraw = false
     @State private var removal: EnrolledSpeaker?
-    @State private var deletingRecording = false
 
     private var canSend: Bool { sync.idle && !sync.busy && !sync.needsSignIn }
-    /// Kept after sharing, so that a later voice model can make a new voiceprint.
-    private var ownRecording: EnrolledSpeaker? { references.first { $0.isMe && $0.hasSample && !$0.isTeamSample } }
     /// Once you share a name, your voice always carries it.
     private var sharedName: String? { sync.me.flatMap { $0.name.isEmpty ? nil : $0.name } }
     private var displayName: String { sharedName ?? name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -89,10 +86,6 @@ struct TeamVoicesView: View {
                     }
                     if sync.voices.contains(where: \.mine) {
                         Button("Stop sharing my voiceprint…", role: .destructive) { withdraw = true }.disabled(!canSend)
-                    }
-                    if ownRecording != nil {
-                        Button("Delete my recording from this iPhone…", role: .destructive) { deletingRecording = true }
-                            .disabled(!canSend)
                     }
                 }
             }
@@ -149,11 +142,6 @@ struct TeamVoicesView: View {
         } message: { _ in
             Text("Past transcripts stay as they are, and your team keeps the voiceprint.")
         }
-        .confirmationDialog("Delete your recording?", isPresented: $deletingRecording, titleVisibility: .visible) {
-            Button("Delete recording", role: .destructive) { deleteRecording() }
-        } message: {
-            Text("This iPhone stops recognizing you. If you share a voiceprint, your team keeps it.")
-        }
         .task {
             name = sync.account?.displayName ?? ""
             await refresh()
@@ -184,16 +172,6 @@ struct TeamVoicesView: View {
         } message: {
             Text("This deletes it from the server. Teammates’ devices remove their copy the next time they refresh.")
         }
-    }
-
-    private func deleteRecording() {
-        guard canSend, let ownRecording else { return }
-        do {
-            try AudioStorage.removeFile(atRelativePath: ownRecording.audioPath)
-            capture.voiceSelection.remove(ownRecording.name)
-            ownRecording.duration = 0
-            try capture.context.save()
-        } catch { warning = "Couldn’t delete the recording. Try again." }
     }
 
     private func refresh() async {
