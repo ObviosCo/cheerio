@@ -44,7 +44,9 @@ def download(url, path, last_byte=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     print(f"  {url.rsplit('/', 1)[1]}", flush=True)
     part = path.with_suffix(path.suffix + ".part")
-    command = ["curl", "-sSfL", "--retry", "3", "-o", str(part), url]
+    # The university's server answers 503 when it's busy. curl waits longer each
+    # time, about four minutes in all, which is also kinder to them.
+    command = ["curl", "-sSfL", "--retry", "8", "-o", str(part), url]
     if last_byte:
         command += ["-r", f"0-{last_byte}"]
     subprocess.run(command, check=True)

@@ -13,6 +13,9 @@ Package.resolved
 # running the same command locally leaves it in the tree.
 SourcePackages/
 
+# Python
+__pycache__/
+
 # macOS
 .DS_Store
 

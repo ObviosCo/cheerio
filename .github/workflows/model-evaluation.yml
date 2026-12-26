@@ -47,6 +47,13 @@ jobs:
           path: Cheerio/Resources/Models
           key: model-${{ hashFiles('Scripts/fetch-models.sh') }}
 
+      # Saves the university that hosts these from a download on every push.
+      - name: Cache the public meeting
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/meetings
+          key: ami-${{ hashFiles('Evaluation/Scripts/fetch-public-meetings.py') }}
+
       - name: Score the current speaker model on one public meeting
         run: |
           set -o pipefail
