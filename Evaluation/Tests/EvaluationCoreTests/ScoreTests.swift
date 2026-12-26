@@ -11,6 +11,11 @@ typealias Turn = EvaluationCase.Turn
         #expect(score[.wordErrors] == Tally(0, of: 6))
     }
 
+    @Test func decimalsMatchHowTheyAreSaid() {
+        #expect(Words.normalized("Up 2.25, not 1,500.") == Words.normalized("up two point two five not one thousand five hundred"))
+        #expect(Words.normalized("At that point 40 left") == ["at", "that", "point", "forty", "left"])
+    }
+
     @Test func countsSubstitutionsDeletionsAndInsertions() {
         #expect(WordErrors.count(reference: ["a", "b", "c", "d"], hypothesis: ["a", "x", "c", "d", "e"]) == 2)
         #expect(WordErrors.count(reference: ["a", "b"], hypothesis: []) == 2)
@@ -97,6 +102,7 @@ typealias Turn = EvaluationCase.Turn
     @Test func numbersMatchHoweverTheyAreWritten() {
         #expect(SummaryScore.numbers(in: "Forty guests, 120 chairs, one of them") == [["forty"], ["one", "hundred", "twenty"]])
         #expect(SummaryScore.numbers(in: "one hundred and twenty") == [["one", "hundred", "twenty"]])
+        #expect(SummaryScore.numbers(in: "Up 2.5 percent") == SummaryScore.numbers(in: "two point five"))
         #expect(SummaryScore.numbers(in: "two and three") == [["two"], ["three"]])
     }
 }
@@ -147,6 +153,15 @@ typealias Turn = EvaluationCase.Turn
         let decision = Decision.compare(
             current: report(old + [0.2, 0.2], failing: [0]), candidate: report([0, 0, 0.1, 0.1, 0.1, 0.2], failing: [1]))
         #expect(decision.verdict == .keep)
+    }
+
+    @Test func twoRecordingsOfOneMeetingCountOnce() {
+        func pairs(_ rate: Double) -> Report {
+            var paired = report([rate, rate, rate, rate])
+            for index in paired.cases.indices { paired.cases[index].meeting = "meeting \(index / 2)" }
+            return paired
+        }
+        #expect(Decision.compare(current: pairs(0.2), candidate: pairs(0.1)).verdict == .notEnough)
     }
 
     @Test func firstCostlyMistakeBlocksEvenWithNothingToCompareItWith() {

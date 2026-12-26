@@ -15,6 +15,11 @@ public enum Words {
             .replacingOccurrences(of: "mm-hmm", with: "mmhmm")
             // "1,500" is one number, not two.
             .replacingOccurrences(of: "(?<=[0-9]),(?=[0-9]{3})", with: "", options: .regularExpression)
+            // "2.25" is said "two point two five". The dot is marked first, so that
+            // only digits after a decimal are read out one by one.
+            .replacingOccurrences(of: "(?<=[0-9])\\.(?=[0-9])", with: "·", options: .regularExpression)
+            .replacingOccurrences(of: "(?<=·[0-9]{1,12})(?=[0-9])", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "·", with: " point ")
         return
             plain
             .split { !($0.isLetter || $0.isNumber || $0 == "'") }

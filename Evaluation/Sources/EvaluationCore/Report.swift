@@ -45,6 +45,7 @@ public struct Tally: Codable, Sendable, Equatable {
 
 public struct CaseResult: Codable, Sendable {
     public var id: String
+    public var meeting: String
     public var split: Split
     public var source: String
     public var metrics: [Metric: Tally]
@@ -55,9 +56,11 @@ public struct CaseResult: Codable, Sendable {
     public var failure: String?
 
     public init(
-        id: String, split: Split, source: String, metrics: [Metric: Tally], seconds: Double, output: String, failure: String? = nil
+        id: String, meeting: String? = nil, split: Split, source: String, metrics: [Metric: Tally], seconds: Double, output: String,
+        failure: String? = nil
     ) {
         self.id = id
+        self.meeting = meeting ?? id
         self.split = split
         self.source = source
         self.metrics = metrics
@@ -98,7 +101,7 @@ public struct Report: Codable, Sendable {
     public var markdown: String {
         var lines = [
             "### \(candidate) (\(job.rawValue))", "",
-            "\(cases.count) meetings, \(cases.count { $0.failure != nil }) failed. "
+            "\(cases.count) recordings of \(Set(cases.map(\.meeting)).count) meetings, \(cases.count { $0.failure != nil }) failed. "
                 + "\(Int(cases.map(\.seconds).reduce(0, +))) s total, \(Int(peakMemoryMB)) MB peak. \(system)", "",
             "| Measure | All | Room | Call |", "|---|---:|---:|---:|",
         ]

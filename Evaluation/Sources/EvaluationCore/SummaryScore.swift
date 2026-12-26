@@ -70,9 +70,14 @@ public enum SummaryScore {
                 current.append(word)
                 continue
             }
-            // "one hundred and twenty" is one number, but "two and three" is two.
-            let continues = ["hundred", "thousand", "million", "billion"].contains(current.last ?? "")
-            if word == "and", continues, index + 1 < words.count, numberWords.contains(words[index + 1]) { continue }
+            if !current.isEmpty, index + 1 < words.count, numberWords.contains(words[index + 1]) {
+                if word == "point" {
+                    current.append(word)
+                    continue
+                }
+                // "one hundred and twenty" is one number, but "two and three" is two.
+                if word == "and", ["hundred", "thousand", "million", "billion"].contains(current.last ?? "") { continue }
+            }
             if !current.isEmpty { found.append(current) }
             current = []
         }

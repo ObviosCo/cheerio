@@ -94,7 +94,8 @@ what the public set lacks: a sample recorded on another device and day, 2 and 6 
 similar voices, short turns, and your own names and jargon.
 
 A meeting is a folder with a `case.json`. Leave out any answers you don't have, and it
-won't be used for that job:
+won't be used for that job. If two folders are recordings of the same meeting, give both
+the same `"meeting"` name, so it counts once:
 
 ```json
 {

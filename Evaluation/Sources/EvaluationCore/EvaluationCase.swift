@@ -63,6 +63,8 @@ public struct EvaluationCase: Codable, Sendable {
     }
 
     public var id: String
+    /// Set when several cases record the same meeting, so it counts as evidence once.
+    public var meeting: String?
     public var split: Split
     /// "room" for one microphone hearing everyone, "call" for call audio.
     public var source: String

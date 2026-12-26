@@ -29,7 +29,8 @@ ANNOTATIONS = "https://groups.inf.ed.ac.uk/ami/AMICorpusAnnotations/ami_public_m
 # No group appears in both splits, so settings can't be fitted to a voice that is
 # later reported on.
 MEETINGS = {
-    "report": [("ES2004a", "ES2004d"), ("IS1009a", "IS1009d"), ("TS3003a", "TS3003d"), ("EN2002a", "EN2002d")],
+    "report": [("ES2004a", "ES2004d"), ("IS1009a", "IS1009d"), ("TS3003a", "TS3003d"), ("EN2002a", "EN2002d"),
+               ("ES2014a", "ES2014d")],
     "tune": [("ES2011a", "ES2011d"), ("IS1008a", "IS1008d"), ("TS3004a", "TS3004d")],
 }
 SAMPLE_SECONDS = 30
@@ -38,7 +39,16 @@ SAMPLE_SOURCE_SECONDS = 600
 RATE = 16000
 
 
+def outside_repository(path):
+    """Checked before every write, since a link can lead back into a repository."""
+    real = path.resolve()
+    if any((parent / ".git").exists() for parent in (real, *real.parents)):
+        sys.exit(f"{real} is inside a git repository. Choose a folder outside one.")
+    return path
+
+
 def download(url, path, last_byte=None):
+    outside_repository(path)
     if path.exists():
         return
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -161,7 +171,7 @@ def write_sample(annotations, meeting, agent, source, path):
             break
     if total < 5:
         return False
-    with wave.open(str(path), "wb") as out:
+    with wave.open(str(outside_repository(path)), "wb") as out:
         out.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
         out.writeframes(b"".join(clips))
     return True
@@ -197,7 +207,7 @@ def build(annotations, root, split, meeting, sampled):
         name = f"{meeting}.{microphone}.wav"
         download(f"{MIRROR}/{meeting}/audio/{name}", downloads / name)
         case = {
-            "id": f"{meeting}-{source}", "split": split, "source": source, "audio": f"../downloads/{name}",
+            "id": f"{meeting}-{source}", "meeting": meeting, "split": split, "source": source, "audio": f"../downloads/{name}",
             "voices": voices,
             "turns": [{"speaker": p, "start": s, "end": e} for s, e, p, _ in turns if e > s],
             "words": " ".join(text for _, text in words),
@@ -207,9 +217,9 @@ def build(annotations, root, split, meeting, sampled):
         if summary and source == "call":
             case["summary"] = summary
             case["transcript"] = "\n".join(f"[{p}] {text}" for _, _, p, text in turns)
-        folder = root / case["id"]
+        folder = outside_repository(root / case["id"])
         folder.mkdir(exist_ok=True)
-        (folder / "case.json").write_text(json.dumps(case, indent=1))
+        outside_repository(folder / "case.json").write_text(json.dumps(case, indent=1))
 
 
 def main():
@@ -218,9 +228,7 @@ def main():
     parser.add_argument("--split", choices=sorted(MEETINGS))
     parser.add_argument("--limit", type=int, help="only this many meetings from each split")
     options = parser.parse_args()
-    root = options.folder.expanduser().resolve()
-    if any((parent / ".git").exists() for parent in (root, *root.parents)):
-        sys.exit("Choose a folder outside any git repository.")
+    root = outside_repository(options.folder.expanduser().resolve())
 
     archive = root / "downloads" / "annotations.zip"
     download(ANNOTATIONS, archive)

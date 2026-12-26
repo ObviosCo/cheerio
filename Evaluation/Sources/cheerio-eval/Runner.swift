@@ -43,8 +43,8 @@ enum Runner {
             print(failure == nil ? "\(Int(elapsed)) s" : "failed")
             results.append(
                 CaseResult(
-                    id: details.id, split: details.split, source: details.source, metrics: outcome.metrics,
-                    seconds: elapsed, output: outcome.output, failure: failure))
+                    id: details.id, meeting: details.meeting, split: details.split, source: details.source,
+                    metrics: outcome.metrics, seconds: elapsed, output: outcome.output, failure: failure))
         }
         return Report(
             job: job, candidate: name, system: ProcessInfo.processInfo.operatingSystemVersionString,

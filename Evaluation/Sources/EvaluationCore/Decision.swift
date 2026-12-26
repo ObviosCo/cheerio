@@ -43,7 +43,9 @@ public struct Decision: Sendable, Equatable {
         guard Set(currentCases.map(\.id)) == Set(candidateCases.map(\.id)) else {
             return Decision(verdict: .notEnough, reasons: ["The models didn't run on the same meetings."])
         }
-        guard currentCases.count >= requiredMeetings else {
+        // Two microphones in one room are one meeting, and one piece of evidence.
+        let meetings = Dictionary(grouping: currentCases, by: \.meeting).mapValues { Set($0.map(\.id)) }
+        guard meetings.count >= requiredMeetings else {
             return Decision(verdict: .notEnough, reasons: ["At least \(requiredMeetings) report meetings are needed."])
         }
 
@@ -54,13 +56,14 @@ public struct Decision: Sendable, Equatable {
         let shared = Set(currentCases.filter { $0.failure == nil }.map(\.id))
             .intersection(candidateCases.filter { $0.failure == nil }.map(\.id))
 
-        guard shared.count >= requiredMeetings else {
-            return Decision(verdict: .notEnough, reasons: ["Both models finished only \(shared.count) of the same meetings."])
+        let finished = meetings.values.map { $0.intersection(shared) }.filter { !$0.isEmpty }
+        guard finished.count >= requiredMeetings else {
+            return Decision(verdict: .notEnough, reasons: ["Both models finished only \(finished.count) of the same meetings."])
         }
 
         let job = current.job
         var blockers: [String] = []
-        if failedAfter > failedBefore { blockers.append("It failed on \(failedAfter) meetings, against \(failedBefore) now.") }
+        if failedAfter > failedBefore { blockers.append("It failed on \(failedAfter) recordings, against \(failedBefore) now.") }
         for gate in gates(job) {
             // Measured with nothing to count is zero mistakes. Not measured is skipped.
             guard let before = current.mistakeRate(gate, ids: shared), let after = candidate.mistakeRate(gate, ids: shared) else {
@@ -77,14 +80,14 @@ public struct Decision: Sendable, Equatable {
         if after > before * (1 - requiredImprovement) || before == 0 {
             blockers.append("\(change) A switch needs at least \(Int(requiredImprovement * 100))% fewer.")
         }
-        let better = shared.count { id in
-            guard let old = current.rate(metric, ids: [id]), let new = candidate.rate(metric, ids: [id]) else { return false }
+        let better = finished.count { ids in
+            guard let old = current.rate(metric, ids: ids), let new = candidate.rate(metric, ids: ids) else { return false }
             return new < old
         }
         // Out of every report meeting, so failures can't shrink the majority it needs.
-        if better * 2 <= currentCases.count { blockers.append("It was better on only \(better) of \(currentCases.count) meetings.") }
+        if better * 2 <= meetings.count { blockers.append("It was better on only \(better) of \(meetings.count) meetings.") }
 
         guard blockers.isEmpty else { return Decision(verdict: .keep, reasons: blockers) }
-        return Decision(verdict: .switch, reasons: [change, "Better on \(better) of \(currentCases.count) meetings."])
+        return Decision(verdict: .switch, reasons: [change, "Better on \(better) of \(meetings.count) meetings."])
     }
 }
