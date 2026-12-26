@@ -6,7 +6,7 @@ Share who you are with your team, and recognize clients in everyone's meetings.
   devices ask whether that's you, then use the same name. Only you can change it.
 - Add clients and other people without an account by name. You can share their voice too,
   after you listen to the sample and confirm that they agreed.
-- Share the recording you already made for Participants instead of recording a new one.
+- To share your own voice, you can use the recording you already made for Participants.
 
 ## Changed
 

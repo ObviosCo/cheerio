@@ -3,15 +3,17 @@ import SwiftData
 
 /// A known voice, so diarization can return a name instead of "Speaker 2".
 ///
-/// The reference audio has to be kept: ``VoiceprintNaming`` makes a voiceprint from
-/// it, and a different voice model would need to make a new one.
+/// A recording made on this device has to be kept: ``VoiceprintNaming`` makes a
+/// voiceprint from it, and a different voice model would need to make a new one. Voices
+/// from the team arrive as voiceprints, without a recording.
 @Model
 public final class EnrolledSpeaker {
     public var name: String
-    /// Path to the reference recording, relative to Application Support.
+    /// Path to the reference recording or voiceprint, relative to Application Support.
     public var audioPath: String
     public var enrolledAt: Date
-    /// Length of the reference recording, for showing whether it's long enough.
+    /// Length of the reference recording, for showing whether it's long enough. Zero
+    /// means there is no voice here to recognize.
     public var duration: TimeInterval
     /// Marks your own voice. You're in every meeting you record, so this one is
     /// selected by default and kept first if the speaker cap has to drop someone.
@@ -49,7 +51,7 @@ public final class EnrolledSpeaker {
     public static let recommendedDuration: TimeInterval = 30
 
     public var hasEnoughAudio: Bool {
-        duration >= Self.recommendedDuration
+        isTeamSample || duration >= Self.recommendedDuration
     }
 
     /// The acknowledgment shown once a sample is saved. Lives here rather than

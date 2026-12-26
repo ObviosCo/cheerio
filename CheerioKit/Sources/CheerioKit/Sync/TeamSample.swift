@@ -1,24 +1,46 @@
 import AVFoundation
 import Foundation
 
-/// The wire representation contains just 16 kHz mono signed little-endian PCM.
-/// Your own sample always comes from the voice recorder. A guest's may come from
-/// a meeting, once the person sharing has heard it and confirmed the guest agreed.
+/// Someone's voice, from the team or on its way there.
+///
+/// The team only ever gets a voiceprint. It is made from a sample of 16 kHz mono
+/// signed little-endian PCM that stays on this device. Your own sample always comes
+/// from the voice recorder. A guest's may come from a meeting, once the person sharing
+/// has heard it and confirmed the guest agreed.
 public enum TeamSample {
     public static let directory = "TeamVoices/"
     public static let maximumBytes = 60 * 32_000
 
-    public static func path(_ id: UUID) -> String { directory + id.uuidString + ".caf" }
+    public static func path(_ id: UUID) -> String { directory + id.uuidString + voiceprintSuffix }
+
+    private static let voiceprintSuffix = ".voiceprint"
+    /// Earlier versions downloaded recordings.
+    private static let recordingSuffix = ".caf"
+
+    public static func isRecording(_ path: String) -> Bool { id(for: path) != nil && path.hasSuffix(recordingSuffix) }
 
     /// Only the exact spelling emitted by this client belongs to the cache.
     public static func id(for path: String) -> UUID? {
-        guard path.hasPrefix(directory), path.hasSuffix(".caf"),
-            let id = UUID(uuidString: String(path.dropFirst(directory.count).dropLast(4))),
-            path == Self.path(id)
+        guard path.hasPrefix(directory), let suffix = [voiceprintSuffix, recordingSuffix].first(where: { path.hasSuffix($0) }),
+            let id = UUID(uuidString: String(path.dropFirst(directory.count).dropLast(suffix.count))),
+            path == directory + id.uuidString + suffix
         else { return nil }
         return id
     }
 
+    /// Nil for a recording from an earlier version, or a file that can't be read.
+    public static func voiceprint(at url: URL) -> Voiceprint? {
+        guard url.path.hasSuffix(voiceprintSuffix), let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(Voiceprint.self, from: data)
+    }
+
+    public static func save(_ print: Voiceprint, to url: URL) throws {
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try JSONEncoder().encode(print).write(to: url, options: .atomic)
+    }
+
+    /// Also removes a recording once there is a voiceprint to use instead.
     public static func removeWithdrawnFiles(keeping ids: Set<UUID>) throws {
         try removeWithdrawnFiles(in: AudioStorage.url(forRelativePath: directory), keeping: ids)
     }
@@ -35,7 +57,11 @@ public enum TeamSample {
         // Never follow a link to another library or recursively remove a folder.
         guard attributes[.type] as? FileAttributeType == .typeDirectory else { throw SyncError.storage }
         for file in try manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
-            guard let id = id(for: directory + file.lastPathComponent), !ids.contains(id) else { continue }
+            guard let id = id(for: directory + file.lastPathComponent) else { continue }
+            let converted =
+                file.path.hasSuffix(recordingSuffix)
+                && manager.fileExists(atPath: folder.appending(path: id.uuidString + voiceprintSuffix).path)
+            guard !ids.contains(id) || converted else { continue }
             let type = try manager.attributesOfItem(atPath: file.path)[.type] as? FileAttributeType
             guard type == .typeRegular else { throw SyncError.storage }
             try manager.removeItem(at: file)
@@ -45,6 +71,14 @@ public enum TeamSample {
     public static func validate(_ data: Data) throws {
         guard (5 * 32_000...maximumBytes).contains(data.count), data.count.isMultiple(of: 2) else {
             throw SyncError.voice
+        }
+    }
+
+    static func samples(_ pcm: Data) -> [Float] {
+        pcm.withUnsafeBytes { bytes in
+            stride(from: 0, to: bytes.count - 1, by: 2).map {
+                Float(Int16(littleEndian: bytes.loadUnaligned(fromByteOffset: $0, as: Int16.self))) / 32_768
+            }
         }
     }
 

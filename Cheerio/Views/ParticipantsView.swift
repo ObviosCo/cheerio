@@ -136,6 +136,7 @@ struct ParticipantsView: View {
 
     private func durationLabel(for speaker: EnrolledSpeaker) -> String {
         guard speaker.hasSample else { return "No voice sample. Check for a new one in Settings → Sync → People." }
+        guard !speaker.isTeamSample else { return "Voiceprint from your team" }
         let seconds = Int(speaker.duration.rounded())
         return speaker.hasEnoughAudio
             ? "\(seconds)s sample"

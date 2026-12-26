@@ -134,7 +134,7 @@ struct ServerView: View {
             }
         } message: {
             Text(
-                "Clears sign-in, pending uploads and downloaded team voices. Local meetings, server copies and voice samples you shared remain. Withdraw a shared voice before disconnecting to stop future downloads."
+                "Clears sign-in, pending uploads and your team’s voiceprints. Local meetings, server copies and the voiceprints you shared remain. Stop sharing yours before disconnecting if you don’t want your team to have it."
             )
         }
     }

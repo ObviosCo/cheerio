@@ -159,13 +159,13 @@ struct ServerSettingsView: View {
             }
         } message: {
             Text(
-                "Stops uploads and removes credentials and downloaded team samples. Meetings stay in place. Withdraw your own shared recording first if you want to stop new downloads."
+                "Stops uploads and removes credentials and your team’s voiceprints. Meetings stay in place. Withdraw your own voiceprint first if you want to stop sharing it."
             )
         }
-        .confirmationDialog("Withdraw your voice sample?", isPresented: $confirmingWithdrawal) {
-            Button("Withdraw sample", role: .destructive) { Task { await sync.withdraw() } }
+        .confirmationDialog("Stop sharing your voiceprint?", isPresented: $confirmingWithdrawal) {
+            Button("Stop sharing it", role: .destructive) { Task { await sync.withdraw() } }
         } message: {
-            Text("This blocks new downloads. Devices that already downloaded your recording may still have a copy.")
+            Text("This deletes it from the server. Teammates’ devices remove their copy the next time they refresh.")
         }
         .alert("Record a new sample instead", isPresented: $unusableRecording) {
             Button("OK") {}
@@ -175,7 +175,7 @@ struct ServerSettingsView: View {
         .sheet(isPresented: $showingRecording) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Record your own voice").font(.headline)
-                Text("Speak alone for 5–60 seconds. You’ll confirm sharing next. This won’t replace your personal enrollment.")
+                Text("Speak alone for 5–60 seconds. You’ll confirm sharing next. The recording never leaves this Mac.")
                 VoiceEnrollmentRecorder(
                     markAsMe: true,
                     onTeamTake: { recordedName, data in
@@ -300,7 +300,7 @@ struct ServerSettingsView: View {
 
     /// Offered only for a take from the voice recorder. Any other sample of you
     /// may hold somebody else's voice.
-    private var ownRecording: EnrolledSpeaker? { speakers.first { $0.isMe && $0.hasSample && $0.isDedicatedRecording == true } }
+    private var ownRecording: EnrolledSpeaker? { speakers.first { $0.isMe && $0.hasSample && !$0.isTeamSample && $0.isDedicatedRecording == true } }
 
     /// Once you share a name, your voice always carries it.
     private var sampleName: String { sync.me.flatMap { $0.name.isEmpty ? nil : $0.name } ?? name }
@@ -309,15 +309,17 @@ struct ServerSettingsView: View {
         if sync.sharesPeople == true { SharedIdentitySection(ready: ready) }
         Section("My voice") {
             Text(
-                "Other signed-in teammates can download your actual recording and name for local speaker recognition. Withdrawal stops future downloads, but can’t erase copies on offline devices."
+                "Your team gets your name and a voiceprint: numbers that recognize you, made from your recording. It can’t be played, and the recording never leaves this Mac. If you stop sharing it, devices that are offline keep a copy until they refresh."
             )
             let enrolled = sync.voices.contains(where: \.mine)
-            if let pcm {
+            if sync.sharesVoiceprints == false {
+                Text("Sharing a voice needs a newer version of Cheerio Server. Ask whoever runs yours.")
+            } else if let pcm {
                 Text("\(sampleName) · \(pcm.count / 32_000)s")
-                Toggle("This is my voice and I agree to share this recording with my team.", isOn: $consent)
+                Toggle("This is my voice and I agree to share its voiceprint with my team.", isOn: $consent)
                     .toggleStyle(.checkbox)
                 HStack {
-                    Button(enrolled ? "Replace my shared sample" : "Share my recording") {
+                    Button(enrolled ? "Replace my voiceprint" : "Share my voiceprint") {
                         self.pcm = nil
                         consent = false
                         Task { await sync.share(name: name, pcm: pcm) }
@@ -341,13 +343,13 @@ struct ServerSettingsView: View {
                 }
             }
             if enrolled {
-                Button("Withdraw my sample…", role: .destructive) { confirmingWithdrawal = true }
+                Button("Stop sharing my voiceprint…", role: .destructive) { confirmingWithdrawal = true }
                     .disabled(!ready)
             }
         }
         Section("Teammates") {
             Text(
-                "Download individual recordings for recognition on this Mac. Remove them under Participants. Refresh to remove withdrawn samples."
+                "Choose who this Mac recognizes. Remove them under Participants. Refresh to remove voices that are no longer shared."
             )
             .font(.caption)
             ForEach(sync.voices.filter { sync.canUse($0, among: speakers) || inParticipants($0) }) { voice in
@@ -369,6 +371,6 @@ struct ServerSettingsView: View {
     }
 
     private func inParticipants(_ voice: TeamVoice) -> Bool {
-        speakers.contains { $0.hasSample && $0.audioPath == MeetingSyncController.path(voice.id) }
+        speakers.contains { MeetingSyncController.uses(voice, $0) }
     }
 }

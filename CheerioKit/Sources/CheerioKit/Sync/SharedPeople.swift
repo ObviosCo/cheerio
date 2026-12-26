@@ -198,8 +198,8 @@ extension EnrolledSpeaker {
 
 extension ServerConnection {
     /// Asks every time, because the operator can upgrade the server after sign-in.
-    public func supportsPeople() async throws -> Bool {
-        try await ServerHTTP.discover(config.resource).people == true
+    public func currentConfiguration() async throws -> ServerConfiguration {
+        try await ServerHTTP.discover(config.resource)
     }
 
     public func people() async throws -> [SharedPerson] {
@@ -243,18 +243,6 @@ extension ServerConnection {
     public func putGuest(_ id: UUID, name: String, version: Int) async throws -> SharedGuest {
         let body = try JSONEncoder().encode(NameChange(name: name, version: version))
         return try await json(dataRequest("guests/" + id.uuidString, method: "PUT", body: body))
-    }
-
-    /// Call only after the person sharing confirmed that the guest agreed.
-    public func shareVoice(of guest: SharedGuest, pcm: Data) async throws -> SharedGuest {
-        struct Enrollment: Encodable {
-            let guestAgreed = true
-            let version: Int
-            let pcm: Data
-        }
-        try TeamSample.validate(pcm)
-        let body = try JSONEncoder().encode(Enrollment(version: guest.version, pcm: pcm))
-        return try await json(dataRequest("guests/" + guest.id.uuidString + "/voice", method: "PUT", body: body))
     }
 
     public func removeVoice(of guest: SharedGuest) async throws { try await remove("guests/" + guest.id.uuidString + "/voice") }

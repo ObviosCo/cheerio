@@ -180,6 +180,7 @@ enum SpeakerLabeling {
             guard let url = try? AudioStorage.url(forRelativePath: speaker.audioPath) else {
                 return nil
             }
+            if let print = TeamSample.voiceprint(at: url) { return KnownVoice(name: speaker.name, voiceprint: print) }
             return KnownVoice(name: speaker.name, sample: url)
         }
     }
