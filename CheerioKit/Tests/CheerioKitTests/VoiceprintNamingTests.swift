@@ -56,7 +56,7 @@ import Testing
         else { return }
 
         let service = SpeakerAttributionService(modelURL: models.appending(path: "Sortformer_v2.1.mlmodelc"))
-        let naming = try VoiceprintNaming(
+        let naming = try await VoiceprintNaming(
             models: .init(
                 filterbank: models.appending(path: "VoiceprintFilterbank.mlmodelc"),
                 embedding: models.appending(path: "VoiceprintEmbedding.mlmodelc")))

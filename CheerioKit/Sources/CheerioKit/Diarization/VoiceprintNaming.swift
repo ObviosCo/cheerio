@@ -48,7 +48,8 @@ public final class VoiceprintNaming: @unchecked Sendable {
     private let manager = OfflineDiarizerManager()
     private let log = Logger(subsystem: "co.obvios.cheerio.mac", category: "VoiceprintNaming")
 
-    public init(models: Models) throws {
+    /// Async only to load the models off the caller's actor, which is usually the main one.
+    public init(models: Models) async throws {
         // The filterbank is fastest on the CPU, which is where FluidAudio puts it too.
         let filterbankUnits = MLModelConfiguration()
         filterbankUnits.computeUnits = .cpuOnly

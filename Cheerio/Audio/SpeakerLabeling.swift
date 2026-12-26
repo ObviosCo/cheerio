@@ -77,8 +77,13 @@ enum SpeakerLabeling {
             guard !turns.isEmpty else { continue }
             let people = knownVoices(for: roster)
             if !people.isEmpty {
-                let namer = try naming ?? VoiceprintNaming(models: voiceModels)
-                naming = namer
+                let namer: VoiceprintNaming
+                if let naming {
+                    namer = naming
+                } else {
+                    namer = try await VoiceprintNaming(models: voiceModels)
+                    naming = namer
+                }
                 turns = try await namer.name(turns, in: audioFile, among: people)
             }
 
