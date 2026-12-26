@@ -7,6 +7,9 @@ var (
 	ErrConflict = errors.New("meeting version conflict")
 	// ErrPersonConflict means another device changed this person or guest first.
 	ErrPersonConflict = errors.New("person version conflict")
+	// ErrVoiceprintShared stops an app without voiceprints from putting a
+	// recording back in place of one.
+	ErrVoiceprintShared = errors.New("this voice is already shared as a voiceprint; update Cheerio to change it")
 )
 
 // Actor comes from the host's verified identity.
@@ -66,7 +69,7 @@ type MeetingList struct {
 }
 
 // Person is how an account identifies itself to its team. VoiceID is set only
-// while that account also shares a voice reference.
+// while that account also shares a voice, as a recording or a voiceprint.
 type Person struct {
 	ID        string  `json:"id"`
 	Name      string  `json:"name"`
@@ -93,6 +96,22 @@ type Voice struct {
 	UpdatedAt string  `json:"updatedAt"`
 	Duration  float64 `json:"duration"`
 	Mine      bool    `json:"mine"`
+}
+
+// Voiceprint is a list of numbers that a named model made from a recording.
+// It can be compared with others from the same model, but not played back.
+// Vector holds little-endian float32 values.
+type Voiceprint struct {
+	Model  string `json:"model"`
+	Vector []byte `json:"vector"`
+}
+
+type SharedVoiceprint struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	SharedAt string `json:"sharedAt"`
+	Mine     bool   `json:"mine"`
+	Voiceprint
 }
 
 const PCMBytesPerSecond = 16000 * 2

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -279,6 +280,32 @@ func TestServer(t *testing.T) {
 		call("DELETE", path+"/me", native, "", 204)
 		if strings.Contains(call("GET", path, peer, "", 200), "Sample") {
 			t.Fatal("withdrawn identity is still listed")
+		}
+	})
+	t.Run("Voiceprint", func(t *testing.T) {
+		if !strings.Contains(call("GET", base+"api/config", "", "", 200), `"voiceprints":true`) {
+			t.Fatal("server does not advertise voiceprints")
+		}
+		peer := sign("another", c.team, c.client, "api", c.syncScope, "at+jwt")
+		recording := `{"name":"Sample","consent":true,"pcm":"` + base64.StdEncoding.EncodeToString(make([]byte, 5*store.PCMBytesPerSecond)) + `"}`
+		var voice store.Voice
+		if err := json.Unmarshal([]byte(call("PUT", base+"api/voices/me", phone, recording, 200)), &voice); err != nil {
+			t.Fatal(err)
+		}
+		vector := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0, 0, 0, 63}, 256))
+		call("PUT", base+"api/voiceprints/me", reader, `{}`, 401)
+		call("PUT", base+"api/voiceprints/me", native, `{"model":"model-1","vector":"`+vector+`","replaces":"`+voice.ID+`"}`, 200)
+		if got := call("GET", base+"api/voiceprints", peer, "", 200); !strings.Contains(got, vector) || !strings.Contains(got, voice.ID) {
+			t.Fatal("teammate cannot use the voiceprint")
+		}
+		if strings.Contains(call("GET", base+"api/voices", peer, "", 200), voice.ID) {
+			t.Fatal("converted recording is still listed")
+		}
+		call("GET", base+"api/voices/"+voice.ID, peer, "", 404)
+		call("PUT", base+"api/voices/me", phone, recording, 409)
+		call("DELETE", base+"api/voices/me", phone, "", 204)
+		if strings.Contains(call("GET", base+"api/voiceprints", peer, "", 200), vector) {
+			t.Fatal("withdrawn voiceprint is still listed")
 		}
 	})
 	t.Run("PhoneTeamVoice", func(t *testing.T) {

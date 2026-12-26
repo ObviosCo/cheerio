@@ -178,6 +178,8 @@ func routes(c config, provider *oidc.Provider, repo api.Repository) (http.Handle
 		"authorizationEndpoint": endpoint.AuthURL, "tokenEndpoint": endpoint.TokenURL,
 		// Apps offer identity sharing only to servers that advertise it.
 		"people": true,
+		// Apps that see this share voiceprints and stop uploading recordings.
+		"voiceprints": true,
 	}
 	if c.iphoneClient != "" {
 		nativeConfig["iphoneClientId"] = c.iphoneClient

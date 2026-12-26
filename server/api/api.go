@@ -22,6 +22,9 @@ type Repository interface {
 	GetVoice(context.Context, store.Actor, string) ([]byte, error)
 	PutVoice(context.Context, store.Actor, string, []byte, *int64) (store.Voice, error)
 	DeleteVoice(context.Context, store.Actor) error
+	ListVoiceprints(context.Context, store.Actor) ([]store.SharedVoiceprint, error)
+	PutVoiceprint(context.Context, store.Actor, store.Voiceprint, int64) (store.SharedVoiceprint, error)
+	ReplaceVoice(context.Context, store.Actor, string, store.Voiceprint) (store.SharedVoiceprint, error)
 	ListPeople(context.Context, store.Actor) ([]store.Person, error)
 	GetPerson(context.Context, store.Actor) (store.Person, error)
 	PutPerson(context.Context, store.Actor, string, int64) (store.Person, error)
@@ -29,6 +32,8 @@ type Repository interface {
 	ListGuests(context.Context, store.Actor) ([]store.Guest, error)
 	PutGuest(context.Context, store.Actor, string, string, int64) (store.Guest, error)
 	PutGuestVoice(context.Context, store.Actor, string, int64, []byte, *string) (store.Guest, error)
+	PutGuestVoiceprint(context.Context, store.Actor, string, int64, store.Voiceprint, *string) (store.Guest, error)
+	ConvertGuestVoice(context.Context, store.Actor, string, string, store.Voiceprint) (store.Guest, error)
 	DeleteGuestVoice(context.Context, store.Actor, string) error
 	DeleteGuest(context.Context, store.Actor, string) error
 	ClaimGuest(context.Context, store.Actor, string, int64) error
@@ -133,6 +138,7 @@ func (a *API) Routes(mux *http.ServeMux, base string, protect func(http.Handler)
 	route("DELETE", "guests/{id}", a.deleteGuest)
 	route("PUT", "guests/{id}/voice", a.putGuestVoice)
 	route("DELETE", "guests/{id}/voice", a.deleteGuestVoice)
+	route("PUT", "guests/{id}/voiceprint", a.putGuestVoiceprint)
 	route("POST", "guests/{id}/claim", a.claimGuest)
 	route("GET", "voices", func(w http.ResponseWriter, r *http.Request, who store.Actor) error {
 		voices, err := a.store.ListVoices(r.Context(), who)
@@ -144,6 +150,8 @@ func (a *API) Routes(mux *http.ServeMux, base string, protect func(http.Handler)
 		}
 		return err
 	})
+	route("GET", "voiceprints", a.listVoiceprints)
+	route("PUT", "voiceprints/me", a.putVoiceprint)
 	route("GET", "voices/{id}", a.getVoice)
 	route("PUT", "voices/me", a.putVoice)
 	route("DELETE", "voices/me", func(w http.ResponseWriter, r *http.Request, who store.Actor) error {
@@ -306,6 +314,8 @@ func (a *API) public(ctx context.Context, err error) (int, error) {
 		return http.StatusConflict, store.ErrConflict
 	case errors.Is(err, store.ErrPersonConflict):
 		return http.StatusConflict, store.ErrPersonConflict
+	case errors.Is(err, store.ErrVoiceprintShared):
+		return http.StatusConflict, store.ErrVoiceprintShared
 	default:
 		// PostgreSQL error detail can contain values from the user's export.
 		a.log.ErrorContext(ctx, "cheerio storage operation failed")
