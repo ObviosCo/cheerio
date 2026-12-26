@@ -54,6 +54,24 @@ jobs:
           path: ${{ runner.temp }}/meetings
           key: ami-${{ hashFiles('Evaluation/Scripts/fetch-public-meetings.py') }}
 
+      # So a Mac without Xcode can run comparisons. See docs/MODEL-SELECTION.md.
+      # A tar keeps the tool executable, which an artifact's zip does not.
+      - name: Build the tool
+        run: |
+          swift build -c release --package-path Evaluation
+          cd "$(swift build -c release --package-path Evaluation --show-bin-path)"
+          otool -L cheerio-eval
+          shopt -s nullglob
+          tar -czf "$RUNNER_TEMP/cheerio-eval.tar.gz" cheerio-eval *.bundle
+
+      - name: Upload the tool
+        uses: actions/upload-artifact@v7
+        with:
+          name: cheerio-eval
+          path: ${{ runner.temp }}/cheerio-eval.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Score the current speaker model on one public meeting
         run: |
           set -o pipefail

@@ -130,6 +130,15 @@ $eval compare ~/Cheerio-Evaluation/results/transcription-apple-speech-report.jso
   ~/Cheerio-Evaluation/results/transcription-parakeet-ultra-report.json
 ```
 
+Without Xcode, use the copy that the "Model evaluation" workflow builds. It is kept for 14
+days. Fetch the speaker model with `./Scripts/fetch-models.sh`, then:
+
+```sh
+gh run download RUN_ID --repo ObviosCo/cheerio --name cheerio-eval --dir ~/cheerio-eval
+tar -xzf ~/cheerio-eval/cheerio-eval.tar.gz -C ~/cheerio-eval
+eval=~/cheerio-eval/cheerio-eval
+```
+
 `run` without `--candidate` measures the current model. Use `--split tune` while choosing
 settings. Measure on a real Mac: CI's machines are virtual, so CI only checks that the
 tool works.
