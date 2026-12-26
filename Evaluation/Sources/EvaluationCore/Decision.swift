@@ -38,6 +38,11 @@ public struct Decision: Sendable, Equatable {
         guard current.job == candidate.job else {
             return Decision(verdict: .notEnough, reasons: ["The reports are for different jobs."])
         }
+        guard current.system == candidate.system else {
+            return Decision(
+                verdict: .notEnough,
+                reasons: ["The models ran on different OS versions (\(current.system), \(candidate.system)). Run both again on one."])
+        }
         let currentCases = current.cases.filter { $0.split == .report }
         let candidateCases = candidate.cases.filter { $0.split == .report }
         guard Set(currentCases.map(\.id)) == Set(candidateCases.map(\.id)) else {
@@ -51,8 +56,8 @@ public struct Decision: Sendable, Equatable {
 
         // Accuracy is only compared where both have an answer. A candidate can't gain
         // from that by failing on the hard meetings, because failing more blocks it.
-        let failedBefore = currentCases.count { $0.failure != nil }
-        let failedAfter = candidateCases.count { $0.failure != nil }
+        let failedBefore = currentCases.filter { $0.failure != nil }
+        let failedAfter = candidateCases.filter { $0.failure != nil }
         let shared = Set(currentCases.filter { $0.failure == nil }.map(\.id))
             .intersection(candidateCases.filter { $0.failure == nil }.map(\.id))
 
@@ -63,7 +68,13 @@ public struct Decision: Sendable, Equatable {
 
         let job = current.job
         var blockers: [String] = []
-        if failedAfter > failedBefore { blockers.append("It failed on \(failedAfter) recordings, against \(failedBefore) now.") }
+        let meetingsBefore = Set(failedBefore.map(\.meeting)).count
+        let meetingsAfter = Set(failedAfter.map(\.meeting)).count
+        if meetingsAfter > meetingsBefore {
+            blockers.append("It failed on \(meetingsAfter) meetings, against \(meetingsBefore) now.")
+        } else if failedAfter.count > failedBefore.count {
+            blockers.append("It failed on \(failedAfter.count) recordings, against \(failedBefore.count) now.")
+        }
         for gate in gates(job) {
             // Measured with nothing to count is zero mistakes. Not measured is skipped.
             guard let before = current.mistakeRate(gate, ids: shared), let after = candidate.mistakeRate(gate, ids: shared) else {

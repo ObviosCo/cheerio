@@ -155,6 +155,22 @@ typealias Turn = EvaluationCase.Turn
         #expect(decision.verdict == .keep)
     }
 
+    @Test func failingOnMoreMeetingsBlocksEvenWithAsManyFailedRecordings() {
+        func pairs(_ rate: Double, failing: Set<Int>) -> Report {
+            var paired = report([Double](repeating: rate, count: 12), failing: failing)
+            for index in paired.cases.indices { paired.cases[index].meeting = "meeting \(index / 2)" }
+            return paired
+        }
+        #expect(Decision.compare(current: pairs(0.2, failing: [0, 1]), candidate: pairs(0.1, failing: [0, 1])).verdict == .switch)
+        #expect(Decision.compare(current: pairs(0.2, failing: [0, 1]), candidate: pairs(0.1, failing: [0, 2])).verdict == .keep)
+    }
+
+    @Test func differentOSVersionsDecideNothing() {
+        var updated = report([0.1, 0.1, 0.1, 0.1])
+        updated.system = "a newer OS"
+        #expect(Decision.compare(current: report([0.2, 0.2, 0.2, 0.2]), candidate: updated).verdict == .notEnough)
+    }
+
     @Test func twoRecordingsOfOneMeetingCountOnce() {
         func pairs(_ rate: Double) -> Report {
             var paired = report([rate, rate, rate, rate])

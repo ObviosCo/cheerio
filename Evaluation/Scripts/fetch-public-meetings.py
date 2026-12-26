@@ -53,7 +53,7 @@ def download(url, path, last_byte=None):
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     print(f"  {url.rsplit('/', 1)[1]}", flush=True)
-    part = path.with_suffix(path.suffix + ".part")
+    part = outside_repository(path.with_suffix(path.suffix + ".part"))
     # The university's server answers 503 when it's busy. curl waits longer each
     # time, about four minutes in all, which is also kinder to them.
     command = ["curl", "-sSfL", "--retry", "8", "-o", str(part), url]
