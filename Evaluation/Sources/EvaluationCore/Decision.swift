@@ -54,11 +54,18 @@ public struct Decision: Sendable, Equatable {
         let shared = Set(currentCases.filter { $0.failure == nil }.map(\.id))
             .intersection(candidateCases.filter { $0.failure == nil }.map(\.id))
 
+        guard shared.count >= requiredMeetings else {
+            return Decision(verdict: .notEnough, reasons: ["Both models finished only \(shared.count) of the same meetings."])
+        }
+
         let job = current.job
         var blockers: [String] = []
         if failedAfter > failedBefore { blockers.append("It failed on \(failedAfter) meetings, against \(failedBefore) now.") }
         for gate in gates(job) {
-            guard let before = current.rate(gate, ids: shared), let after = candidate.rate(gate, ids: shared) else { continue }
+            // Measured with nothing to count is zero mistakes. Not measured is skipped.
+            guard let before = current.mistakeRate(gate, ids: shared), let after = candidate.mistakeRate(gate, ids: shared) else {
+                continue
+            }
             if after > before { blockers.append("\(gate.title) got worse: \(percent(before)) to \(percent(after)).") }
         }
 
@@ -74,9 +81,10 @@ public struct Decision: Sendable, Equatable {
             guard let old = current.rate(metric, ids: [id]), let new = candidate.rate(metric, ids: [id]) else { return false }
             return new < old
         }
-        if better * 2 <= shared.count { blockers.append("It was better on only \(better) of \(shared.count) meetings.") }
+        // Out of every report meeting, so failures can't shrink the majority it needs.
+        if better * 2 <= currentCases.count { blockers.append("It was better on only \(better) of \(currentCases.count) meetings.") }
 
         guard blockers.isEmpty else { return Decision(verdict: .keep, reasons: blockers) }
-        return Decision(verdict: .switch, reasons: [change, "Better on \(better) of \(shared.count) meetings."])
+        return Decision(verdict: .switch, reasons: [change, "Better on \(better) of \(currentCases.count) meetings."])
     }
 }

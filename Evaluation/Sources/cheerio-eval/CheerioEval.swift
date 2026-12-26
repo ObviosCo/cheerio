@@ -24,15 +24,21 @@ struct Options: Sendable {
 
     /// Meetings and results hold what people said, and this repository is public.
     func privateFolder(_ name: String) throws -> URL {
-        let folder = URL(fileURLWithPath: try required(name)).resolvingSymlinksInPath()
-        var parent = folder
+        try Self.outsideRepository(URL(fileURLWithPath: try required(name)))
+    }
+
+    /// The real location of `url`, once it's known not to be in a git repository.
+    /// Checked for every file opened, since a link can lead back into one.
+    static func outsideRepository(_ url: URL) throws -> URL {
+        let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
+        var parent = resolved
         while parent.path != "/" {
             if FileManager.default.fileExists(atPath: parent.appending(path: ".git").path) {
-                throw UsageError.insideRepository(folder.path)
+                throw UsageError.insideRepository(resolved.path)
             }
             parent.deleteLastPathComponent()
         }
-        return folder
+        return resolved
     }
 
     var sortformer: URL {
@@ -47,6 +53,7 @@ enum UsageError: Error, CustomStringConvertible {
     case unknownSplit(String)
     case insideRepository(String)
     case noCases(String)
+    case meetingsFailed(Int, Int)
 
     var description: String {
         switch self {
@@ -57,6 +64,7 @@ enum UsageError: Error, CustomStringConvertible {
         case .unknownSplit(let name): "\(name) isn't a split. Use tune or report."
         case .insideRepository(let path): "\(path) is inside a git repository. Meetings and results must stay outside one."
         case .noCases(let path): "No meeting in \(path) has answers for this job and split."
+        case .meetingsFailed(let failed, let total): "The model failed on \(failed) of \(total) meetings. The report has the reasons."
         }
     }
 }
@@ -125,12 +133,15 @@ struct CheerioEval {
         let file = out.appending(path: "\(job.rawValue)-\(candidate)-\(split.rawValue).json")
         try encoder.encode(report).write(to: file, options: .atomic)
         print("\n\(report.markdown)\n\nSaved to \(file.path)")
+        // The report is still useful, but a script or CI must not read this as success.
+        let failed = report.cases.count { $0.failure != nil }
+        if failed > 0 { throw UsageError.meetingsFailed(failed, report.cases.count) }
     }
 
     private static func reports(_ options: Options) throws -> (Report, Report) {
         guard options.files.count == 2 else { throw UsageError.missing("Two report files are needed. One") }
         let loaded = try options.files.map {
-            try JSONDecoder().decode(Report.self, from: Data(contentsOf: URL(fileURLWithPath: $0)))
+            try JSONDecoder().decode(Report.self, from: Data(contentsOf: Options.outsideRepository(URL(fileURLWithPath: $0))))
         }
         return (loaded[0], loaded[1])
     }

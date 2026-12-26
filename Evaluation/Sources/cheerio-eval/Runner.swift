@@ -6,7 +6,7 @@ struct LoadedCase {
     let folder: URL
     let details: EvaluationCase
 
-    var audio: URL { folder.appending(path: details.audio) }
+    func file(_ path: String) throws -> URL { try Options.outsideRepository(folder.appending(path: path)) }
 
     /// Every folder directly inside `root` that has a `case.json`.
     static func all(in root: URL) throws -> [LoadedCase] {
@@ -15,7 +15,8 @@ struct LoadedCase {
             .compactMap { folder in
                 let file = folder.appending(path: "case.json")
                 guard FileManager.default.fileExists(atPath: file.path) else { return nil }
-                return LoadedCase(folder: folder, details: try JSONDecoder().decode(EvaluationCase.self, from: Data(contentsOf: file)))
+                let data = try Data(contentsOf: Options.outsideRepository(file))
+                return LoadedCase(folder: folder, details: try JSONDecoder().decode(EvaluationCase.self, from: data))
             }
     }
 }
@@ -59,7 +60,7 @@ enum Runner {
             guard let make = Candidates.transcription[name] else { throw UsageError.unknownCandidate(name, job) }
             let model = try await make(options)
             return { item in
-                let text = try await model.transcribe(item.audio)
+                let text = try await model.transcribe(item.file(item.details.audio))
                 return (
                     TranscriptionScore.score(
                         reference: item.details.words ?? "", terms: item.details.terms ?? [], hypothesis: text), text
@@ -69,10 +70,10 @@ enum Runner {
             guard let make = Candidates.speakers[name] else { throw UsageError.unknownCandidate(name, job) }
             let model = try await make(options)
             return { item in
-                let voices = (item.details.voices ?? []).map {
-                    KnownVoice(name: $0.name, sample: item.folder.appending(path: $0.sample))
+                let voices = try (item.details.voices ?? []).map {
+                    KnownVoice(name: $0.name, sample: try item.file($0.sample))
                 }
-                let turns = try await model.turns(in: item.audio, voices: voices).map {
+                let turns = try await model.turns(in: item.file(item.details.audio), voices: voices).map {
                     EvaluationCase.Turn(speaker: $0.label, start: $0.startTime, end: $0.endTime)
                 }
                 let lines = turns.map { String(format: "%.2f\t%.2f\t", $0.start, $0.end) + $0.speaker }

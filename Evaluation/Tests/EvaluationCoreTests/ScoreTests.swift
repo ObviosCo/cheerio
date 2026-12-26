@@ -1,5 +1,6 @@
-import EvaluationCore
 import Testing
+
+@testable import EvaluationCore
 
 typealias Turn = EvaluationCase.Turn
 
@@ -82,19 +83,35 @@ typealias Turn = EvaluationCase.Turn
         #expect(score[.wrongOwner] == Tally(1, of: 1))
         #expect(score[.inventedNumbers] == Tally(1, of: 1))
     }
+
+    @Test func correctCopyDoesNotHideAConflictingOwner() {
+        let output = SummaryOutput(
+            text: "", items: [],
+            actions: [
+                .init(text: "Send Dana the pricing sheet", owner: "Ana"), .init(text: "Send Dana the pricing sheet", owner: "Ben"),
+                .init(text: "Book the venue", owner: "Ben"),
+            ])
+        #expect(SummaryScore.score(reference: reference, transcript: "", output: output)[.wrongOwner] == Tally(1, of: 3))
+    }
+
+    @Test func numbersMatchHoweverTheyAreWritten() {
+        #expect(SummaryScore.numbers(in: "Forty guests, 120 chairs, one of them") == [["forty"], ["one", "hundred", "twenty"]])
+        #expect(SummaryScore.numbers(in: "one hundred and twenty") == [["one", "hundred", "twenty"]])
+        #expect(SummaryScore.numbers(in: "two and three") == [["two"], ["three"]])
+    }
 }
 
 @Suite struct DecisionTests {
     private func report(
-        _ rates: [Double], wrong: Double = 0, split: Split = .report, failing: Int = 0
+        _ rates: [Double], wrong: Double = 0, of total: Double = 100, split: Split = .report, failing: Set<Int> = []
     ) -> Report {
         Report(
             job: .speakers, candidate: "model", system: "test", peakMemoryMB: 0,
             cases: rates.enumerated().map { index, rate in
                 CaseResult(
                     id: "m\(index)", split: split, source: "room",
-                    metrics: [.notRightName: Tally(rate * 100, of: 100), .wrongName: Tally(wrong, of: 100)],
-                    seconds: 1, output: "", failure: index < failing ? "stopped" : nil)
+                    metrics: [.notRightName: Tally(rate * 100, of: 100), .wrongName: Tally(wrong, of: total)],
+                    seconds: 1, output: "", failure: failing.contains(index) ? "stopped" : nil)
             })
     }
 
@@ -117,7 +134,24 @@ typealias Turn = EvaluationCase.Turn
 
     @Test func failingMoreOftenKeepsTheCurrentModel() {
         let decision = Decision.compare(
-            current: report([0.2, 0.2, 0.2, 0.2]), candidate: report([0.1, 0.1, 0.1, 0.1], failing: 1))
+            current: report([0.2, 0.2, 0.2, 0.2, 0.2]), candidate: report([0.1, 0.1, 0.1, 0.1, 0.1], failing: [0]))
+        #expect(decision.verdict == .keep)
+    }
+
+    @Test func failuresNeitherCountAsEvidenceNorShrinkTheMajority() {
+        let old = [0.2, 0.2, 0.2, 0.2]
+        #expect(
+            Decision.compare(current: report(old, failing: [0]), candidate: report([0.1, 0.1, 0.1, 0.1], failing: [0])).verdict
+                == .notEnough)
+        // Better on three of the four both finished, which is only three of six.
+        let decision = Decision.compare(
+            current: report(old + [0.2, 0.2], failing: [0]), candidate: report([0, 0, 0.1, 0.1, 0.1, 0.2], failing: [1]))
+        #expect(decision.verdict == .keep)
+    }
+
+    @Test func firstCostlyMistakeBlocksEvenWithNothingToCompareItWith() {
+        let old = [0.2, 0.2, 0.2, 0.2]
+        let decision = Decision.compare(current: report(old, wrong: 0, of: 0), candidate: report([0.1, 0.1, 0.1, 0.1], wrong: 1))
         #expect(decision.verdict == .keep)
     }
 

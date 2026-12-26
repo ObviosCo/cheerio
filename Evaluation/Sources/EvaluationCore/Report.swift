@@ -88,6 +88,13 @@ public struct Report: Codable, Sendable {
         return Tally(tallies.map(\.amount).reduce(0, +), of: tallies.map(\.total).reduce(0, +)).rate
     }
 
+    /// ``rate(_:ids:)``, except that a measured metric with nothing to count, such as
+    /// a summary without any numbers in it, is zero mistakes instead of no answer.
+    func mistakeRate(_ metric: Metric, ids: Set<String>) -> Double? {
+        guard cases.contains(where: { ids.contains($0.id) && $0.metrics[metric] != nil }) else { return nil }
+        return rate(metric, ids: ids) ?? 0
+    }
+
     public var markdown: String {
         var lines = [
             "### \(candidate) (\(job.rawValue))", "",

@@ -191,6 +191,8 @@ def build(annotations, root, split, meeting, sampled):
         voices.append({"name": person, "sample": f"../voices/{sampled}/{person}.wav"})
 
     turns = sorted((s, e, people[agent][0], text) for agent in people for s, e, text in annotations.turns(meeting, agent))
+    # In the order they were said, so a "yeah" in the middle of someone's turn stays there.
+    words = sorted((s, text) for agent in people for s, _, text in annotations.words(meeting, agent))
     for source, microphone in (("room", "Array1-01"), ("call", "Mix-Headset")):
         name = f"{meeting}.{microphone}.wav"
         download(f"{MIRROR}/{meeting}/audio/{name}", downloads / name)
@@ -198,7 +200,7 @@ def build(annotations, root, split, meeting, sampled):
             "id": f"{meeting}-{source}", "split": split, "source": source, "audio": f"../downloads/{name}",
             "voices": voices,
             "turns": [{"speaker": p, "start": s, "end": e} for s, e, p, _ in turns if e > s],
-            "words": " ".join(text for *_, text in turns),
+            "words": " ".join(text for _, text in words),
         }
         summary = annotations.summary(meeting)
         # Summaries start from the checked transcript, which is the same for both microphones.

@@ -42,7 +42,8 @@ every candidate has to beat. When a model changes, update this table in the same
 A candidate replaces the current model when all of these hold:
 
 - It makes at least 10% fewer of the job's main mistake.
-- It is better on more than half of the meetings, not just one long one.
+- It is better on more than half of the meetings, not just one long one, and both models
+  finished at least four of the same ones.
 - None of the job's costly mistakes got more common.
 - It doesn't fail on more meetings.
 

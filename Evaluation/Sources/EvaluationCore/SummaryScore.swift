@@ -31,24 +31,53 @@ public enum SummaryScore {
 
         var attributed = 0
         var misattributed = 0
-        for action in reference.actions {
+        // Judged per produced action, so a correct copy can't hide a second one that
+        // gives the same job to someone else.
+        for action in output.actions {
             guard let owner = action.owner else { continue }
             let words = contentWords(action.text)
-            let found = output.actions.filter { $0.owner != nil && matches(words, contentWords($0.text)) }
-            guard !found.isEmpty else { continue }
+            let owners = reference.actions.filter { $0.owner != nil && matches(contentWords($0.text), words) }.compactMap(\.owner)
+            guard !owners.isEmpty else { continue }
             attributed += 1
-            if !found.contains(where: { $0.owner == owner }) { misattributed += 1 }
+            if !owners.contains(owner) { misattributed += 1 }
         }
 
-        let said = Set(Words.normalized(transcript))
-        let numbers = output.text.split { !$0.isNumber }.map(String.init)
-        let invented = numbers.count { !Set(Words.normalized($0)).isSubset(of: said) }
+        let said = Set(numbers(in: transcript))
+        let written = numbers(in: output.text)
+        let invented = written.count { !said.contains($0) }
 
         return [
             .missedItems: Tally(Double(missed), of: Double(wanted.count)),
             .wrongOwner: Tally(Double(misattributed), of: Double(attributed)),
-            .inventedNumbers: Tally(Double(invented), of: Double(numbers.count)),
+            .inventedNumbers: Tally(Double(invented), of: Double(written.count)),
         ]
+    }
+
+    private static let numberWords: Set<String> = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen",
+        "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty",
+        "ninety", "hundred", "thousand", "million", "billion",
+    ]
+
+    /// Every number in the text as words, whether it was written "40" or "forty". A
+    /// lone "one" is left out, because it's usually not a number ("one of them").
+    static func numbers(in text: String) -> [[String]] {
+        var found: [[String]] = []
+        var current: [String] = []
+        let words = Words.normalized(text)
+        for (index, word) in words.enumerated() {
+            if numberWords.contains(word) {
+                current.append(word)
+                continue
+            }
+            // "one hundred and twenty" is one number, but "two and three" is two.
+            let continues = ["hundred", "thousand", "million", "billion"].contains(current.last ?? "")
+            if word == "and", continues, index + 1 < words.count, numberWords.contains(words[index + 1]) { continue }
+            if !current.isEmpty { found.append(current) }
+            current = []
+        }
+        if !current.isEmpty { found.append(current) }
+        return found.filter { $0 != ["one"] }
     }
 
     /// Whether at least half of the reference's meaningful words are in one item.
