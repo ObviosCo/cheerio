@@ -52,15 +52,7 @@ struct MeetingView: View {
                         Text(issue).font(.subheadline).foregroundStyle(.secondary)
                         if capture.installed == nil { SpeechSetup() }
                     }
-                    if let id = meeting.uuid, sync.ledger.conflicts.contains(id) {
-                        Text("This meeting changed on another device. Save its version separately to compare.")
-                        Button("Save comparison copy") {
-                            Task {
-                                await sync.download(id, asCopy: true)
-                                transferMessage = sync.status
-                            }
-                        }.disabled(!sync.idle || sync.busy || sync.needsSignIn)
-                    }
+                    if let id = meeting.uuid, sync.ledger.conflicts.contains(id) { MeetingConflictView(id: id, sync: sync) }
                     Picker("Meeting", selection: $transcript) {
                         Text("Notes").tag(false)
                         Text("Transcript").tag(true)
@@ -85,6 +77,15 @@ struct MeetingView: View {
                         ShareLink(item: markdown, subject: Text(meeting.title)) {
                             Label("Share Markdown", systemImage: "square.and.arrow.up")
                         }
+                        if let id = meeting.uuid, sync.ledger.versions[id] != nil, !sync.ledger.conflicts.contains(id) {
+                            Button("Check for server changes", systemImage: "icloud.and.arrow.down") {
+                                Task {
+                                    transferMessage = "Checking…"
+                                    await sync.update(id)
+                                    transferMessage = sync.status
+                                }
+                            }.disabled(sync.busy || !sync.idle || sync.needsSignIn)
+                        }
                         if sync.account != nil {
                             Button("Server settings", systemImage: "gearshape") { server = true }
                         }
@@ -103,6 +104,7 @@ struct MeetingView: View {
                 if capture.active != nil { ReturnToRecording().padding() } else { playback }
             }
             .sheet(isPresented: $edit) { EditNote(meeting: meeting) }
+            .holdsServerChanges(to: edit || speaker != nil ? meeting.uuid : nil)
             .sheet(isPresented: $server, onDismiss: { transferMessage = nil }) {
                 NavigationStack { ServerView() }.presentationDragIndicator(.visible)
             }

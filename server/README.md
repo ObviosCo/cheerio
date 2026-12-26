@@ -346,9 +346,10 @@ package access before sharing a pull command.
   version it is based on, so a stale one fails. Public metadata lists the read
   scope only. Configure the client or the service that issues its tokens to
   request the edit scope, and ask for separate consent.
-- An edit through MCP creates a new version on the server. The apps do not pull
-  it into a local meeting. Uploading the older local copy again reports a
-  conflict and keeps both. Download a separate copy to compare.
+- An edit through MCP creates a new version on the server. The apps bring it
+  into meetings they already share and ask if the person changed the same part.
+  App versions without that keep their own copy. Uploading it reports a
+  conflict and keeps both.
 
 ## Embed or test
 

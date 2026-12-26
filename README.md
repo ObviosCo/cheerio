@@ -172,9 +172,10 @@ must use the same account and team.
   them off clears pending uploads and leaves existing server copies in place.
 - **Server history** → **Download** adds a meeting to this Mac's library. You can also
   choose **Save separate copy** to compare another device's changes without replacing
-  your work. Imported action items are follow-ups for human review. If the server has a
-  newer version, Cheerio stops the upload. Keep the local copy, download the server copy,
-  then make your edits in a separate copy if you want to upload a new meeting.
+  your work. Imported action items are follow-ups for human review.
+- Edits made on the server, by an assistant or another device, reach meetings you've
+  already synced within a few minutes while Cheerio is idle. Your own unsent edits stay. If both sides changed
+  the same part, the meeting shows both choices and replaces nothing until you pick one.
 - **People** is independent of meeting uploads and needs a server that supports shared
   identities. **Share my name** tells your team who you are. Your other devices then ask
   whether that’s you and use the same name. Only your account can change it. Cheerio

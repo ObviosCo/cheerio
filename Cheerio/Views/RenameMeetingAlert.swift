@@ -36,6 +36,7 @@ private struct RenameMeetingAlert: ViewModifier {
             .frame(width: 440)
             .defaultFocus($nameFocused, true)
         }
+        .holdsServerChanges(to: renamingMeeting?.uuid)
     }
 
     private func applyRename() {

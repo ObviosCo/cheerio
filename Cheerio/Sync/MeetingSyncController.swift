@@ -39,6 +39,17 @@ final class MeetingSyncController {
     var server: String { connection?.config.resource.deletingLastPathComponent().absoluteString ?? "" }
     var assistantURL: String { connection?.config.resource.deletingLastPathComponent().appending(path: "mcp").absoluteString ?? "" }
     var enabled: Bool { ledger.enabledSince != nil }
+    /// Meetings open in an editor. Set through `holdsServerChanges(to:)`.
+    var editing = Set<UUID>()
+    /// The iPhone has one switch for sync in both directions. The Mac's covers
+    /// uploads only.
+    private var pullsAutomatically: Bool {
+        #if os(iOS)
+            enabled
+        #else
+            true
+        #endif
+    }
     var idle: Bool { capture.state == .idle && !capture.isProcessingInBackground }
 
     #if DEBUG && targetEnvironment(simulator)
@@ -69,9 +80,11 @@ final class MeetingSyncController {
                 do { try await Task.sleep(for: .seconds(120)) } catch { return }
                 guard let self else { return }
                 await self.retry()
-                // Names change rarely. Check for them about once an hour.
+                // Names and older meetings change rarely. Check for them about once an hour.
                 tick += 1
-                if tick.isMultiple(of: 30) { await self.refreshPeople(quietly: true) }
+                let hourly = tick.isMultiple(of: 30)
+                await self.pull(everything: hourly)
+                if hourly { await self.refreshPeople(quietly: true) }
             }
         }
     }
@@ -121,6 +134,7 @@ final class MeetingSyncController {
             confirm("")
             Task {
                 await retry()
+                await pull(everything: true)
                 await refreshPeople(quietly: true)
             }
         } catch {
@@ -163,7 +177,10 @@ final class MeetingSyncController {
             pendingRotation = nil
             needsSignIn = false
             confirm("Signed in again.")
-            Task { await retry() }
+            Task {
+                await retry()
+                await pull(everything: true)
+            }
         } catch { report(error) }
     }
 
@@ -283,13 +300,14 @@ final class MeetingSyncController {
             case SyncError.identityChanged: "Account or team changed. Sign in with the original account or disconnect to switch."
             case SyncError.personChanged: "This changed on the server first. Check what’s shown now, then try again."
             case SyncError.duplicate: "This device already has that meeting. Download a separate copy to compare."
-            case SyncError.conflict: "The server has a different version. Download a separate copy to compare. Both versions are intact."
+            case SyncError.conflict: "This meeting changed here and on the server. Open it to choose a version. Both are intact."
             case SyncError.rejected: "The server rejected the upload. Review the selected item before trying again."
             case SyncError.tooLarge: "The meeting exceeds the server’s size limit. It remains on this device."
             case SyncError.voice: "Record a clear sample lasting 5–60 seconds."
             case SyncError.storage where pendingRotation != nil:
                 "Sync paused. Unlock your Keychain and retry to save the renewed sign-in. Quitting may require signing in again."
             case SyncError.storage: "Check local storage and Keychain access, then try again."
+            case SyncError.editing: "Finish editing this meeting, then try again."
             case SyncError.busy: "Wait for recording and processing to finish."
             case is URLError, SyncError.unavailable:
                 "Server unavailable. Pending uploads will retry while idle. Your library is still available."
@@ -318,20 +336,24 @@ final class MeetingSyncController {
             var rejected = 0
             for id in ids {
                 guard idle else { throw SyncError.busy }
-                let descriptor = FetchDescriptor<Meeting>(predicate: #Predicate { $0.uuid == id })
-                guard let entry = try context.fetch(descriptor).first, entry.isSyncEligible,
-                    let snapshot = entry.readOnlyExport(ownerNames: ownerNames)
-                else {
+                guard let entry = try eligible(id) else {
                     ledger.skip(id)
                     persist()
                     continue
                 }
-                // Backfill or autosave may have left an ID only in memory.
-                // Never create a remote copy until this snapshot is durable.
-                do { try context.save() } catch { throw SyncError.storage }
                 do {
-                    let version = try await client.upload(snapshot, version: ledger.versions[id] ?? 0)
-                    ledger.accepted(id, version: version)
+                    do {
+                        try await send(entry, id, client, ownerNames: ownerNames)
+                    } catch SyncError.conflict {
+                        // The server moved on. If its changes don't touch the ones
+                        // made here, take them and send the result once more.
+                        try requireIdle()
+                        let remote = try await client.meeting(id)
+                        try requireIdle()
+                        guard let entry = try eligible(id) else { throw SyncError.conflict }
+                        _ = try merge(remote, into: entry, ownerNames: ownerNames)
+                        try await send(entry, id, client, ownerNames: ownerNames)
+                    }
                     sent += 1
                 } catch SyncError.conflict {
                     ledger.conflict(id)
@@ -352,11 +374,142 @@ final class MeetingSyncController {
         }
     }
 
+    private func eligible(_ id: UUID) throws -> Meeting? {
+        let descriptor = FetchDescriptor<Meeting>(predicate: #Predicate { $0.uuid == id })
+        guard let entry = try context.fetch(descriptor).first, entry.isSyncEligible else { return nil }
+        return entry
+    }
+
+    /// Sends the meeting as it is now, over `version` or the last one agreed with
+    /// the server.
+    private func send(
+        _ entry: Meeting, _ id: UUID, _ client: ServerConnection, ownerNames: Set<String>, over version: Int? = nil
+    ) async throws {
+        guard let snapshot = entry.readOnlyExport(ownerNames: ownerNames) else { throw SyncError.storage }
+        // Backfill or autosave may have left an ID only in memory.
+        // Never create a remote copy until this snapshot is durable.
+        do { try context.save() } catch { throw SyncError.storage }
+        let saved = try await client.upload(snapshot, version: version ?? ledger.versions[id] ?? 0)
+        try ledger.accepted(id, version: saved, content: snapshot)
+        persist()
+    }
+
+    private func merge(
+        _ remote: ServerMeeting, into entry: Meeting, ownerNames: Set<String>, replacingLocal: Bool = false
+    ) throws -> Bool {
+        // An editor may have opened during the download.
+        guard !editing.contains(remote.meeting.uuid) else { throw SyncError.editing }
+        // Saving can notify observers that read the ledger, so work on a copy.
+        var next = ledger
+        let changed = try remote.merge(into: entry, ledger: &next, ownerNames: ownerNames, replacingLocal: replacingLocal)
+        ledger = next
+        persist()
+        return changed
+    }
+
+    // MARK: Changes made elsewhere
+
+    /// Brings in edits an assistant or another device made to meetings that this
+    /// device already shares with the server. Never adds a meeting or sends one.
+    func pull(everything: Bool) async {
+        guard pullsAutomatically, !ledger.versions.isEmpty else { return }
+        await perform(quietly: true) { client in
+            _ = try await pull(client, everything: everything)
+            return ""
+        }
+    }
+
+    /// The list is newest first, so its first page covers nearly every edit.
+    /// Returns how many meetings changed here.
+    private func pull(_ client: ServerConnection, everything: Bool) async throws -> Int {
+        let ownerNames = SpeakerLabeling.ownerNames(context: context)
+        var updated = 0
+        var start = 0
+        // Meetings from an earlier app need one download each to learn what the
+        // server holds. Spread them out instead of keeping sync busy.
+        var unknown = 25
+        while true {
+            try requireIdle()
+            let list = try await client.meetings(offset: start, limit: 100)
+            for row in list.meetings {
+                let id = row.uuid
+                guard let version = ledger.versions[id], !ledger.conflicts.contains(id), !editing.contains(id) else { continue }
+                let newer = row.version > version
+                guard newer || (row.version == version && ledger.fingerprint(id) == nil && unknown > 0) else { continue }
+                guard try eligible(id) != nil else { continue }
+                if !newer { unknown -= 1 }
+                try requireIdle()
+                do {
+                    let remote = try await client.meeting(id)
+                    // Recording or deleting may have started meanwhile.
+                    try requireIdle()
+                    guard let entry = try eligible(id) else { continue }
+                    if try merge(remote, into: entry, ownerNames: ownerNames) { updated += 1 }
+                } catch SyncError.conflict {
+                    ledger.conflict(id)
+                    persist()
+                } catch let error as SyncError where [.notFound, .invalidResponse, .tooLarge, .editing].contains(error) {
+                    continue
+                } catch is DecodingError {
+                    continue
+                }
+            }
+            start += list.meetings.count
+            guard everything, !list.meetings.isEmpty, start < list.total else { return updated }
+        }
+    }
+
+    /// Checks one meeting because the person asked.
+    func update(_ id: UUID) async {
+        await perform { client in
+            let remote = try await client.meeting(id)
+            try requireIdle()
+            guard let entry = try eligible(id) else { throw SyncError.notFound }
+            do {
+                let changed = try merge(remote, into: entry, ownerNames: SpeakerLabeling.ownerNames(context: context))
+                return changed ? "Updated from the server." : "No new changes on the server."
+            } catch SyncError.conflict {
+                ledger.conflict(id)
+                persist()
+                throw SyncError.conflict
+            }
+        }
+    }
+
+    /// The person chose the server's copy over their own edits.
+    func keepServerVersion(_ id: UUID) async {
+        await perform { client in
+            let remote = try await client.meeting(id)
+            try requireIdle()
+            guard let entry = try eligible(id) else { throw SyncError.notFound }
+            _ = try merge(remote, into: entry, ownerNames: SpeakerLabeling.ownerNames(context: context), replacingLocal: true)
+            return "This device now has the server’s version."
+        }
+    }
+
+    /// The person chose their own copy. Replaces only the version just read, so a
+    /// newer edit still stops with a conflict.
+    func keepLocalVersion(_ id: UUID) async {
+        await perform { client in
+            let remote = try await client.meeting(id)
+            try requireIdle()
+            guard let entry = try eligible(id) else { throw SyncError.notFound }
+            try await send(
+                entry, id, client, ownerNames: SpeakerLabeling.ownerNames(context: context), over: remote.version)
+            return "The server now has this device’s version."
+        }
+    }
+
     func refresh(_ start: Int = 0, query: String = "") async {
         await perform { client in
             page = try await client.meetings(offset: start, query: query)
             offset = start
-            return "Server history refreshed."
+            let updated = pullsAutomatically ? try await pull(client, everything: true) : 0
+            return switch updated {
+            case 0: "Server history refreshed."
+            case 1: "Server history refreshed. Updated 1 meeting on this device."
+            default: "Server history refreshed. Updated \(updated) meetings on this device."
+            }
         }
     }
 
@@ -591,7 +744,7 @@ final class MeetingSyncController {
             guard idle else { throw SyncError.busy }
             let imported = try result.meeting.importIfAbsent(in: context, asCopy: asCopy)
             if !asCopy {
-                ledger.accepted(imported, version: result.version)
+                try ledger.accepted(imported, version: result.version, content: result.meeting)
                 persist()
             }
             return asCopy ? "Added a separate server copy to your library." : "Added to your library."

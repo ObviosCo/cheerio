@@ -102,7 +102,7 @@ struct ServerView: View {
                     } footer: {
                         if automaticSync.wrappedValue {
                             Text(
-                                "Save notes, names, transcripts and follow-ups from new meetings to your private library. Audio stays on this iPhone."
+                                "Save notes, names, transcripts and follow-ups from new meetings to your private library, and bring back edits made there. Audio stays on this iPhone."
                             )
                             if !sync.ledger.pending.isEmpty {
                                 Text("Turning this off cancels pending uploads.")
