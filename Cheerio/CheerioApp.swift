@@ -264,14 +264,16 @@ struct ContentView: View {
     /// either one dismisses both for the rest of this run.
     @State private var enrollmentPromptDismissed = false
 
+    /// Observed, rather than read through ``OnboardingState/hasCompleted``: SwiftUI
+    /// keeps this view after its window closes and doesn't rerun `body` just because
+    /// the window reopens. Unobserved, the window came back from the walkthrough still
+    /// showing its first-run branch, and sent people straight back into the walkthrough.
+    @AppStorage(OnboardingState.hasCompletedKey) private var hasCompletedOnboarding = false
+
     private let notifications = NotificationService.shared
 
     var body: some View {
-        // Read right here, in `body`, to choose which branch renders — `hasCompleted`
-        // backs a plain, non-observable `UserDefaults` flag, so this is the one place
-        // in this view guaranteed to see a fresh answer; the `onAppear` below only
-        // acts on whatever `body` already decided, it doesn't re-check.
-        if OnboardingState.hasCompleted {
+        if hasCompletedOnboarding {
             library
         } else {
             // This window's `.defaultLaunchBehavior` is unconditionally `.automatic`
@@ -304,6 +306,9 @@ struct ContentView: View {
             // the app here to check it.
             Color.clear
                 .onAppear {
+                    // Reads the saved flag, not the observed copy: if this window
+                    // reopens before `body` catches up, there's nothing to hand off.
+                    guard !OnboardingState.hasCompleted else { return }
                     dismiss()
                     openWindow(id: OnboardingView.windowID)
                 }
