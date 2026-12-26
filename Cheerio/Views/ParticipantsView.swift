@@ -25,7 +25,7 @@ struct ParticipantsView: View {
                 Text("Enrolled voices")
             } footer: {
                 Text(
-                    "Save as many voices as you like. At most \(SpeakerAttributionService.maximumSpeakers) are primed for any one meeting, chosen per meeting under “Who was here” — so a voice that wasn't in the room doesn't take a slot from someone who was."
+                    "Save as many voices as you like. Cheerio looks for at most \(SpeakerAttributionService.maximumSpeakers) of them in any one meeting. Choose who was there under “Who was here” in that meeting."
                 )
                 .font(.caption)
                 // Explicit, not left to the Form's own footer style: the system's

@@ -116,7 +116,7 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      # ~93 MB from Hugging Face; the checksum manifest lives in the fetch
+      # ~108 MB from Hugging Face; the checksum manifests live in the fetch
       # script, so hashing the script keys the cache to the exact model bytes.
       - name: Cache diarization model
         uses: actions/cache@v6
@@ -146,7 +146,9 @@ jobs:
           app="$RUNNER_TEMP/iPhone/Build/Products/Debug-iphoneos/CheerioPhone.app"
           test -x "$app/CheerioPhone"
           test -x "$app/PlugIns/CheerioActivity.appex/CheerioActivity"
-          test -d "$app/Sortformer_v2.1.mlmodelc"
+          for model in Sortformer_v2.1 VoiceprintFilterbank VoiceprintEmbedding; do
+            test -d "$app/$model.mlmodelc"
+          done
           test "$(plutil -extract NSSupportsLiveActivities raw "$app/Info.plist")" = true
           test "$(plutil -extract UIBackgroundModes.0 raw "$app/Info.plist")" = audio
           test "$(plutil -extract UIDeviceFamily.0 raw "$app/Info.plist")" = 1

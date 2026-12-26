@@ -22,9 +22,9 @@ Two build warnings remain, both `Binding<Optional<Wrapped>>` captured in a `@Sen
 
 Speaker differentiation *is* verified for in-person meetings: on 2026-07-31, with Jackson and Carter both enrolled, a 51s two-person recording labelled 9/9 segments correctly — including 1–2s alternating turns — against narrated ground truth. `them.caf` measured −90 dBFS (silent) for that meeting, so all of it came from Sortformer, none from the channel split.
 
-- `CheerioKit/` — SwiftPM package: SwiftData models, `TranscriptionEngine` (actor per audio channel), `SummarizationEngine` (map-reduce over ~4k-token on-device context), `CalendarService`, `MeetingAudioRecorder` + retention policy, `SpeakerAttributionService` (diarization). Swift Testing target covers buffer copying, CAF writing, retention math, search, and overlap-based speaker labelling.
+- `CheerioKit/` — SwiftPM package: SwiftData models, `TranscriptionEngine` (actor per audio channel), `SummarizationEngine` (map-reduce over ~4k-token on-device context), `CalendarService`, `MeetingAudioRecorder` + retention policy, `SpeakerAttributionService` (diarization), `VoiceprintNaming` (names). Swift Testing target covers buffer copying, CAF writing, retention math, search, and overlap-based speaker labelling.
 - Two third-party dependencies, both pinned exactly (the convention, not an accident):
-  - **FluidAudio** (Apache-2.0), in `CheerioKit`. Wraps Sortformer on Core ML/ANE for speaker diarization, because `SpeechTranscriber` has no speaker surface at all. Sortformer resolves **at most 4 speakers**.
+  - **FluidAudio** (Apache-2.0), in `CheerioKit`. Wraps Sortformer on Core ML/ANE for speaker diarization, and the voice model that turns each separated voice into a voiceprint to name it, because `SpeechTranscriber` has no speaker surface at all. Sortformer resolves **at most 4 speakers**.
   - **Sparkle 2** (MIT), on the app target only — declared in `project.yml`, not `Package.swift`, so both SwiftPM cache keys in CI hash `project.yml` too. Automatic updates; see `Cheerio/Updates/AppUpdater.swift` and the network bullet below.
 - `Cheerio/` — macOS app target: `MicrophoneCapture` (AVAudioEngine), `SystemAudioTap` (CATap → aggregate device → IOProc), `CaptureSession` (@Observable orchestrator), `AppUpdater` (Sparkle), SwiftUI views incl. Settings.
 - `CheerioPhone/` — iPhone app target (scheme `CheerioPhone`), its Live Activity extension and UI tests. It compiles some files from `Cheerio/` directly, so a change under `Cheerio/Sync/` or `Cheerio/Audio/` can break it. See `docs/IPHONE.md`.
@@ -61,10 +61,11 @@ load-bearing: `project.yml` references the `.mlmodelc` as a folder reference, so
 generating before the model exists fails with a spec-validation error that names a
 file you've never heard of. The pre-build phase can't save you there — you can't get
 a build phase without a project. Both steps are idempotent; re-run after adding or
-removing files. The model is **CC BY 4.0** (© NVIDIA; Core ML conversion by
-FluidInference), not MIT — redistribution is fine with the attribution in
-`THIRD-PARTY-NOTICES.md`, which is bundled into the app. It's kept out of the repo
-because it's ~93 MB, not because the license requires it.
+removing files. The models are **CC BY 4.0** (Sortformer © NVIDIA, the voice model from
+pyannote and WeSpeaker; Core ML conversions by FluidInference), not MIT — redistribution
+is fine with the attribution in `THIRD-PARTY-NOTICES.md`, which is bundled into the app.
+They're kept out of the repo
+because they're ~108 MB, not because the license requires it.
 
 ## Tasks
 

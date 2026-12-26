@@ -34,7 +34,9 @@ enum SpeakerLabeling {
     /// Labels every segment it can. Throws only when it couldn't run at all —
     /// a meeting whose audio is gone, or a missing model.
     static func label(meeting: Meeting, context: ModelContext) async throws {
-        guard let modelURL = BundledModels.speakerDiarization else { throw LabelingError.modelMissing }
+        guard let modelURL = BundledModels.speakerDiarization, let voiceModels = BundledModels.voiceprint else {
+            throw LabelingError.modelMissing
+        }
         guard let relativePath = meeting.audioDirectory,
             let directory = try? AudioStorage.url(forRelativePath: relativePath),
             FileManager.default.fileExists(atPath: directory.path)
@@ -42,6 +44,8 @@ enum SpeakerLabeling {
 
         let service = SpeakerAttributionService(modelURL: modelURL)
         let enrolled = availableEnrolled(context: context)
+        // Loaded for the first channel that has a voice to look for, and shared by both.
+        var naming: VoiceprintNaming?
 
         // Each channel is diarized against its own recording: in-room voices land on
         // the mic, remote participants on the system tap.
@@ -53,9 +57,9 @@ enum SpeakerLabeling {
             guard FileManager.default.fileExists(atPath: audioFile.path) else { continue }
             foundRecordings = true
 
-            // Per channel, not once for both: each diarization run has its own cap, and
-            // your own voice isn't a candidate on the system tap — so that channel gets
-            // a full complement of remote voices rather than three.
+            // Per channel, not once for both: your own voice isn't a candidate on the
+            // system tap, so that channel gets a full complement of remote voices
+            // rather than three.
             let (roster, dropped) = meeting.participants(
                 from: enrolled,
                 channel: channel,
@@ -69,11 +73,14 @@ enum SpeakerLabeling {
                 )
             }
 
-            let turns = try await service.attribute(
-                audioFile: audioFile,
-                enrolling: enrollments(for: roster)
-            )
+            var turns = try await service.attribute(audioFile: audioFile)
             guard !turns.isEmpty else { continue }
+            let people = knownVoices(for: roster)
+            if !people.isEmpty {
+                let namer = try naming ?? VoiceprintNaming(models: voiceModels)
+                naming = namer
+                turns = try await namer.name(turns, in: audioFile, among: people)
+            }
 
             // One unnamed voice on a channel tells us nothing the channel already did,
             // and costs the "[Me] is the user" signal the summarizer depends on. Clear
@@ -140,16 +147,16 @@ enum SpeakerLabeling {
     ///
     /// Not filtered by whether the sample file survives, unlike
     /// ``availableEnrolled(context:)``: a missing recording stops that voice being
-    /// primed, but it doesn't stop the person being the owner.
+    /// recognized, but it doesn't stop the person being the owner.
     static func ownerNames(context: ModelContext) -> Set<String> {
         Set(allEnrolled(context: context).filter(\.isMe).flatMap(\.allNames))
     }
 
     /// Enrolled voices whose sample file is still on disk.
     ///
-    /// Filtering here rather than at priming time is the point: a stale enrollment used
-    /// to count toward the four-speaker cap and only get dropped afterwards, so the
-    /// diarizer ran with three usable voices while a real participant sat in `dropped`.
+    /// Filtering here rather than when comparing voices is the point: a stale enrollment
+    /// used to count toward the cap of four and only get dropped afterwards, which left
+    /// three usable voices while a real participant sat in `dropped`.
     static func availableEnrolled(context: ModelContext) -> [EnrolledSpeaker] {
         allEnrolled(context: context).filter { speaker in
             guard speaker.hasSample else { return false }
@@ -163,13 +170,12 @@ enum SpeakerLabeling {
         }
     }
 
-    /// Turns a roster into something the diarizer can be primed with.
-    static func enrollments(for speakers: [EnrolledSpeaker]) -> [SpeakerEnrollment] {
+    static func knownVoices(for speakers: [EnrolledSpeaker]) -> [KnownVoice] {
         speakers.compactMap { speaker in
             guard let url = try? AudioStorage.url(forRelativePath: speaker.audioPath) else {
                 return nil
             }
-            return SpeakerEnrollment(audioFile: url, name: speaker.name)
+            return KnownVoice(name: speaker.name, sample: url)
         }
     }
 }

@@ -28,7 +28,7 @@ Granola-style meeting notes are excellent and require shipping your meetings to 
 servers on a subscription. As of macOS 26, Apple ships nearly everything needed to do it
 locally: `SpeechAnalyzer`/`SpeechTranscriber` for transcription, the Foundation Models framework
 for summarization, and Core Audio process taps for system audio. Cheerio is that, assembled —
-plus one on-device model Apple doesn't provide, for telling speakers apart. That gets you a
+plus two small on-device models Apple doesn't provide, for telling speakers apart. That gets you a
 Granola alternative with no service to depend on and nothing to subscribe to.
 
 Your Mac can keep the whole library local. For access from another device,
@@ -56,8 +56,9 @@ authorized assistant can then look up those meetings while your Mac is offline.
   from.
 - **Tell people apart by name.** The channel split can't distinguish three people in one room,
   and `SpeechTranscriber` exposes no speaker information at all. So a Sortformer diarization
-  pass runs over the recorded audio after the meeting. Enroll a voice once and it comes back
-  named instead of "Speaker 2"; pick who was in a given meeting from a per-meeting roster; fix
+  pass runs over the recorded audio after the meeting, then each separated voice is compared
+  with the voices you enrolled. Enroll a voice once and it comes back named instead of
+  "Speaker 2". A voice that isn't a clear match stays unnamed. Pick who was in a given meeting from a per-meeting roster; fix
   any label by hand, and your correction outranks the model. Once a model-matched name looks
   right, confirm it in one action instead of retyping it line by line — a re-identification pass
   leaves confirmed lines alone, the same as hand-named ones. Rename, confirm, and save a voice
@@ -291,7 +292,7 @@ open Cheerio.xcodeproj
 Then build and run the `Cheerio` scheme.
 
 `bootstrap.sh` checks that XcodeGen is installed and that a full Xcode is selected, downloads
-the ~93 MB Sortformer diarization model (not committed to the repo), and generates the Xcode
+the ~108 MB of speaker models (not committed to the repo), and generates the Xcode
 project — in that order, which matters: `project.yml` references the model as a folder
 reference, so `xcodegen generate` fails on a fresh clone if the model isn't there yet. Every
 step is idempotent, so re-running it is cheap.
@@ -346,9 +347,9 @@ macros.
 - **First launch downloads a speech model.** macOS fetches the `SpeechTranscriber` assets for
   your locale once, per locale, when a recording starts.
 - **Enroll your voice in Settings.** Diarization returns names only for voices it has heard
-  before. Samples need **at least 30 seconds** — shorter ones measurably cause the model to
-  split one person across two speaker slots. "Mic check" arms a live level meter before you
-  commit to a take, and saving a sample confirms it by name instead of quietly resetting the form.
+  before. Record **at least 30 seconds** — a longer sample describes your voice better. "Mic
+  check" arms a live level meter before you commit to a take, and saving a sample confirms it by
+  name instead of quietly resetting the form.
 - **On a video call, headphones still give the cleanest capture.** With speakers, the far
   end lands in the retained audio and the live transcript too — but either way the processed
   transcript dedupes the mic's copy of the far end; see the known issue below. There's no
@@ -364,6 +365,7 @@ Verified against this commit on macOS 27 / Xcode 27:
 | `Cheerio` app build | succeeds (3 warnings) |
 | End-to-end capture | verified 2026-07-28 — both channels transcribe, notes generate, both CAFs write |
 | Speaker differentiation, in person | verified 2026-07-31 — 9/9 segments labelled correctly across 1–2s alternating turns |
+| Speaker names from voiceprints | measured on public meeting recordings; **not yet tried** in a real meeting or on an iPhone |
 | Live video call | **not yet verified** |
 | Speaker bleed (call on speakers) | deduped at the transcript level in post-processing; every drop/keep decision fixture-verified in `BleedDetectorTests` |
 
@@ -388,8 +390,7 @@ Known issues, roughly in priority order:
   voices get merged into existing slots; the app tells you who it left out rather than
   truncating silently.
 - **In-room vs. remote isn't modelled.** Nothing records which side of the call a participant
-  was on, so each one is primed against both channels and can burn a speaker slot on the wrong
-  one.
+  was on, so each one is looked for on both channels.
 - **Calendar is mostly read-only.** Recordings get their title and event ID from the current
   event, and a notification offers to record when a meeting starts — but "attach notes back to
   the event" isn't built.
@@ -491,4 +492,4 @@ Two things it depends on are neither MIT nor permissive in the same way:
   under the same license. Redistributing it — including inside a built app — is fine as long
   as the attribution in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) travels with it,
   which the build does for you by bundling that file into the app. The model is kept out of
-  the repo because it's ~93 MB, not because the license requires it.
+  the repo because they're ~108 MB, not because the license requires it.

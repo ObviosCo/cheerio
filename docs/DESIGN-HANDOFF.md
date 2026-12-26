@@ -231,7 +231,7 @@ Real HTML and CSS, not a mockup handed over for someone else to build. Semantic 
 
 ## 6. What we'll give you
 
-- The repo. You'll need macOS 27 and Xcode 27. After cloning, this one command does the fiddly parts — it checks your toolchain, fetches a ~93 MB model that isn't committed, and generates the Xcode project:
+- The repo. You'll need macOS 27 and Xcode 27. After cloning, this one command does the fiddly parts — it checks your toolchain, fetches ~108 MB of models that aren't committed, and generates the Xcode project:
 
   ```sh
   ./Scripts/bootstrap.sh

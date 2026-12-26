@@ -6,8 +6,8 @@ import OSLog
 
 /// One stretch of audio attributed to a single speaker.
 public struct SpeakerTurn: Sendable, Equatable {
-    /// The enrolled name if this turn matched an enrolled voice, otherwise a
-    /// generated label like "Speaker 2".
+    /// The enrolled name if this voice was recognized (see ``VoiceprintNaming``),
+    /// otherwise a generated label like "Speaker 2".
     public let label: String
     public let startTime: TimeInterval
     public let endTime: TimeInterval
@@ -16,17 +16,6 @@ public struct SpeakerTurn: Sendable, Equatable {
         self.label = label
         self.startTime = startTime
         self.endTime = endTime
-    }
-}
-
-/// A known voice to prime the diarizer with, so their turns come back named.
-public struct SpeakerEnrollment: Sendable {
-    public let audioFile: URL
-    public let name: String
-
-    public init(audioFile: URL, name: String) {
-        self.audioFile = audioFile
-        self.name = name
     }
 }
 
@@ -58,16 +47,11 @@ public actor SpeakerAttributionService {
         self.modelURL = modelURL
     }
 
-    /// Diarizes `audioFile`, priming with any known voices first so those speakers
-    /// come back under their own names instead of "Speaker 1".
-    ///
-    /// Enrolled voices consume speaker slots, and there are only
-    /// ``maximumSpeakers`` of them — enrolling four people leaves no room for a
-    /// fifth voice to be resolved separately.
-    public func attribute(
-        audioFile: URL,
-        enrolling enrollments: [SpeakerEnrollment] = []
-    ) async throws -> [SpeakerTurn] {
+    /// Separates the voices in `audioFile`, labelled "Speaker 1" and so on.
+    /// ``VoiceprintNaming`` puts names on them afterwards. Known voices don't go in
+    /// here first: that used up speaker slots, and one person's sample could take
+    /// another's, so that person was never named.
+    public func attribute(audioFile: URL) async throws -> [SpeakerTurn] {
         guard FileManager.default.fileExists(atPath: modelURL.path) else {
             throw AttributionError.modelMissing(modelURL)
         }
@@ -78,23 +62,6 @@ public actor SpeakerAttributionService {
         diarizer.initialize(models: models)
 
         let converter = AudioConverter()
-        if enrollments.count > Self.maximumSpeakers {
-            log.error(
-                "Enrolling \(enrollments.count, privacy: .public) voices but Sortformer resolves only \(Self.maximumSpeakers, privacy: .public) — later ones will collide"
-            )
-        }
-        // Priming must happen before any real audio is processed; it warms the
-        // speaker cache and then resets the timeline to frame 0.
-        for enrollment in enrollments {
-            let enrollmentSamples = try converter.resampleAudioFile(enrollment.audioFile)
-            let speaker = try diarizer.enrollSpeaker(withAudio: enrollmentSamples, named: enrollment.name)
-            if speaker == nil {
-                log.error(
-                    "No speech detected in a voice sample"
-                )
-            }
-        }
-
         // Streamed rather than materialized whole: `processComplete` needs the
         // entire channel as one [Float] up front — ~230 MB for a 60-minute side
         // (issue #7), before the model's own state. `process(samples:)` +
@@ -120,9 +87,6 @@ public actor SpeakerAttributionService {
         let timeline = diarizer.timeline
         let turns = Self.turns(from: timeline)
 
-        let named = Set(timeline.speakers.values.compactMap(\.name))
-        log.notice("Named speakers: \(named.count, privacy: .public)")
-
         log.notice("Diarized \(audioFile.lastPathComponent, privacy: .public): \(turns.count, privacy: .public) turns")
         return turns
     }
@@ -133,14 +97,10 @@ public actor SpeakerAttributionService {
     /// it into the exact same shape `attribute` returns — the regression test that
     /// compares them would otherwise be comparing apples to a hand-rolled
     /// imitation of oranges.
-    ///
-    /// The name from enrollment lives on the speaker. `DiarizerSegment.speakerLabel`
-    /// is hardcoded to "Speaker \(index)" and never carries it, so reading the
-    /// segment's label silently discards every enrolled name.
     static func turns(from timeline: DiarizerTimeline) -> [SpeakerTurn] {
         timeline.speakers.values
             .flatMap { speaker in
-                let label = speaker.name ?? "Speaker \(speaker.index)"
+                let label = "Speaker \(speaker.index + 1)"
                 return speaker.finalizedSegments.map {
                     SpeakerTurn(
                         label: label,
@@ -187,7 +147,7 @@ public enum SpeakerAttribution {
     /// numbered speaker must not be assumed to be the user, so relabelling your own
     /// mic track "Speaker 1" throws away the one thing that identifies you. This is
     /// the normal case on an all-remote call, where the mic carries only your voice
-    /// and nothing is primed for it.
+    /// and nobody has enrolled it.
     ///
     /// A single *named* speaker is kept: that's a real identification.
     public static func addsInformation(_ turns: [SpeakerTurn]) -> Bool {

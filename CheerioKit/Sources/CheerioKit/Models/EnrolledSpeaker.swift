@@ -3,9 +3,8 @@ import SwiftData
 
 /// A known voice, so diarization can return a name instead of "Speaker 2".
 ///
-/// The reference audio has to be kept: Sortformer is primed by *processing* the
-/// enrollment audio before each meeting, not by storing an embedding we could
-/// persist instead.
+/// The reference audio has to be kept: ``VoiceprintNaming`` makes a voiceprint from
+/// it, and a different voice model would need to make a new one.
 @Model
 public final class EnrolledSpeaker {
     public var name: String

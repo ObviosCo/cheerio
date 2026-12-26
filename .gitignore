@@ -16,7 +16,7 @@ SourcePackages/
 # macOS
 .DS_Store
 
-# Fetched by Scripts/fetch-models.sh, not committed (~93 MB)
+# Fetched by Scripts/fetch-models.sh, not committed (~108 MB)
 Cheerio/Resources/Models/
 
 # Local xcodebuild output (Xcode builds into build/ via -derivedDataPath;

@@ -69,34 +69,6 @@ import Testing
         #expect(SpeakerAttribution.dominantLabel(start: 0, end: 5, turns: []) == nil)
     }
 
-    /// An enrolled voice must come back under its own name, not "Speaker N".
-    /// Opt-in, needs the model plus a reference recording of one person:
-    ///   CHEERIO_SORTFORMER_MODEL=… CHEERIO_TEST_AUDIO=… \
-    ///   CHEERIO_ENROLL_AUDIO=… CHEERIO_ENROLL_NAME=Jackson swift test
-    @Test func enrolledSpeakerIsNamed() async throws {
-        let environment = ProcessInfo.processInfo.environment
-        guard let modelPath = environment["CHEERIO_SORTFORMER_MODEL"],
-            let audioPath = environment["CHEERIO_TEST_AUDIO"],
-            let enrollPath = environment["CHEERIO_ENROLL_AUDIO"],
-            let enrollName = environment["CHEERIO_ENROLL_NAME"]
-        else { return }
-
-        let service = SpeakerAttributionService(modelURL: URL(fileURLWithPath: modelPath))
-        let turns = try await service.attribute(
-            audioFile: URL(fileURLWithPath: audioPath),
-            enrolling: [
-                SpeakerEnrollment(audioFile: URL(fileURLWithPath: enrollPath), name: enrollName)
-            ]
-        )
-
-        #expect(!turns.isEmpty)
-        let labels = Set(turns.map(\.label))
-        #expect(
-            labels.contains(enrollName),
-            "enrolled voice was not named; got \(labels.sorted())"
-        )
-    }
-
     /// End-to-end against a real recording. Needs the bundled Sortformer model,
     /// so it's opt-in:
     ///   CHEERIO_SORTFORMER_MODEL=/path/to/Sortformer_v2.1.mlmodelc \

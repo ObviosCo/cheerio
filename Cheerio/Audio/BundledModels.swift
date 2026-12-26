@@ -1,3 +1,4 @@
+import CheerioKit
 import Foundation
 
 /// Locates the Core ML models shipped inside the app bundle.
@@ -10,5 +11,14 @@ enum BundledModels {
     /// Nil if someone built without running the fetch script.
     static var speakerDiarization: URL? {
         Bundle.main.url(forResource: "Sortformer_v2.1", withExtension: "mlmodelc")
+    }
+
+    /// Community-1's voice model, which says whose voice Sortformer separated.
+    /// Nil if someone built without running the fetch script.
+    static var voiceprint: VoiceprintNaming.Models? {
+        guard let filterbank = Bundle.main.url(forResource: "VoiceprintFilterbank", withExtension: "mlmodelc"),
+            let embedding = Bundle.main.url(forResource: "VoiceprintEmbedding", withExtension: "mlmodelc")
+        else { return nil }
+        return VoiceprintNaming.Models(filterbank: filterbank, embedding: embedding)
     }
 }
