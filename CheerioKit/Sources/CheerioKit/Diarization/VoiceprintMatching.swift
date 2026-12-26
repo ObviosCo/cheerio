@@ -61,7 +61,10 @@ public struct VoiceprintMatcher: Sendable {
             .compactMap { person in voice.distance(to: person.print).map { (name: person.name, distance: $0) } }
             .sorted { $0.distance < $1.distance }
         guard let best = ranked.first, best.distance <= maximumDistance else { return nil }
-        if let next = ranked.first(where: { $0.name != best.name }), next.distance - best.distance < minimumLead { return nil }
+        if let next = ranked.first(where: { $0.name != best.name }) {
+            let lead = next.distance - best.distance
+            guard lead > 0, lead >= minimumLead else { return nil }
+        }
         return best.name
     }
 

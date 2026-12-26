@@ -25,6 +25,12 @@ import Testing
         #expect(matcher.name(for: print([1, 0]), among: people) == nil)
     }
 
+    @Test func leavesATieUnnamedWithoutAMinimumLead() {
+        let matcher = VoiceprintMatcher(maximumDistance: 0.5, minimumLead: 0)
+        let people = [(name: "Ana", print: print([1, 0])), (name: "Ben", print: print([1, 0]))]
+        #expect(matcher.name(for: print([1, 0]), among: people) == nil)
+    }
+
     @Test func neverComparesPrintsFromDifferentModels() {
         #expect(print([1, 0]).distance(to: print([1, 0], model: "test-2")) == nil)
         #expect(matcher.name(for: print([1, 0]), among: [(name: "Ana", print: print([1, 0], model: "test-2"))]) == nil)
