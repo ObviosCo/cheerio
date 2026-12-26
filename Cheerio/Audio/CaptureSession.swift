@@ -385,7 +385,7 @@ final class CaptureSession {
         // placeholder" are the same condition here. See `Meeting.isTitleAutomatic`.
         meeting.isTitleAutomatic = calendarEventID == nil
         // Start the roster at just your own voice: you're the one person guaranteed to
-        // be here, and priming anyone else by default spends slots on people who may
+        // be here, and looking for anyone else by default spends the cap of four on people who may
         // not be. Left nil when no voice is marked "me", which keeps the old
         // everyone-enrolled behaviour.
         if let me = SpeakerLabeling.allEnrolled(context: context).first(where: { $0.isMe && $0.hasSample }) {

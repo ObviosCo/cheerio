@@ -79,8 +79,8 @@
 
       <div class="stack stack--3" id="speakers">
         <h2 class="sub-title">How many people can it tell apart?</h2>
-        <p class="muted">Four voices per audio channel. That's a hard limit of the speaker model, not a setting. A call with three people on the other end plus you is comfortable. A room of eight isn't; the extra voices get merged into slots that are already taken. The app can warn you about the roster (pick more than four enrolled voices for one meeting and it names which ones it couldn't check for), but a voice it was never told about just merges, silently. The model can't report someone it doesn't know exists.</p>
-        <p class="muted">Names only come back for voices you've enrolled, and samples want at least thirty seconds. Shorter ones measurably cause one person to get split across two speakers. Any label you fix by hand outranks the model and stays fixed.</p>
+        <p class="muted">Four voices per audio channel. That's a hard limit of the speaker model, not a setting. A call with three people on the other end plus you is comfortable. A room of eight isn't; the extra voices get merged into slots that are already taken. The app can't tell you when that happens. Separately, it looks for at most four of your enrolled voices per meeting. If you pick more, it names the ones it left out.</p>
+        <p class="muted">Names only come back for voices you've enrolled, by comparing each voice in the recording with your samples. Aim for at least thirty seconds of clear speech. A longer sample describes a voice better. Any label you fix by hand outranks the model and stays fixed.</p>
       </div>
 
       <div class="stack stack--3" id="app-store">

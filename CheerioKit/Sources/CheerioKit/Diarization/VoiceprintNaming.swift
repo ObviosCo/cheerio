@@ -119,9 +119,10 @@ public final class VoiceprintNaming: @unchecked Sendable {
         return VoiceprintMatcher.relabel(turns, names: names)
     }
 
-    /// The voiceprint of the one person speaking in `file`, or only in the given
-    /// stretches of it. Nil if there's nothing to listen to.
-    public func voiceprint(of file: URL, during speech: [Range<TimeInterval>]? = nil) async throws -> Voiceprint? {
+    /// The voiceprint of the one person speaking in the given stretches of `file`, or in
+    /// its first minute. A sample taken from a meeting can hold everything they said
+    /// there. Nil if there's nothing to listen to.
+    public func voiceprint(of file: URL, during speech: [Range<TimeInterval>] = [0..<60]) async throws -> Voiceprint? {
         let (samples, spans) = try Self.read(speech, from: file)
         return try await voiceprint(of: samples, during: spans)
     }
@@ -142,14 +143,14 @@ public final class VoiceprintNaming: @unchecked Sendable {
     /// Reads only the stretches asked for, end to end, and where each one landed. An
     /// hour of audio is about 230 MB in memory, and a voiceprint needs a minute of it.
     static func read(
-        _ speech: [Range<TimeInterval>]?, from url: URL
+        _ speech: [Range<TimeInterval>], from url: URL
     ) throws -> (samples: [Float], spans: [Range<TimeInterval>]) {
         let file = try AVAudioFile(forReading: url)
         let converter = AudioConverter()
         let rate = file.processingFormat.sampleRate
         var samples: [Float] = []
         var spans: [Range<TimeInterval>] = []
-        for range in speech ?? [0..<Double(file.length) / rate] {
+        for range in speech {
             let end = min(AVAudioFramePosition(range.upperBound * rate), file.length)
             file.framePosition = min(max(0, AVAudioFramePosition(range.lowerBound * rate)), file.length)
             let start = samples.count
