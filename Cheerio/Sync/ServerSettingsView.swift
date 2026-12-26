@@ -300,7 +300,9 @@ struct ServerSettingsView: View {
 
     /// Offered only for a take from the voice recorder. Any other sample of you
     /// may hold somebody else's voice.
-    private var ownRecording: EnrolledSpeaker? { speakers.first { $0.isMe && $0.hasSample && !$0.isTeamSample && $0.isDedicatedRecording == true } }
+    private var ownRecording: EnrolledSpeaker? {
+        speakers.first { $0.isMe && $0.hasSample && !$0.isTeamSample && $0.isDedicatedRecording == true }
+    }
 
     /// Once you share a name, your voice always carries it.
     private var sampleName: String { sync.me.flatMap { $0.name.isEmpty ? nil : $0.name } ?? name }

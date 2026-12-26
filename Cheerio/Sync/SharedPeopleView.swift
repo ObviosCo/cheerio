@@ -289,8 +289,10 @@ struct SharedGuestsSection: View {
                     }
                 }
                 if includeVoice {
-                    Text("Your team gets a voiceprint: numbers that let Cheerio recognize this person in their meetings. It can’t be played, and the recording never leaves this Mac.")
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        "Your team gets a voiceprint: numbers that let Cheerio recognize this person in their meetings. It can’t be played, and the recording never leaves this Mac."
+                    )
+                    .fixedSize(horizontal: false, vertical: true)
                     Button(player == nil ? "Listen to all of it" : "Stop") { togglePlayback() }
                         .disabled(pcm == nil)
                     if let problem { StatusLabel(.attention, problem) }
