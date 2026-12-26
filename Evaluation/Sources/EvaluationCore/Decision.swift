@@ -1,0 +1,82 @@
+import Foundation
+
+/// The switching rule from docs/MODEL-SELECTION.md. Written as code so that it is
+/// settled before anyone sees a candidate's numbers.
+public struct Decision: Sendable, Equatable {
+    public enum Verdict: String, Sendable {
+        case `switch` = "Switch"
+        case keep = "Keep the current model"
+        case notEnough = "Not enough evidence"
+    }
+
+    public let verdict: Verdict
+    public let reasons: [String]
+
+    /// A smaller gain isn't worth a new download, new failure modes and, for
+    /// voiceprints, making everyone's again.
+    static let requiredImprovement = 0.10
+    static let requiredMeetings = 4
+
+    public static func primary(_ job: Job) -> Metric {
+        switch job {
+        case .transcription: .wordErrors
+        case .speakers: .notRightName
+        case .summary: .missedItems
+        }
+    }
+
+    /// Mistakes a better average never makes up for.
+    public static func gates(_ job: Job) -> [Metric] {
+        switch job {
+        case .transcription: [.missedTerms]
+        case .speakers: [.wrongName, .guestNamed]
+        case .summary: [.wrongOwner, .inventedNumbers]
+        }
+    }
+
+    public static func compare(current: Report, candidate: Report) -> Decision {
+        guard current.job == candidate.job else {
+            return Decision(verdict: .notEnough, reasons: ["The reports are for different jobs."])
+        }
+        let currentCases = current.cases.filter { $0.split == .report }
+        let candidateCases = candidate.cases.filter { $0.split == .report }
+        guard Set(currentCases.map(\.id)) == Set(candidateCases.map(\.id)) else {
+            return Decision(verdict: .notEnough, reasons: ["The models didn't run on the same meetings."])
+        }
+        guard currentCases.count >= requiredMeetings else {
+            return Decision(verdict: .notEnough, reasons: ["At least \(requiredMeetings) report meetings are needed."])
+        }
+
+        // Accuracy is only compared where both have an answer. A candidate can't gain
+        // from that by failing on the hard meetings, because failing more blocks it.
+        let failedBefore = currentCases.count { $0.failure != nil }
+        let failedAfter = candidateCases.count { $0.failure != nil }
+        let shared = Set(currentCases.filter { $0.failure == nil }.map(\.id))
+            .intersection(candidateCases.filter { $0.failure == nil }.map(\.id))
+
+        let job = current.job
+        var blockers: [String] = []
+        if failedAfter > failedBefore { blockers.append("It failed on \(failedAfter) meetings, against \(failedBefore) now.") }
+        for gate in gates(job) {
+            guard let before = current.rate(gate, ids: shared), let after = candidate.rate(gate, ids: shared) else { continue }
+            if after > before { blockers.append("\(gate.title) got worse: \(percent(before)) to \(percent(after)).") }
+        }
+
+        let metric = primary(job)
+        guard let before = current.rate(metric, ids: shared), let after = candidate.rate(metric, ids: shared) else {
+            return Decision(verdict: .notEnough, reasons: ["No meeting measured \(metric.title.lowercased())."])
+        }
+        let change = "\(metric.title): \(percent(before)) to \(percent(after))."
+        if after > before * (1 - requiredImprovement) || before == 0 {
+            blockers.append("\(change) A switch needs at least \(Int(requiredImprovement * 100))% fewer.")
+        }
+        let better = shared.count { id in
+            guard let old = current.rate(metric, ids: [id]), let new = candidate.rate(metric, ids: [id]) else { return false }
+            return new < old
+        }
+        if better * 2 <= shared.count { blockers.append("It was better on only \(better) of \(shared.count) meetings.") }
+
+        guard blockers.isEmpty else { return Decision(verdict: .keep, reasons: blockers) }
+        return Decision(verdict: .switch, reasons: [change, "Better on \(better) of \(shared.count) meetings."])
+    }
+}
