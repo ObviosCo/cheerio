@@ -880,8 +880,10 @@ final class MeetingSyncController {
                     try requireIdle()
                     try adopt(own)
                 }
-                _ = try await client.share(print, personVersion: own.version)
+                // Before the upload, because recording or labeling may start during it, and
+                // neither should see who you are change partway through.
                 try keep(pcm, for: own)
+                _ = try await client.share(print, personVersion: own.version)
             } catch SyncError.conflict {
                 try await loadPeople(client)
                 throw SyncError.personChanged
@@ -988,9 +990,11 @@ final class MeetingSyncController {
 
     private func removeWithdrawn(keeping ids: Set<UUID>) throws {
         // Files can outlive their row after a crash or a failed removal in
-        // Participants. Scan the dedicated directory even if there are no rows.
-        try TeamSample.removeWithdrawnFiles(keeping: ids)
-        for speaker in SharedPeople.releaseSamples(keeping: ids, from: try speakers()) { context.delete(speaker) }
+        // Participants. Scan the dedicated directory even if there are no rows, and
+        // keep only the files that somebody here still uses.
+        let speakers = try self.speakers()
+        try TeamSample.removeWithdrawnFiles(keeping: TeamSample.inUse(ids, by: speakers))
+        for speaker in SharedPeople.releaseSamples(keeping: ids, from: speakers) { context.delete(speaker) }
         try context.save()
     }
 }

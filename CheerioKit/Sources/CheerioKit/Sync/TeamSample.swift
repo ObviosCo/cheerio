@@ -40,6 +40,12 @@ public enum TeamSample {
         try JSONEncoder().encode(print).write(to: url, options: .atomic)
     }
 
+    /// The voices that someone on this device still has a sample from. A voice can stay
+    /// shared after it was removed here.
+    public static func inUse(_ ids: Set<UUID>, by speakers: [EnrolledSpeaker]) -> Set<UUID> {
+        ids.intersection(speakers.filter(\.hasSample).compactMap { id(for: $0.audioPath) })
+    }
+
     /// Also removes a recording once there is a voiceprint to use instead.
     public static func removeWithdrawnFiles(keeping ids: Set<UUID>) throws {
         try removeWithdrawnFiles(in: AudioStorage.url(forRelativePath: directory), keeping: ids)

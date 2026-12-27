@@ -127,17 +127,24 @@ struct TeamVoicesView: View {
         ) { reference in
             Button("Remove from iPhone", role: .destructive) {
                 guard canSend, TeamSample.id(for: reference.audioPath) != nil else { return }
+                let (path, name) = (reference.audioPath, reference.name)
+                // Keep who this is, so earlier names and lines still match.
+                if reference.isMe || reference.isLinkedToServer {
+                    reference.duration = 0
+                } else {
+                    capture.context.delete(reference)
+                }
                 do {
-                    try AudioStorage.removeFile(atRelativePath: reference.audioPath)
-                    capture.voiceSelection.remove(reference.name)
-                    // Keep who this is, so earlier names and lines still match.
-                    if reference.isMe || reference.isLinkedToServer {
-                        reference.duration = 0
-                    } else {
-                        capture.context.delete(reference)
-                    }
+                    // Save first, so that a failure never leaves a voice with a missing file.
                     try capture.context.save()
-                } catch { warning = "Couldn’t remove the reference. Try again." }
+                } catch {
+                    capture.context.rollback()
+                    warning = "Couldn’t remove the reference. Try again."
+                    return
+                }
+                capture.voiceSelection.remove(name)
+                // The next refresh deletes a file that couldn't be deleted now.
+                try? AudioStorage.removeFile(atRelativePath: path)
             }
         } message: { _ in
             Text("Past transcripts stay as they are, and your team keeps the voiceprint.")

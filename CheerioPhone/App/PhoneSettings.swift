@@ -90,12 +90,20 @@ private struct OwnRecordingSection: View {
 
     private func delete(_ recording: EnrolledSpeaker) {
         guard sync.idle, !sync.busy else { return }
+        let duration = recording.duration
         do {
-            try AudioStorage.removeFile(atRelativePath: recording.audioPath)
-            capture.voiceSelection.remove(recording.name)
+            // Save first, so that a failure never leaves you enrolled with a missing file.
             recording.duration = 0
             try capture.context.save()
-        } catch { warning = "Couldn’t delete the recording. Try again." }
+            try AudioStorage.removeFile(atRelativePath: recording.audioPath)
+            capture.voiceSelection.remove(recording.name)
+            warning = nil
+        } catch {
+            // The recording is still here, so keep the button to try again.
+            recording.duration = duration
+            try? capture.context.save()
+            warning = "Couldn’t delete the recording. Try again."
+        }
     }
 }
 

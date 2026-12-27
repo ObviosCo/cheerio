@@ -78,6 +78,18 @@ import Testing
         #expect(try manager.contentsOfDirectory(atPath: folder.path).isEmpty)
     }
 
+    @Test func keepsOnlySharedVoicesThatSomeoneHereUses() {
+        let (used, waiting, removed, orphan, withdrawn) = (UUID(), UUID(), UUID(), UUID(), UUID())
+        let speakers = [
+            EnrolledSpeaker(name: "Used", audioPath: TeamSample.path(used), duration: 30),
+            EnrolledSpeaker(name: "Waiting", audioPath: TeamSample.directory + "\(waiting).caf", duration: 30),
+            EnrolledSpeaker(name: "Removed", audioPath: TeamSample.path(removed), duration: 0),
+            EnrolledSpeaker(name: "Withdrawn", audioPath: TeamSample.path(withdrawn), duration: 30),
+            EnrolledSpeaker(name: "Local", audioPath: "Speakers/\(UUID()).caf", duration: 30),
+        ]
+        #expect(TeamSample.inUse([used, waiting, removed, orphan], by: speakers) == [used, waiting])
+    }
+
     @Test func recognizesBothKindsOfFile() {
         let id = UUID()
         #expect(TeamSample.id(for: TeamSample.path(id)) == id && !TeamSample.isRecording(TeamSample.path(id)))
