@@ -128,6 +128,11 @@ struct TeamVoicesView: View {
             Button("Remove from iPhone", role: .destructive) {
                 guard canSend, TeamSample.id(for: reference.audioPath) != nil else { return }
                 let (path, name) = (reference.audioPath, reference.name)
+                // Save anything else that's waiting, so that undoing a failed removal can't undo it too.
+                do { try capture.context.save() } catch {
+                    warning = "Couldn’t remove the reference. Try again."
+                    return
+                }
                 // Keep who this is, so earlier names and lines still match.
                 if reference.isMe || reference.isLinkedToServer {
                     reference.duration = 0
