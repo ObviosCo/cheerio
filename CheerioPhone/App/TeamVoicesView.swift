@@ -51,16 +51,20 @@ struct TeamVoicesView: View {
             Section {
                 LabeledContent("Server", value: sync.serverHost)
                 Text(
-                    "Teammates can download your recording to recognize your voice offline. Withdrawal stops future downloads. Copies may remain on devices until they reconnect and refresh."
+                    "Your team gets a voiceprint: numbers that let their devices recognize your voice. It can’t be played, and your recording never leaves this iPhone. If you stop sharing it, devices that are offline keep a copy until they refresh."
                 )
                 if !sync.status.isEmpty { Text(sync.status).foregroundStyle(.secondary) }
                 if sync.busy { ProgressView() }
             }
             if sync.sharesPeople == true { SharedIdentitySection(ready: canSend) }
-            Section("Your team sample") {
+            Section("Your voice") {
                 if sharedName == nil { TextField("Your display name", text: $name) }
-                Text("Record only your own voice. Aim for 30 seconds of clear speech.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                Text(
+                    sync.sharesVoiceprints == false
+                        ? "Sharing a voice needs a newer version of Cheerio Server. Ask whoever runs yours."
+                        : "Record only your own voice. Aim for 30 seconds of clear speech."
+                )
+                .font(.footnote).foregroundStyle(.secondary)
                 if let warning { Text(warning).foregroundStyle(.red) }
                 if recorder != nil {
                     Text(elapsed(seconds)).monospacedDigit()
@@ -69,7 +73,7 @@ struct TeamVoicesView: View {
                 } else {
                     Button(take == nil ? "Record a sample" : "Retake", systemImage: "mic") {
                         Task { await record() }
-                    }.disabled(!canSend)
+                    }.disabled(!canSend || sync.sharesVoiceprints != true)
                     if let take {
                         Button(
                             player == nil ? "Listen · \(elapsed(seconds))" : "Stop listening", systemImage: player == nil ? "play" : "stop"
@@ -81,7 +85,7 @@ struct TeamVoicesView: View {
                             .disabled(displayName.isEmpty || !canSend)
                     }
                     if sync.voices.contains(where: \.mine) {
-                        Button("Withdraw shared sample…", role: .destructive) { withdraw = true }.disabled(!canSend)
+                        Button("Stop sharing my voiceprint…", role: .destructive) { withdraw = true }.disabled(!canSend)
                     }
                 }
             }
@@ -89,14 +93,14 @@ struct TeamVoicesView: View {
                 Button("Refresh team voices", systemImage: "arrow.clockwise") { Task { await refresh() } }
                 ForEach(sync.voices) { voice in
                     LabeledContent(voice.name) {
-                        if let reference = references.first(where: { $0.hasSample && $0.audioPath == TeamSample.path(voice.id) }) {
+                        if let reference = references.first(where: { MeetingSyncController.uses(voice, $0) }) {
                             Button("Remove from iPhone") { removal = reference }
                         } else if !sync.canUse(voice, among: references) {
                             Text("You")
                         } else if voice.mine {
                             Button("Recognize me here") { Task { await sync.use(voice) } }
                         } else {
-                            Button("Download") { Task { await sync.use(voice) } }
+                            Button("Use here") { Task { await sync.use(voice) } }
                         }
                     }
                 }
@@ -104,7 +108,7 @@ struct TeamVoicesView: View {
                 Text("Team voices")
             } footer: {
                 Text(
-                    "Choose downloaded voices under Who’s here before recording. Recognition supports up to four people including your selections. Refresh removes withdrawn references."
+                    "Choose these voices under Who’s here before recording. Recognition supports up to four people including your selections. Refresh removes voices that are no longer shared."
                 )
             }.disabled(!canSend)
             if sync.sharesPeople == true { SharedGuestsSection(ready: canSend) }
@@ -116,27 +120,39 @@ struct TeamVoicesView: View {
         }
         .onDisappear { clean() }
         .confirmationDialog(
-            "Remove this downloaded voice?",
+            "Stop recognizing this voice here?",
             isPresented: Binding(
                 get: { removal != nil }, set: { if !$0 { removal = nil } }
             ), titleVisibility: .visible, presenting: removal
         ) { reference in
             Button("Remove from iPhone", role: .destructive) {
                 guard canSend, TeamSample.id(for: reference.audioPath) != nil else { return }
+                let (path, name) = (reference.audioPath, reference.name)
+                // Save anything else that's waiting, so that undoing a failed removal can't undo it too.
+                do { try capture.context.save() } catch {
+                    warning = "Couldn’t remove the reference. Try again."
+                    return
+                }
+                // Keep who this is, so earlier names and lines still match.
+                if reference.isMe || reference.isLinkedToServer {
+                    reference.duration = 0
+                } else {
+                    capture.context.delete(reference)
+                }
                 do {
-                    try AudioStorage.removeFile(atRelativePath: reference.audioPath)
-                    capture.voiceSelection.remove(reference.name)
-                    // Keep who this is, so earlier names and lines still match.
-                    if reference.isMe || reference.isLinkedToServer {
-                        reference.duration = 0
-                    } else {
-                        capture.context.delete(reference)
-                    }
+                    // Save first, so that a failure never leaves a voice with a missing file.
                     try capture.context.save()
-                } catch { warning = "Couldn’t remove the reference. Try again." }
+                } catch {
+                    capture.context.rollback()
+                    warning = "Couldn’t remove the reference. Try again."
+                    return
+                }
+                capture.voiceSelection.remove(name)
+                // The next refresh deletes a file that couldn't be deleted now.
+                try? AudioStorage.removeFile(atRelativePath: path)
             }
         } message: { _ in
-            Text("Past transcripts and the team’s shared sample stay in place.")
+            Text("Past transcripts stay as they are, and your team keeps the voiceprint.")
         }
         .task {
             name = sync.account?.displayName ?? ""
@@ -155,18 +171,18 @@ struct TeamVoicesView: View {
                 if let player, !player.isPlaying { releasePlayer() }
             }
         }
-        .alert("Share your voice sample?", isPresented: $consent) {
+        .alert("Share your voiceprint?", isPresented: $consent) {
             Button("Cancel", role: .cancel) {}
             Button("Share") { share() }
         } message: {
             Text(
-                "Your team on \(sync.serverHost) can download this recording under the name \(displayName). It replaces your previous sample."
+                "Your team on \(sync.serverHost) gets a voiceprint made from this recording, under the name \(displayName). It replaces any you shared before. The recording never leaves this iPhone."
             )
         }
-        .confirmationDialog("Stop sharing with your team?", isPresented: $withdraw, titleVisibility: .visible) {
-            Button("Withdraw", role: .destructive) { Task { await sync.withdraw() } }
+        .confirmationDialog("Stop sharing your voiceprint?", isPresented: $withdraw, titleVisibility: .visible) {
+            Button("Stop sharing", role: .destructive) { Task { await sync.withdraw() } }
         } message: {
-            Text("Existing offline copies may remain until teammates refresh.")
+            Text("This deletes it from the server. Teammates’ devices remove their copy the next time they refresh.")
         }
     }
 

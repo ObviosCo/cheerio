@@ -36,13 +36,6 @@ public struct MeetingPage: Decodable, Sendable {
     public let total: Int
 }
 
-public struct TeamVoice: Decodable, Sendable, Identifiable {
-    public let id: UUID
-    public let name: String
-    public let duration: Double
-    public let mine: Bool
-}
-
 /// Verified account and server credentials. The host app owns secure storage,
 /// browser consent and the idle gate. Never log or export the encoded session.
 public struct ServerConnection: Codable, Sendable {
@@ -204,12 +197,7 @@ public struct ServerConnection: Codable, Sendable {
         return result.version
     }
 
-    public func voices() async throws -> [TeamVoice] {
-        struct Roster: Decodable { let voices: [TeamVoice] }
-        let roster: Roster = try await json(dataRequest("voices"))
-        return roster.voices
-    }
-
+    /// Only to make a voiceprint from. Never save it.
     public func downloadVoice(_ id: UUID) async throws -> Data {
         let bytes = try await ServerHTTP.send(
             dataRequest("voices/" + id.uuidString), for: .voiceSample, maximum: TeamSample.maximumBytes,
@@ -217,27 +205,6 @@ public struct ServerConnection: Codable, Sendable {
         )
         try TeamSample.validate(bytes)
         return bytes
-    }
-
-    /// Pass the shared identity's version whenever the server supports people, so
-    /// that a delayed upload can't restore a voice after its owner withdrew.
-    /// Older servers reject the field, so leave it out for them.
-    public func share(name: String, pcm: Data, personVersion: Int?) async throws -> TeamVoice {
-        try TeamSample.validate(pcm)
-        let body = try Self.voiceBody(name: name, pcm: pcm, personVersion: personVersion)
-        let result: TeamVoice = try await json(dataRequest("voices/me", method: "PUT", body: body))
-        guard result.mine else { throw SyncError.invalidResponse }
-        return result
-    }
-
-    static func voiceBody(name: String, pcm: Data, personVersion: Int?) throws -> Data {
-        struct Enrollment: Encodable {
-            let consent = true
-            let name: String
-            let pcm: Data
-            let personVersion: Int?
-        }
-        return try JSONEncoder().encode(Enrollment(name: name, pcm: pcm, personVersion: personVersion))
     }
 
     public func withdraw() async throws {

@@ -165,24 +165,45 @@ uploads off. [The server's rules](../server/README.md#behavior) describe each ro
   or could mean you, it gets a “(team)” suffix. Two shared people with
   one name each show part of their permanent ID. Past transcripts are not rewritten.
 
+### Voices
+
+The apps share voiceprints and never upload a recording. A voiceprint is 256 numbers made on
+the device by the voice model named in `VoiceprintNaming.model`. It recognizes a person and
+can't be played. Sharing one needs `"voiceprints": true` in discovery. With an older server
+the apps still share names, and say that the server needs an update.
+
 Your own voice comes from a new take, or from the voice recorder's saved recording
 under Participants. The app never offers a sample cut from a meeting, or one saved
-before it recorded where samples came from. The recorder deletes the temporary CAF
-after conversion. You confirm consent before sending signed 16-bit little-endian
-mono PCM at 16 kHz. Longer recordings are cut to 60 seconds.
+before it recorded where samples came from. You confirm consent before anything is sent.
+The voiceprint uses at most the first 60 seconds. A new take becomes this device's
+recording of you if it has none, because a later voice model needs it to make a new
+voiceprint. On an iPhone you can delete it in **Settings**, signed in or not. Otherwise the take is deleted.
 
 A guest's voice may come from a meeting excerpt. The person sharing must play
-exactly what will be sent, then confirm that the guest agreed and nobody else is
-speaking. The server records who confirmed and when.
+exactly what the voiceprint is made from, then confirm that the guest agreed and nobody
+else is speaking. The server records who confirmed and when.
 
-Downloaded references live under `TeamVoices/` and appear in the participant roster.
-Only your own shared voice can be marked as you, on a device that has no other
-recording of you. Every refresh, including the background one, removes withdrawn recordings and the old
-one after a replacement. You and anyone still shared stay in Participants without
-a recording, so earlier names keep working and you can download the new one. If a listed sample is gone, refresh the list. Refresh
-and disconnect check for leftover downloads even if their participant rows are
-already gone. Offline copies may remain until their owner refreshes, removes the
-reference or disconnects. Disconnecting also clears matches. Names already in use stay.
+Voices from the team live under `TeamVoices/` as voiceprints and appear in the participant
+roster. Only your own shared voice can be marked as you, on a device that has no
+recording of you. Every refresh, including the background one, updates them and removes the
+ones that are no longer shared. You and anyone still shared stay in Participants without
+a voice, so earlier names keep working and you can add the new one. Refresh and disconnect
+check for leftover files even if their participant rows are already gone. Offline copies may
+remain until their owner refreshes, removes the voice or disconnects. Disconnecting also
+clears matches. Names already in use stay.
+
+**Recordings from earlier versions.** Those versions uploaded and downloaded 16 kHz recordings.
+At each refresh, the app:
+
+- replaces your own shared recording, and those of people without an account, with
+  voiceprints. The server deletes each recording in the same step and keeps the original
+  consent. Teammates' apps replace theirs.
+- turns recordings it downloaded before into voiceprints and deletes them.
+- keeps only a voiceprint if you choose a teammate whose recording hasn't been replaced yet.
+
+Earlier versions can't use a voiceprint. They drop that person's voice until they update.
+Voiceprints from different models are never compared, so someone whose voiceprint
+came from another model stays unnamed until both devices run a matching version.
 
 ## Verification on a development installation
 
@@ -198,11 +219,13 @@ reference or disconnects. Disconnecting also clears matches. Names already in us
    reach both Macs. Finally change the same notes on both. The second upload must show a conflict on
    the meeting and replace nothing. Try each choice. Verify a different server account cannot read it.
 5. On one Mac record a test voice. Discard it before consent and check the roster
-   is unchanged. Repeat with consent, download from the other account and check
-   local recognition. Withdraw, refresh the other Mac and verify removal.
+   is unchanged. Repeat with consent, choose it from the other account and check
+   local recognition. Check that `TeamVoices/` holds a `.voiceprint` file and no audio.
+   Stop sharing, refresh the other Mac and verify removal. Then share a recording from
+   an earlier version, open this one and check that the server lists it as a voiceprint.
 6. Share a name on one Mac. On the second, check that it asks before using the name.
    Rename it on both without refreshing. The second attempt must show the first
    change. Check that lines under the earlier name still count as yours.
-7. Add a guest with a voice, download it from the other account and check
+7. Add a guest with a voice, choose it from the other account and check
    recognition. Rename the guest and refresh the other Mac.
 8. Disconnect both Macs, confirm the upload queue is clear, then record offline.

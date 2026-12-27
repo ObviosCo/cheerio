@@ -2,7 +2,7 @@
 
 # Cheerio
 
-[Self-host the optional Cheerio Server](server/README.md) for cross-device meeting history, private assistant access and opt-in team voice references.
+[Self-host the optional Cheerio Server](server/README.md) for cross-device meeting history, private assistant access and opt-in team voiceprints.
 
 [![CI](https://github.com/ObviosCo/cheerio/actions/workflows/ci.yml/badge.svg)](https://github.com/ObviosCo/cheerio/actions/workflows/ci.yml)
 
@@ -183,18 +183,22 @@ must use the same account and team.
   doesn’t rewrite past transcripts, and lines under your earlier name stay yours.
 - Sharing your voice is a separate choice. Record 5–60 seconds of **your own** voice,
   ideally about 30, or use the recording you made for Participants. Confirm consent and
-  choose **Share my recording**. Signed-in teammates can download the recording and your name.
+  choose **Share my voiceprint**. Your team gets your name and a voiceprint: numbers that
+  recognize you and can't be played. The recording never leaves your Mac. This needs a
+  server that stores voiceprints. Recordings shared from earlier versions are replaced
+  with voiceprints the next time your app refreshes People.
 - Add clients and other people without an account by name, or choose **Share…** beside a
-  voice saved on this Mac. To send their voice too, listen to the sample, then confirm that
+  voice saved on this Mac. To share their voiceprint too, listen to the sample, then confirm that
   they agreed and that nobody else is speaking. Everyone on your team can change or remove
   these people. If one of them signs in later, they can choose **This is me** to take over.
 - Choose **Use on this Mac** beside a voice to add it to Participants, then select it
-  under **Who was here**. Use **Refresh** to remove withdrawn samples or **Participants**
-  to remove a local one yourself. **Withdraw my sample** or **Stop sharing me** blocks new
-  downloads. Neither can erase copies already on other devices.
-- **Disconnect** removes the local credentials, queue and downloaded team samples.
-  Meetings remain on each side. Withdraw your shared sample first if you want to stop
-  distribution. Disconnect before switching accounts or servers.
+  under **Who was here**. Use **Refresh** to remove voices that are no longer
+  shared, or **Participants** to remove one yourself. **Stop sharing my voiceprint** or
+  **Stop sharing me** deletes yours from the server. Other devices remove their copy when
+  they next refresh.
+- **Disconnect** removes the local credentials, queue and your team's voiceprints.
+  Meetings remain on each side. Stop sharing your voiceprint first if you don't want your
+  team to have it. Disconnect before switching accounts or servers.
 
 To connect an assistant, use the HTTPS address shown under **Assistant access** in
 an MCP client that supports remote OAuth. It gets read-only search and lookup of

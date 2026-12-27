@@ -128,7 +128,7 @@ struct SharedGuestsSection: View {
             Button("This is me") { Task { await sync.claim(guest) } }
             Button("Cancel", role: .cancel) {}
         } message: { guest in
-            Text("Your own shared name replaces “\(guest.name)” for your team. Any voice sample someone shared for you is deleted.")
+            Text("Your own shared name replaces “\(guest.name)” for your team. Any voiceprint someone shared for you is deleted.")
         }
         .alert("Remove from the server?", isPresented: presence(of: $removing), presenting: removing) { guest in
             Button("Remove", role: .destructive) { Task { await sync.remove(guest) } }
@@ -193,7 +193,7 @@ struct SharedGuestsSection: View {
                 } header: {
                     Text("Voices saved on this Mac")
                 } footer: {
-                    Text("Share someone’s name so teammates can recognize them too. Their voice is sent only if you choose it.")
+                    Text("Share someone’s name so teammates can recognize them too. Their voiceprint is sent only if you choose it.")
                 }
                 .sheet(item: $sharing) { ShareVoiceSheet(share: $0) }
             }
@@ -213,7 +213,7 @@ struct SharedGuestsSection: View {
                 }
                 Spacer()
                 if speaker.isLinkedToServer {
-                    if let guest, guest.voiceId == nil {
+                    if let guest, guest.voiceId == nil, sync.sharesVoiceprints == true {
                         Button("Share voice…") { sharing = Share(speaker: speaker, guest: guest) }
                     }
                     Button("Unmatch") { sync.unlink(speaker) }
@@ -256,7 +256,7 @@ struct SharedGuestsSection: View {
     }
 
     /// Shares somebody else's name, and their voice only after the person sharing
-    /// has heard exactly what will be sent and confirmed that they agreed.
+    /// has heard exactly what the voiceprint is made from and confirmed that they agreed.
     private struct ShareVoiceSheet: View {
         @Environment(MeetingSyncController.self) private var sync
         @Environment(\.dismiss) private var dismiss
@@ -282,16 +282,22 @@ struct SharedGuestsSection: View {
                 Text(share.guest == nil ? "Share with your team" : "Share \(name)’s voice").font(.headline)
                 if share.guest == nil {
                     TextField("Name", text: $name)
-                    Toggle("Also share their voice", isOn: $includeVoice)
+                    if sync.sharesVoiceprints == true {
+                        Toggle("Also share their voice", isOn: $includeVoice)
+                    } else {
+                        Text("Sharing a voice needs a newer version of Cheerio Server.").chText(.caption)
+                    }
                 }
                 if includeVoice {
-                    Text("Teammates can download this recording so Cheerio recognizes this person in their meetings.")
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        "Your team gets a voiceprint: numbers that let Cheerio recognize this person in their meetings. It can’t be played, and the recording never leaves this Mac."
+                    )
+                    .fixedSize(horizontal: false, vertical: true)
                     Button(player == nil ? "Listen to all of it" : "Stop") { togglePlayback() }
                         .disabled(pcm == nil)
                     if let problem { StatusLabel(.attention, problem) }
                     Toggle("I listened, and nobody else is speaking.", isOn: $alone).disabled(!played)
-                    Toggle("This person agreed to share their voice with my team.", isOn: $agreed).disabled(!played)
+                    Toggle("This person agreed to share their voiceprint with my team.", isOn: $agreed).disabled(!played)
                 }
                 HStack {
                     Spacer()
@@ -322,7 +328,7 @@ struct SharedGuestsSection: View {
                 try TeamSample.save(sample, to: file)
                 pcm = sample
             } catch {
-                problem = "This recording can’t be shared. It must be at least 5 seconds long."
+                problem = "This recording can’t be used. It must be at least 5 seconds long."
             }
         }
 

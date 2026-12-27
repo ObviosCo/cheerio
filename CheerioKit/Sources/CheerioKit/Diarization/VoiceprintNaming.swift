@@ -4,14 +4,25 @@ import FluidAudio
 import Foundation
 import OSLog
 
-/// A person whose voice may be in a recording, with a sample of it.
+/// A person whose voice may be in a recording.
 public struct KnownVoice: Sendable {
+    enum Reference {
+        case sample(URL)
+        case voiceprint(Voiceprint)
+    }
+
     public let name: String
-    public let sample: URL
+    let reference: Reference
 
     public init(name: String, sample: URL) {
         self.name = name
-        self.sample = sample
+        reference = .sample(sample)
+    }
+
+    /// For someone whose recording was never on this device.
+    public init(name: String, voiceprint: Voiceprint) {
+        self.name = name
+        reference = .voiceprint(voiceprint)
     }
 }
 
@@ -76,8 +87,15 @@ public final class VoiceprintNaming: @unchecked Sendable {
     public func name(_ turns: [SpeakerTurn], in audioFile: URL, among people: [KnownVoice]) async throws -> [SpeakerTurn] {
         var known: [(name: String, print: Voiceprint)] = []
         for person in people {
+            let sample: URL
+            switch person.reference {
+            case .voiceprint(let print):
+                known.append((person.name, print))
+                continue
+            case .sample(let url): sample = url
+            }
             do {
-                if let print = try await voiceprint(of: person.sample) {
+                if let print = try await voiceprint(of: sample) {
                     known.append((person.name, print))
                 } else {
                     log.error("A voice sample is empty")
@@ -106,7 +124,17 @@ public final class VoiceprintNaming: @unchecked Sendable {
     /// there. Nil if there's nothing to listen to.
     public func voiceprint(of file: URL, during speech: [Range<TimeInterval>] = [0..<60]) async throws -> Voiceprint? {
         let (samples, spans) = try Self.read(speech, from: file)
-        guard !spans.isEmpty else { return nil }
+        return try await voiceprint(of: samples, during: spans)
+    }
+
+    /// The voiceprint of a sample in the format that ``TeamSample`` encodes.
+    public func voiceprint(ofSample pcm: Data) async throws -> Voiceprint? {
+        let samples = TeamSample.samples(pcm)
+        return try await voiceprint(of: samples, during: [0..<Double(samples.count) / Self.sampleRate])
+    }
+
+    private func voiceprint(of samples: [Float], during spans: [Range<TimeInterval>]) async throws -> Voiceprint? {
+        guard !samples.isEmpty, !spans.isEmpty else { return nil }
         let parts = try await manager.embedSpans(audioSource: ArrayAudioSampleSource(samples: samples), spans: spans)
         return Voiceprint(
             model: Self.model, averaging: zip(parts, spans).map { (values: $0, duration: $1.upperBound - $1.lowerBound) })

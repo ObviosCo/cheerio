@@ -185,15 +185,6 @@ import Testing
         }
     }
 
-    /// Servers reject unknown fields, so older ones must not see the version.
-    @Test func onlyServersWithPeopleReceiveAPersonVersion() throws {
-        let pcm = Data(count: 5 * 32_000)
-        let old = try JSONSerialization.jsonObject(with: ServerConnection.voiceBody(name: "Casey", pcm: pcm, personVersion: nil))
-        #expect(Set(try #require(old as? [String: Any]).keys) == ["consent", "name", "pcm"])
-        let new = try JSONSerialization.jsonObject(with: ServerConnection.voiceBody(name: "Casey", pcm: pcm, personVersion: 3))
-        #expect(try #require(new as? [String: Any])["personVersion"] as? Int == 3)
-    }
-
     @Test func readsTheServersPeopleAndGuests() throws {
         let id = UUID()
         let person = try JSONDecoder().decode(
