@@ -81,7 +81,8 @@ public struct MeetingSyncLedger: Codable, Sendable {
     public mutating func finished(_ meeting: Meeting) {
         guard let since = enabledSince, meeting.startedAt >= since, meeting.isSyncEligible,
             meeting.roomJournal == nil || meeting.room?.recovered == false,
-            let id = meeting.uuid, deletedElsewhere[id] == nil, versions[id] == nil, !pending.contains(id), !conflicts.contains(id), !rejected.contains(id)
+            let id = meeting.uuid, deletedElsewhere[id] == nil, versions[id] == nil, !pending.contains(id), !conflicts.contains(id),
+            !rejected.contains(id)
         else { return }
         pending.append(id)
     }
