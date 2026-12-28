@@ -5,8 +5,9 @@ import OSLog
 import SwiftData
 import UserNotifications
 
-/// The two desktop notifications from issue #51: an offer to record when a calendar
-/// meeting starts, and a nudge when a finished recording's notes are ready.
+/// Cheerio's desktop notifications: an offer to record when a calendar meeting
+/// starts and a nudge when a finished recording's notes are ready (issue #51), and a
+/// warning that recording is about to stop because the call ended.
 ///
 /// Lives in the app target rather than `CheerioKit` because everything here is
 /// macOS-app machinery — `UNUserNotificationCenter`, `NSApplication`, and the
@@ -41,6 +42,9 @@ final class NotificationService {
 
     private static let suggestionCategoryID = "co.obvios.cheerio.notification.meeting-suggestion"
     private static let notesReadyCategoryID = "co.obvios.cheerio.notification.notes-ready"
+    private static let callEndedCategoryID = "co.obvios.cheerio.notification.call-ended"
+    private static let keepRecordingActionID = "co.obvios.cheerio.notification.action.keep-recording"
+    private static let stopRecordingActionID = "co.obvios.cheerio.notification.action.stop-recording"
     private static let startRecordingActionID = "co.obvios.cheerio.notification.action.start-recording"
     private static let openMeetingActionID = "co.obvios.cheerio.notification.action.open-meeting"
 
@@ -94,7 +98,7 @@ final class NotificationService {
         self.session = session
         self.container = container
         center.delegate = delegate
-        center.setNotificationCategories([Self.suggestionCategory, Self.notesReadyCategory])
+        center.setNotificationCategories([Self.suggestionCategory, Self.notesReadyCategory, Self.callEndedCategory])
         reconcileTask?.cancel()
         reconcileTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -150,6 +154,18 @@ final class NotificationService {
             identifier: notesReadyCategoryID,
             actions: [
                 UNNotificationAction(identifier: openMeetingActionID, title: "Open", options: [.foreground])
+            ],
+            intentIdentifiers: []
+        )
+    }
+
+    private static var callEndedCategory: UNNotificationCategory {
+        // Neither is `.foreground`: both finish the job without taking you to Cheerio.
+        UNNotificationCategory(
+            identifier: callEndedCategoryID,
+            actions: [
+                UNNotificationAction(identifier: keepRecordingActionID, title: "Keep Recording"),
+                UNNotificationAction(identifier: stopRecordingActionID, title: "Stop Now"),
             ],
             intentIdentifiers: []
         )
@@ -542,6 +558,49 @@ final class NotificationService {
         }
     }
 
+    // MARK: Call ended
+
+    /// Says that recording is about to stop, with a way to prevent it.
+    ///
+    /// Not tied to a notification setting: the switch for this is whether recordings
+    /// stop at all. If macOS is blocking notifications the recording still stops, and
+    /// the countdown shows in the window and the menu bar.
+    func notifyCallEnded(title: String, meetingID: UUID) {
+        Task { await postCallEnded(title: title, meetingID: meetingID) }
+    }
+
+    private func postCallEnded(title: String, meetingID: UUID) async {
+        guard await ensureAuthorization() else { return }
+        // The permission prompt can outlast the countdown.
+        guard isCallEnding(meetingID) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Call ended"
+        content.subtitle = title
+        content.body = "Recording stops in a minute."
+        content.categoryIdentifier = Self.callEndedCategoryID
+        content.sound = nil
+        content.interruptionLevel = .active
+        content.userInfo = [UserInfoKey.meetingID: meetingID.uuidString]
+        do {
+            // One fixed identifier, since only one recording can be ending.
+            try await center.add(UNNotificationRequest(identifier: Self.callEndedCategoryID, content: content, trigger: nil))
+        } catch {
+            log.error("Couldn't post the call-ended notification: \(error, privacy: .public)")
+        }
+        // Withdrawn while `add` was in flight, before there was anything to remove.
+        if !isCallEnding(meetingID) { withdrawCallEnded() }
+    }
+
+    func withdrawCallEnded() {
+        center.removePendingNotificationRequests(withIdentifiers: [Self.callEndedCategoryID])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.callEndedCategoryID])
+    }
+
+    private func isCallEnding(_ meetingID: UUID?) -> Bool {
+        guard let session, session.callEndDeadline != nil else { return false }
+        return session.meeting?.uuid == meetingID
+    }
+
     /// Whether Cheerio is frontmost with a real window on screen — i.e. whether the
     /// user is already looking at the app.
     ///
@@ -624,6 +683,8 @@ final class NotificationService {
             return []
         case Self.suggestionCategoryID where isRecording:
             return []
+        case Self.callEndedCategoryID where session?.callEndDeadline == nil:
+            return []
         default:
             // `.list` as well as `.banner` so a missed offer is still in Notification
             // Centre rather than gone.
@@ -649,6 +710,19 @@ final class NotificationService {
             guard response.actionID != UNNotificationDismissActionIdentifier else { return }
             meetingToOpen = response.meetingID
             activateAndShowMainWindow()
+
+        case Self.callEndedCategoryID:
+            guard response.actionID != UNNotificationDismissActionIdentifier else { return }
+            // Too late to act on: the recording has already stopped or moved on.
+            guard isCallEnding(response.meetingID), let session, let container else {
+                activateAndShowMainWindow()
+                return
+            }
+            switch response.actionID {
+            case Self.keepRecordingActionID: session.keepRecordingAfterCall()
+            case Self.stopRecordingActionID: await session.stop(context: container.mainContext)
+            default: activateAndShowMainWindow()
+            }
 
         default:
             break

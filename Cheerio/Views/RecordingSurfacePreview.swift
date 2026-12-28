@@ -60,6 +60,7 @@ struct RecordingSurfacePreview: View {
             // italicized partial line belongs to the recording state only.
             volatileLine: variant == .holding ? nil : RecordingPreviewFixture.volatileLine,
             holdDeadline: variant == .holding ? Self.holdDeadline : nil,
+            callEndDeadline: nil,
             // On in the recording variant because the banner is otherwise audited
             // nowhere: it shows once ever, on a real first recording after a
             // skipped enrollment.
@@ -68,6 +69,7 @@ struct RecordingSurfacePreview: View {
             holdKind: $holdKind,
             onProcessNow: {},
             onStop: {},
+            onKeepRecording: {},
             onTitleSubmit: {},
             onAddVoice: {},
             onDismissEnrollmentNudge: {}

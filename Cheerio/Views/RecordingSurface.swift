@@ -40,6 +40,8 @@ struct RecordingSurface: View {
     let volatileLine: TranscriptionUpdate?
     /// When auto-processing takes over, in `.holding` (issue #136).
     let holdDeadline: Date?
+    /// When recording stops because the call ended, while that countdown runs.
+    let callEndDeadline: Date?
     /// The encourage-not-block enrollment banner. Whether it has been shown before
     /// is `RecordingView`'s question, not this view's.
     let showsEnrollmentNudge: Bool
@@ -49,6 +51,7 @@ struct RecordingSurface: View {
 
     let onProcessNow: () -> Void
     let onStop: () -> Void
+    let onKeepRecording: () -> Void
     /// The title field's `onSubmit` — a save, in the shipped view.
     let onTitleSubmit: () -> Void
     let onAddVoice: () -> Void
@@ -131,6 +134,11 @@ struct RecordingSurface: View {
                 Divider()
             }
 
+            if state == .recording, let callEndDeadline {
+                callEndedBanner(deadline: callEndDeadline)
+                Divider()
+            }
+
             if state == .holding {
                 holdingControls
                 Divider()
@@ -190,6 +198,20 @@ struct RecordingSurface: View {
                 .fixedSize()
                 .labelsHidden()
             }
+        }
+        .padding(.horizontal, Theme.Space.x6)
+        .padding(.vertical, 10)
+        .background(.tint.opacity(0.08))
+    }
+
+    private func callEndedBanner(deadline: Date) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "phone.down")
+                .foregroundStyle(.tint)
+            Text("Call ended. Recording stops in \(Text(deadline, style: .timer).fontWeight(.semibold)).")
+                .font(.callout)
+            Spacer()
+            Button("Keep Recording", action: onKeepRecording)
         }
         .padding(.horizontal, Theme.Space.x6)
         .padding(.vertical, 10)

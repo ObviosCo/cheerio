@@ -43,6 +43,10 @@ struct MenuBarView: View {
                 if let meeting = session.meeting {
                     Text(meeting.title)
                 }
+                if session.callEndDeadline != nil {
+                    Text("Call ended. Stopping soon.")
+                    Button("Keep recording") { session.keepRecordingAfterCall() }
+                }
                 Button("Stop recording") {
                     Task { await session.stop(context: context) }
                 }

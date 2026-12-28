@@ -33,6 +33,7 @@ struct RecordingView: View {
             liveLines: session.liveLines,
             volatileLine: session.volatileLine,
             holdDeadline: session.holdDeadline,
+            callEndDeadline: session.callEndDeadline,
             showsEnrollmentNudge: showEnrollmentNudge,
             roughNotes: $session.roughNotes,
             // The `hold*` accessors, not the meeting's fields directly, so every
@@ -40,6 +41,7 @@ struct RecordingView: View {
             holdKind: $session.holdKind,
             onProcessNow: { Task { await session.confirmProcessing(context: context) } },
             onStop: { Task { await session.stop(context: context) } },
+            onKeepRecording: { session.keepRecordingAfterCall() },
             onTitleSubmit: { try? context.save() },
             onAddVoice: { showEnrollmentSheet = true },
             onDismissEnrollmentNudge: { showEnrollmentNudge = false }

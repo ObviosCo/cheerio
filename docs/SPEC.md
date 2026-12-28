@@ -8,7 +8,7 @@ Meeting transcripts are already used as instructions for AI agents — record a 
 
 ## Goals (v1)
 
-1. **Capture** — Record both sides of a meeting: microphone (you) and system audio (everyone else on Zoom/Meet/Teams), via Core Audio process taps. Works with any meeting app — no bots joining calls.
+1. **Capture** — Record both sides of a meeting: microphone (you) and system audio (everyone else on Zoom/Meet/Teams), via Core Audio process taps. Works with any meeting app — no bots joining calls. When the call ends, recording stops after a warning the user can call off; an in-person recording never stops by itself.
 2. **Transcribe** — Live, on-device transcription of both streams via SpeechTranscriber, labeled "Me" / "Them", with timestamps.
 3. **Notes** — A Markdown scratchpad during the meeting: entered and rendered as Markdown, since rough notes want structure and that's what people expect a text box to accept now. Rough notes are first-class input. (Plain text is what's built today.)
 4. **Enhance** — After the meeting, the on-device Foundation Model merges your rough notes with the transcript into structured enhanced notes: summary, key points, decisions, action items.
