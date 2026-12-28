@@ -16,6 +16,8 @@ public struct ServerConfiguration: Codable, Sendable {
     /// Whether this server can store voiceprints. Older servers omit it, and hold
     /// recordings instead, which this app never sends.
     public let voiceprints: Bool?
+    /// Whether this server keeps track of deleted meetings. Older servers omit it.
+    public let deletions: Bool?
 
     /// A validated resource always uses HTTPS and the fixed /cheerio/api path.
     public var displayHost: String {
@@ -34,6 +36,7 @@ public struct ServerConfiguration: Codable, Sendable {
         self.scope = scope
         self.people = nil
         self.voiceprints = nil
+        self.deletions = nil
     }
 
     public static func api(for address: String) throws -> URL {

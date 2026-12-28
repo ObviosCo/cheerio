@@ -102,6 +102,12 @@ struct MeetingDetailView: View {
                     MeetingConflictView(id: id, sync: sync).id(id)
                 }
 
+                if let sync, let id = meeting.uuid, sync.ledger.deletedElsewhere[id] != nil {
+                    MeetingDeletedElsewhereView(id: id, sync: sync) { isDeleteConfirming = true }
+                        .disabled(!session.canDelete(meeting))
+                        .id(id)
+                }
+
                 notes
 
                 Divider()
@@ -216,6 +222,7 @@ struct MeetingDetailView: View {
             await refreshRepairState()
         }
         .onDisappear { playerModel.teardown() }
+        .showsMeeting(meeting.uuid, close: onDelete)
         // Never both at once (see #14 and the mic-hears-your-speakers issue,
         // #5): a recording starting must actively pause audio that was already
         // playing, not just leave the controls disabled from here on.
@@ -240,7 +247,7 @@ struct MeetingDetailView: View {
             Button("Delete", role: .destructive) { delete() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(DeleteMeetingConfirmation.message)
+            Text(DeleteMeetingConfirmation.message(everywhere: sync?.deletesEverywhere(meeting.uuid) == true))
         }
         .alert("Couldn't delete meeting", isPresented: $deleteError.presented()) {
             Button("OK") { deleteError = nil }
@@ -963,6 +970,7 @@ struct MeetingDetailView: View {
     /// Commits the toolbar's "Delete" flow, after confirmation.
     private func delete() {
         let meetingID = meeting.persistentModelID
+        let sharedID = meeting.uuid
         do {
             // `context.container`, not `context` itself — see
             // `MeetingDeletion.delete(meetingID:container:)` for why this needs
@@ -971,6 +979,7 @@ struct MeetingDetailView: View {
             try MeetingDeletion.delete(meetingID: meetingID, container: context.container)
             session.meetingWasDeleted(meetingID)
             onDelete()
+            sync?.deleted(sharedID)
         } catch {
             deleteError = error.localizedDescription
         }

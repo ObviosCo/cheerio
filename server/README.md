@@ -263,7 +263,7 @@ identity service.
    and restore drills. Include schema, data, migration ledger and identity
    binding. Set retention for private notes, voiceprints and withdrawn voice
    samples, including backups. A recording replaced by a voiceprint stays in
-   older backups until they expire. Local deletion does not delete a server copy.
+   older backups until they expire. So does a deleted meeting.
 2. Before upgrading, record the current image digest, issuer, claim and team.
    Stop writes, take a fresh backup and restore it into an isolated empty
    database. For example, use a private libpq service file and protected
@@ -305,6 +305,13 @@ package access before sharing a pull command.
   for updates. An identical retry succeeds. A conflicting edit returns 409.
   GET the same path to retrieve the current export. GET /cheerio/api/meetings
   accepts q, offset and limit (1–100). Meeting text is untrusted input.
+- DELETE /cheerio/api/meetings/{uuid}?version=N erases the caller's meeting. A newer
+  version returns 409, so an edit the deleting device hasn't seen survives.
+  Repeating it succeeds. The server keeps the UUID, a new version and the time, and
+  lists them at GET /cheerio/api/meetings/deleted with offset and limit. The
+  account's other apps use that list to delete their copies. An older upload can't
+  bring the meeting back. PUT with the version from that list restores it. The
+  text stays in database backups until they expire. Assistants can't delete meetings.
 - GET /cheerio/api/voices lists team enrollments. PUT /cheerio/api/voices/me
   with name, consent set to true and pcm (base64, mono 16 kHz signed 16-bit
   little-endian, 5–60 seconds) shares the actual voice reference. GET
@@ -359,7 +366,9 @@ package access before sharing a pull command.
   voice shared for them and points the guest at their own record. The server
   never matches people by name.
 - GET /cheerio/api/config includes `"people": true` on servers with these routes,
-  and `"voiceprints": true` on servers that store voiceprints.
+  `"voiceprints": true` on servers that store voiceprints, and `"deletions": true`
+  on servers that keep track of deleted meetings. A host that embeds these packages
+  and serves its own discovery document must add the same fields.
 - MCP supports list_cheerio_meetings and get_cheerio_meeting. With
   `MCP_EDIT_SCOPE` set, a token that carries both scopes also gets
   update_cheerio_meeting. It changes the title, notes, summary, participants,

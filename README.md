@@ -157,21 +157,26 @@ or later so Cheerio stays open after you sign in, and for the [setup guide](http
 in Settings and explicit consent when a provider requests offline access.
 **Settings → Sync** connects one Mac to a compatible
 Cheerio server. Enter its HTTPS address and choose **Sign in**. Confirm the account
-and server shown in Settings. **Upload new finished meetings** starts on for a new
+and server shown in Settings. **Automatic sync** starts on for a new
 connection. Turn it off before you sign in, or later, to choose meetings yourself.
 For a shared Mac and iPhone library, the [server operator](server/README.md#identity)
 can register the iPhone separately on server 0.2.0 or later. Both devices
 must use the same account and team.
 
-- **This Mac** → **Upload new finished meetings** sends private text exports of meetings
-  you start after connecting or turning it on. A text export includes the title, times, names, transcript,
+- **This Mac** → **Automatic sync** keeps your meetings the same on every device signed in
+  to your account. It uploads meetings you start after connecting or turning it on, sends
+  your later edits, and brings in what your other devices add or change. A text export includes the title, times, names, transcript,
   notes, summary and action items. A separately authorized assistant can read it.
   Meeting audio, calendar IDs and directives stay on the Mac.
-- To send earlier meetings or later edits, check individual rows and choose **Upload
-  selected** and confirm. This works with automatic uploads off. If a manual send fails,
-  choose it again. Automatic uploads queue while offline and retry while idle. Turning
-  them off clears pending uploads and leaves existing server copies in place.
-- **Server history** → **Download** adds a meeting to this Mac's library. You can also
+- Deleting a meeting deletes it from the server and your other devices too, including any
+  audio there. The confirmation says so. This needs a server that keeps track of deletions. If
+  another device has edits it hasn't sent, it keeps its copy and asks you.
+- **Upload earlier meetings** sends every finished meeting that is only on this Mac. To choose
+  them yourself, check individual rows, choose **Upload selected** and confirm. This works with
+  automatic sync off. If a manual send fails, choose it again. Automatic uploads queue while
+  offline and retry while idle. Turning automatic sync off clears pending uploads and leaves
+  existing server copies in place.
+- With automatic sync off, **Server history** → **Download** adds a meeting to this Mac's library. You can also
   choose **Save separate copy** to compare another device's changes without replacing
   your work. Imported action items are follow-ups for human review.
 - Edits made on the server, by an assistant or another device, reach meetings you've

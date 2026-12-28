@@ -16,6 +16,7 @@ struct ServerSettingsView: View {
     @State private var name = ""
     @State private var unusableRecording = false
     @State private var confirmingUpload = false
+    @State private var confirmingEarlier = false
     @State private var confirmingDisconnect = false
     @State private var confirmingWithdrawal = false
     @State private var section = SectionChoice.thisMac
@@ -62,7 +63,7 @@ struct ServerSettingsView: View {
                         Text("Record and take notes on this Mac without an account.")
                             .fixedSize(horizontal: false, vertical: true)
                         Text(
-                            "A server keeps copies of meetings you choose to upload so you can read them on another Mac. Ask your team for its HTTPS address, or leave this blank to stay local."
+                            "A server keeps your meetings the same on all your devices. Ask your team for its HTTPS address, or leave this blank to stay local."
                         )
                         .fixedSize(horizontal: false, vertical: true)
                         Link(
@@ -71,12 +72,12 @@ struct ServerSettingsView: View {
                         )
                         .buttonStyle(.link)
                         .accessibilityIdentifier("server-setup-guide")
-                        Toggle("Upload new finished meetings", isOn: $uploadOnConnect)
+                        Toggle("Automatic sync", isOn: $uploadOnConnect)
                             .disabled(!ready)
                         Text(
                             uploadOnConnect
-                                ? "After you sign in, new meetings send their title, times, names, transcript, notes, summary and action items to this server. Meeting audio stays on this Mac."
-                                : "Choose which meetings to upload after you sign in. Meeting audio stays on this Mac."
+                                ? "After you sign in, new meetings, edits and deletions sync with this server and your other devices. That covers the title, times, names, transcript, notes, summary and action items. Meeting audio stays on this Mac."
+                                : "Choose which meetings to upload or download after you sign in. Meeting audio stays on this Mac."
                         )
                         .foregroundStyle(Theme.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -206,18 +207,30 @@ struct ServerSettingsView: View {
     @ViewBuilder private var uploads: some View {
         Section {
             Toggle(
-                "Upload new finished meetings",
+                "Automatic sync",
                 isOn: Binding(
                     get: { sync.enabled }, set: { sync.setEnabled($0) })
             )
             .disabled(sync.enabled ? sync.busy : !ready)
             Text(
-                "Send the title, times, names, transcript, notes, summary and action items for meetings started after you connect or turn this on. Turning this off clears pending uploads. Meeting audio and directives stay on this Mac."
+                "Keeps your meetings the same on every device signed in to this account. New meetings, edits and deletions sync both ways. Meetings from before you connect or turn this on stay here until you upload them. Turning this off clears pending uploads. Meeting audio and directives stay on this Mac."
             )
             .font(.caption)
             if !sync.ledger.pending.isEmpty {
                 Button("Retry pending uploads (\(sync.ledger.pending.count))") { Task { await sync.retry() } }
                     .disabled(!ready)
+            }
+            let earlier = meetings.filter { sync.isOnlyHere($0) }.compactMap(\.uuid)
+            if sync.enabled, !earlier.isEmpty {
+                Button("Upload earlier meetings (\(earlier.count))…") { confirmingEarlier = true }
+                    .disabled(!ready)
+                    .confirmationDialog("Upload earlier meetings (\(earlier.count)) to \(sync.server)?", isPresented: $confirmingEarlier) {
+                        Button("Upload") { Task { await sync.uploadEarlier(earlier) } }
+                    } message: {
+                        Text(
+                            "Sends the text of meetings that are only on this Mac, and from there to your other devices. Meeting audio stays on this Mac."
+                        )
+                    }
             }
         }
         Section("Assistant access") {
@@ -226,7 +239,7 @@ struct ServerSettingsView: View {
             )
             Text(sync.assistantURL).textSelection(.enabled)
         }
-        Section("Choose existing meetings or send updated notes") {
+        Section("Choose meetings to upload") {
             Button("Upload selected (\(selected.count))") {
                 confirmingUpload = true
             }
@@ -249,6 +262,8 @@ struct ServerSettingsView: View {
                             }
                             if sync.ledger.conflicts.contains(id) {
                                 Text("Changed here and on the server · Open the meeting to choose a version.").font(.caption)
+                            } else if sync.ledger.deletedElsewhere[id] != nil {
+                                Text("Deleted on another device · Uploading it brings it back.").font(.caption)
                             } else if let version = sync.ledger.versions[id] {
                                 Text("Last synced version \(version)").font(.caption)
                             }
@@ -264,7 +279,7 @@ struct ServerSettingsView: View {
     @ViewBuilder private var history: some View {
         Section("Download to your library") {
             Text(
-                "Edits made on the server also reach meetings already on this Mac. If both changed the same thing, open the meeting to choose. Imported action items are follow-ups for you to review."
+                "With automatic sync on, meetings arrive here by themselves unless you deleted them on this Mac. If a meeting changed here and on the server in the same place, open it to choose. Imported action items are follow-ups for you to review."
             )
             .font(.caption)
             if let page = sync.page {

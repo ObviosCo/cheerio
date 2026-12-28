@@ -8,6 +8,9 @@ enum DeleteMeetingConfirmation {
         "Delete “\(meetingTitle)”?"
     }
 
-    static let message =
-        "This removes its transcript, notes, and any retained audio. This can't be undone."
+    static func message(everywhere: Bool) -> String {
+        everywhere
+            ? "This removes its transcript, notes, and any retained audio from this Mac, your Cheerio server and your other devices. This can't be undone."
+            : "This removes its transcript, notes, and any retained audio. This can't be undone."
+    }
 }

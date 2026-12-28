@@ -26,6 +26,7 @@ type fakeRepository struct {
 	agreed  *string
 	print   store.Voiceprint
 	fail    error
+	deleted []store.Deletion
 }
 
 func (f *fakeRepository) ListMeetings(_ context.Context, who store.Actor, q string, offset, _ int64) (store.MeetingList, error) {
@@ -64,6 +65,25 @@ func (f *fakeRepository) PutMeeting(_ context.Context, who store.Actor, m store.
 	f.owner = who
 	f.meeting = store.MeetingRecord{Meeting: m, Version: version + 1, UpdatedAt: testTime}
 	return f.meeting, nil
+}
+
+func (f *fakeRepository) DeleteMeeting(_ context.Context, who store.Actor, id string, version int64) error {
+	if who != f.owner || id != f.meeting.Meeting.UUID {
+		return store.ErrNotFound
+	}
+	if version != f.meeting.Version {
+		return store.ErrConflict
+	}
+	f.meeting = store.MeetingRecord{}
+	f.deleted = append(f.deleted, store.Deletion{UUID: id, Version: version + 1, DeletedAt: testTime})
+	return nil
+}
+
+func (f *fakeRepository) ListDeletedMeetings(_ context.Context, who store.Actor, _, _ int64) (store.DeletionList, error) {
+	if who != f.owner {
+		return store.DeletionList{}, nil
+	}
+	return store.DeletionList{Deleted: f.deleted, Total: int64(len(f.deleted))}, nil
 }
 
 func (f *fakeRepository) ListVoices(_ context.Context, who store.Actor) ([]store.Voice, error) {

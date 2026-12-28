@@ -53,6 +53,9 @@ struct MeetingView: View {
                         if capture.installed == nil { SpeechSetup() }
                     }
                     if let id = meeting.uuid, sync.ledger.conflicts.contains(id) { MeetingConflictView(id: id, sync: sync) }
+                    if let id = meeting.uuid, sync.ledger.deletedElsewhere[id] != nil {
+                        MeetingDeletedElsewhereView(id: id, sync: sync) { delete = true }.disabled(pending)
+                    }
                     Picker("Meeting", selection: $transcript) {
                         Text("Notes").tag(false)
                         Text("Transcript").tag(true)
@@ -93,7 +96,7 @@ struct MeetingView: View {
                             Button("Retry transcription and notes", systemImage: "arrow.clockwise") { capture.retry(meeting) }
                                 .disabled(pending || !sync.idle)
                         }
-                        Button("Delete from iPhone…", systemImage: "trash", role: .destructive) { delete = true }
+                        Button("Delete…", systemImage: "trash", role: .destructive) { delete = true }
                             .disabled(pending || sync.busy)
                     } label: {
                         Image(systemName: "ellipsis")
@@ -105,6 +108,7 @@ struct MeetingView: View {
             }
             .sheet(isPresented: $edit) { EditNote(meeting: meeting) }
             .holdsServerChanges(to: edit || speaker != nil ? meeting.uuid : nil)
+            .showsMeeting(meeting.uuid) { capture.page = .library }
             .sheet(isPresented: $server, onDismiss: { transferMessage = nil }) {
                 NavigationStack { ServerView() }.presentationDragIndicator(.visible)
             }
@@ -130,11 +134,19 @@ struct MeetingView: View {
             } message: {
                 Text("Send notes, names, transcript and follow-ups to \(sync.serverHost). Audio stays on this iPhone.")
             }
-            .confirmationDialog("Delete this meeting from iPhone?", isPresented: $delete, titleVisibility: .visible) {
-                Button("Delete local notes and audio", role: .destructive) { remove() }
+            .confirmationDialog(
+                sync.deletesEverywhere(meeting.uuid) ? "Delete this meeting everywhere?" : "Delete this meeting from iPhone?",
+                isPresented: $delete, titleVisibility: .visible
+            ) {
+                Button(
+                    sync.deletesEverywhere(meeting.uuid) ? "Delete from all devices" : "Delete local notes and audio", role: .destructive
+                ) { remove() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Any server copy will remain.")
+                Text(
+                    sync.deletesEverywhere(meeting.uuid)
+                        ? "Removes its text and any audio from this iPhone, \(sync.serverHost) and your other devices. This can’t be undone."
+                        : "Any server copy will remain.")
             }
             .task(id: meeting.audioDirectory) {
                 player?.stop()
@@ -285,10 +297,12 @@ struct MeetingView: View {
 
     private func remove() {
         player?.stop()
+        let id = meeting.uuid
         do {
             try capture.context.save()
             try MeetingDeletion.delete(meetingID: meeting.persistentModelID, container: capture.context.container)
             capture.page = .library
+            sync.deleted(id)
         } catch { capture.problem = "Couldn’t delete this meeting." }
     }
 }

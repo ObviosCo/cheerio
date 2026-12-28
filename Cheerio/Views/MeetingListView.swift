@@ -38,6 +38,7 @@ struct MeetingListView: View {
     /// The meeting a "Delete" context-menu choice is confirming. Same off-optional
     /// pattern as ``renamingMeeting``, and for the same reason: nothing about the
     /// row layout should change while a delete is pending confirmation.
+    @Environment(MeetingSyncController.self) private var sync: MeetingSyncController?
     @State private var deletingMeeting: Meeting?
     @State private var deleteError: String?
     /// Set from `convertMeetingKind`'s return value — the "Convert to…"
@@ -168,7 +169,7 @@ struct MeetingListView: View {
             Button("Delete", role: .destructive) { performDelete() }
             Button("Cancel", role: .cancel) { deletingMeeting = nil }
         } message: {
-            Text(DeleteMeetingConfirmation.message)
+            Text(DeleteMeetingConfirmation.message(everywhere: sync?.deletesEverywhere(deletingMeeting?.uuid) == true))
         }
         .alert("Couldn't delete meeting", isPresented: $deleteError.presented()) {
             Button("OK") { deleteError = nil }
@@ -502,6 +503,7 @@ struct MeetingListView: View {
         guard let deletingMeeting else { return }
         defer { self.deletingMeeting = nil }
         let meetingID = deletingMeeting.persistentModelID
+        let sharedID = deletingMeeting.uuid
         if selection == deletingMeeting { selection = nil }
         do {
             // `context.container`, not `context` itself — see
@@ -510,6 +512,7 @@ struct MeetingListView: View {
             // possibly in-flight recording.
             try MeetingDeletion.delete(meetingID: meetingID, container: context.container)
             session.meetingWasDeleted(meetingID)
+            sync?.deleted(sharedID)
         } catch {
             deleteError = error.localizedDescription
         }

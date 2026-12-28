@@ -18,6 +18,8 @@ type Repository interface {
 	ListMeetings(context.Context, store.Actor, string, int64, int64) (store.MeetingList, error)
 	GetMeeting(context.Context, store.Actor, string) (store.MeetingRecord, error)
 	PutMeeting(context.Context, store.Actor, store.Meeting, int64) (store.MeetingRecord, error)
+	DeleteMeeting(context.Context, store.Actor, string, int64) error
+	ListDeletedMeetings(context.Context, store.Actor, int64, int64) (store.DeletionList, error)
 	ListVoices(context.Context, store.Actor) ([]store.Voice, error)
 	GetVoice(context.Context, store.Actor, string) ([]byte, error)
 	PutVoice(context.Context, store.Actor, string, []byte, *int64) (store.Voice, error)
@@ -129,6 +131,8 @@ func (a *API) Routes(mux *http.ServeMux, base string, protect func(http.Handler)
 		return err
 	})
 	route("PUT", "meetings/{uuid}", a.putMeeting)
+	route("DELETE", "meetings/{uuid}", a.deleteMeeting)
+	route("GET", "meetings/deleted", a.listDeletedMeetings)
 	route("GET", "people", a.listPeople)
 	route("GET", "people/me", a.getPerson)
 	route("PUT", "people/me", a.putPerson)
@@ -169,13 +173,22 @@ type listInput struct {
 	Limit  *int64 `json:"limit,omitempty" jsonschema:"Page size from 1 to 100, default 30."`
 }
 
-func (a *API) list(ctx context.Context, who store.Actor, in listInput) (store.MeetingList, error) {
+// size checks the page and returns its limit.
+func (in listInput) size() (int64, error) {
 	limit := int64(30)
 	if in.Limit != nil {
 		limit = *in.Limit
 	}
 	if limit < 1 || limit > 100 || in.Offset < 0 {
-		return store.MeetingList{}, invalid("offset must be nonnegative and limit must be between 1 and 100")
+		return 0, invalid("offset must be nonnegative and limit must be between 1 and 100")
+	}
+	return limit, nil
+}
+
+func (a *API) list(ctx context.Context, who store.Actor, in listInput) (store.MeetingList, error) {
+	limit, err := in.size()
+	if err != nil {
+		return store.MeetingList{}, err
 	}
 	if !validText(in.Q) {
 		return store.MeetingList{}, invalid("invalid search text")
@@ -187,22 +200,29 @@ func (a *API) list(ctx context.Context, who store.Actor, in listInput) (store.Me
 	return result, err
 }
 
-func (a *API) listHTTP(w http.ResponseWriter, r *http.Request, who store.Actor) error {
-	q := r.URL.Query()
+func pageInput(q url.Values) (listInput, error) {
 	in := listInput{Q: q.Get("q")}
 	if q.Has("offset") {
 		offset, err := strconv.ParseInt(q.Get("offset"), 10, 64)
 		if err != nil {
-			return invalid("offset must be an integer")
+			return in, invalid("offset must be an integer")
 		}
 		in.Offset = offset
 	}
 	if q.Has("limit") {
 		limit, err := strconv.ParseInt(q.Get("limit"), 10, 64)
 		if err != nil {
-			return invalid("limit must be an integer")
+			return in, invalid("limit must be an integer")
 		}
 		in.Limit = &limit
+	}
+	return in, nil
+}
+
+func (a *API) listHTTP(w http.ResponseWriter, r *http.Request, who store.Actor) error {
+	in, err := pageInput(r.URL.Query())
+	if err != nil {
+		return err
 	}
 	result, err := a.list(r.Context(), who, in)
 	if err == nil {

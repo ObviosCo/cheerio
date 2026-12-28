@@ -286,6 +286,9 @@ func TestServer(t *testing.T) {
 		if !strings.Contains(call("GET", base+"api/config", "", "", 200), `"voiceprints":true`) {
 			t.Fatal("server does not advertise voiceprints")
 		}
+		if !strings.Contains(call("GET", base+"api/config", "", "", 200), `"deletions":true`) {
+			t.Fatal("server does not advertise meeting deletion")
+		}
 		peer := sign("another", c.team, c.client, "api", c.syncScope, "at+jwt")
 		recording := `{"name":"Sample","consent":true,"pcm":"` + base64.StdEncoding.EncodeToString(make([]byte, 5*store.PCMBytesPerSecond)) + `"}`
 		var voice store.Voice

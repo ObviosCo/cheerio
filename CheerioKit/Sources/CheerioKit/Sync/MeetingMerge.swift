@@ -42,6 +42,13 @@ public struct MeetingFingerprint: Codable, Sendable, Equatable {
         digests[field.rawValue] = Data(hash.prefix(16)).base64EncodedString()
     }
 
+    /// These fields as they are in `other`.
+    func replacing(_ fields: Set<Field>, from other: Self) -> Self {
+        var result = self
+        for field in fields { result.digests[field.rawValue] = other[field] }
+        return result
+    }
+
     func differences(from other: Self) -> Set<Field> {
         Set(Field.allCases.filter { self[$0] != other[$0] })
     }
@@ -87,7 +94,45 @@ extension [MeetingExport.Segment] {
     }
 }
 
+extension MeetingSyncLedger {
+    /// Whether this device's copy changed since it last matched the server. Nil if
+    /// there's no record to compare with. Whose task something is doesn't count,
+    /// because each device decides that for itself.
+    public func hasEdits(_ local: MeetingExport) throws -> Bool? {
+        guard let known = settledFingerprint(local.uuid) else { return nil }
+        return try !known.differences(from: MeetingFingerprint(local)).subtracting([.actionTrust]).isEmpty
+    }
+
+    /// What to upload over `remote`. A download never marks tasks or lines as yours, so
+    /// where this device didn't change them, the server's marks stay. Otherwise editing a
+    /// title on one device would make your tasks somebody else's on the one that recorded them.
+    public func outgoing(_ local: MeetingExport, over remote: MeetingExport) throws -> MeetingExport {
+        let mine = try MeetingFingerprint(local)
+        let theirs = try MeetingFingerprint(remote)
+        guard let known = settledFingerprint(local.uuid) else { return local }
+        let changed = known.differences(from: mine)
+        let differing = theirs.differences(from: mine)
+        let keepsItems = !changed.contains(.actionTrust) && !changed.contains(.actionItems) && !differing.contains(.actionItems)
+        var segments = local.segments
+        if !changed.contains(.lines), !differing.contains(.lines) {
+            segments = zip(local.segments.inMergeOrder, remote.segments.inMergeOrder).map { line, old in
+                line.displayLabel == old.displayLabel ? old : line
+            }
+        }
+        return MeetingExport(local, actionItems: keepsItems ? remote.actionItems : local.actionItems, segments: segments)
+    }
+}
+
 extension ServerMeeting {
+    /// Adds a meeting that this device doesn't have, and records what it looks like here.
+    @MainActor
+    public func download(in context: ModelContext, ledger: inout MeetingSyncLedger, ownerNames: Set<String>) throws {
+        let id = try meeting.importIfAbsent(in: context)
+        let added = try context.fetch(FetchDescriptor<Meeting>(predicate: #Predicate { $0.uuid == id })).first
+        guard let local = added?.readOnlyExport(ownerNames: ownerNames) else { throw SyncError.storage }
+        try ledger.accepted(id, version: version, content: meeting, local: local)
+    }
+
     /// Brings changes made elsewhere into this device's copy, and keeps edits made
     /// here that haven't been uploaded. Throws `conflict` with the meeting untouched
     /// if both sides changed the same thing. Returns whether anything changed here.
@@ -115,6 +160,7 @@ extension ServerMeeting {
             guard let incoming = remote.changes(since: base, keeping: local) else { throw SyncError.conflict }
             fields = incoming
         }
+        let unsent = replacingLocal ? [] : remote.differences(from: local).subtracting(fields).subtracting([.actionTrust])
         if fields.contains(.lines), !meeting.hasUsableTranscript { throw SyncError.invalidResponse }
         // Save edits in progress first, so undoing a failed merge can't lose them.
         // Do it even with nothing to take: the ledger is about to record that this
@@ -129,7 +175,12 @@ extension ServerMeeting {
                 throw SyncError.storage
             }
         }
-        ledger.accepted(id, version: version, fingerprint: remote)
+        // Taking a change can also adjust things here, such as whose task it is. Only what
+        // the person changed still has to be sent.
+        guard let result = entry.readOnlyExport(ownerNames: ownerNames) else { throw SyncError.storage }
+        let settled = try MeetingFingerprint(result).replacing(unsent, from: remote)
+        ledger.accepted(id, version: version, fingerprint: remote, settled: settled)
+        if !unsent.isEmpty { ledger.check(id) }
         return !fields.isEmpty
     }
 }

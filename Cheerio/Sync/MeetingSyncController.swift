@@ -44,9 +44,17 @@ final class MeetingSyncController {
     var assistantURL: String { connection?.config.resource.deletingLastPathComponent().appending(path: "mcp").absoluteString ?? "" }
     var enabled: Bool { ledger.enabledSince != nil }
     /// Meetings open in an editor. Set through `holdsServerChanges(to:)`.
-    var editing = Set<UUID>()
-    /// The iPhone has one switch for sync in both directions. The Mac's covers
-    /// uploads only.
+    private var editing = Set<UUID>()
+    /// Meetings on screen. Set through `showsMeeting(_:close:)`.
+    private var open = Set<UUID>()
+    /// Meetings deleted on another device that are still on screen here. The view
+    /// closes first, because it can't outlive the model it shows.
+    private(set) var closing = Set<UUID>()
+    /// Server versions that can't be read here. Not tried again until relaunch.
+    private var unreadable: [UUID: Int] = [:]
+    /// Whether the last pass left meetings for the next one.
+    private var unfinished = false
+    /// With automatic sync off, the Mac still brings in edits to meetings it shares.
     private var pullsAutomatically: Bool {
         #if os(iOS)
             enabled
@@ -83,11 +91,10 @@ final class MeetingSyncController {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(120)) } catch { return }
                 guard let self else { return }
-                await self.retry()
                 // Names and older meetings change rarely. Check for them about once an hour.
                 tick += 1
                 let hourly = tick.isMultiple(of: 30)
-                await self.pull(everything: hourly)
+                await self.synchronize(everything: hourly)
                 if hourly { await self.refreshPeople(quietly: true) }
             }
         }
@@ -105,8 +112,23 @@ final class MeetingSyncController {
         }
         guard enabled else { return }
         ledger.finished(meeting)
+        // Processing again changes a meeting that's already shared.
+        if let id = meeting.uuid { ledger.check(id) }
         persist()
         Task { await retry() }
+    }
+
+    /// Changes the saved queue even while the Keychain is locked, so nothing done
+    /// before it opens gets lost.
+    private func updateLedger(_ change: (inout MeetingSyncLedger) -> Void) {
+        if needsUnlock {
+            guard !needsCleanup, UserDefaults.standard.bool(forKey: Self.connectedKey), var saved = savedLedger() else { return }
+            saved.update(change)
+            persist(saved)
+        } else if connection != nil {
+            change(&ledger)
+            persist()
+        }
     }
 
     private func savedLedger() -> MeetingSyncLedger.Saved? {
@@ -116,6 +138,8 @@ final class MeetingSyncController {
 
     private func persist() {
         guard !preview, let connection else { return }
+        // What's on screen can still change, and quitting leaves no chance to say so.
+        for id in open { ledger.check(id) }
         persist(.init(sessionID: connection.sessionID, ledger: ledger))
     }
 
@@ -137,8 +161,7 @@ final class MeetingSyncController {
             ledger = savedLedger()?.restore(for: saved.sessionID) ?? MeetingSyncLedger()
             confirm("")
             Task {
-                await retry()
-                await pull(everything: true)
+                await synchronize(everything: true)
                 await refreshPeople(quietly: true)
             }
         } catch {
@@ -160,8 +183,9 @@ final class MeetingSyncController {
             // renewal keep the saved choice and original eligibility boundary.
             ledger = MeetingSyncLedger(enabledSince: automaticSync ? .now : nil)
             UserDefaults.standard.set(true, forKey: Self.connectedKey)
-            confirm(automaticSync ? "Automatic sync is on." : "Connected. Automatic uploads are off.")
+            confirm(automaticSync ? "Automatic sync is on." : "Connected. Automatic sync is off.")
             persist()
+            if automaticSync { Task { await synchronize(everything: true) } }
         } catch {
             report(error)
         }
@@ -181,10 +205,7 @@ final class MeetingSyncController {
             pendingRotation = nil
             needsSignIn = false
             confirm("Signed in again.")
-            Task {
-                await retry()
-                await pull(everything: true)
-            }
+            Task { await synchronize(everything: true) }
         } catch { report(error) }
     }
 
@@ -206,6 +227,9 @@ final class MeetingSyncController {
         pendingRotation = nil
         needsSignIn = false
         ledger = MeetingSyncLedger()
+        closing = []
+        unreadable = [:]
+        unfinished = false
         needsUnlock = false
         needsCleanup = true
         page = nil
@@ -241,8 +265,9 @@ final class MeetingSyncController {
     func setEnabled(_ value: Bool) {
         guard connection != nil, !busy, !value || (idle && !needsSignIn) else { return }
         ledger.enable(at: value ? .now : nil)
-        confirm(value ? "Only meetings started from now on will upload automatically." : "Automatic uploads are off.")
+        confirm(value ? "Automatic sync is on." : "Automatic sync is off.")
         persist()
+        if value { Task { await synchronize(everything: true) } }
     }
 
     /// Keep an unsaved rotation separate. A locked Keychain must block every
@@ -321,6 +346,15 @@ final class MeetingSyncController {
             }
     }
 
+    /// Makes this device match the account's others: uploads what changed here, brings
+    /// in what changed elsewhere, and deletes in both directions.
+    func synchronize(everything: Bool) async {
+        await retry()
+        await sendDeletions()
+        await pull(everything: everything)
+        await sendEdits()
+    }
+
     func retry() async {
         guard enabled, !ledger.pending.isEmpty else { return }
         await upload(ledger.pending)
@@ -332,14 +366,12 @@ final class MeetingSyncController {
         await upload(Array(Set(ids)))
     }
 
-    private func upload(_ ids: [UUID]) async {
+    private func upload(_ ids: [UUID], quietly: Bool = false) async {
         guard !ids.isEmpty else { return }
-        await perform { client in
+        await perform(quietly: quietly) { client in
             let ownerNames = SpeakerLabeling.ownerNames(context: context)
             var sent = 0
-            var conflicts = 0
-            var oversized = 0
-            var rejected = 0
+            var problem: SyncError?
             for id in ids {
                 guard idle else { throw SyncError.busy }
                 guard let entry = try eligible(id) else {
@@ -348,34 +380,22 @@ final class MeetingSyncController {
                     continue
                 }
                 do {
-                    do {
-                        try await send(entry, id, client, ownerNames: ownerNames)
-                    } catch SyncError.conflict {
-                        // The server moved on. If its changes don't touch the ones
-                        // made here, take them and send the result once more.
-                        try requireIdle()
-                        let remote = try await client.meeting(id)
-                        try requireIdle()
-                        guard let entry = try eligible(id) else { throw SyncError.conflict }
-                        _ = try merge(remote, into: entry, ownerNames: ownerNames)
-                        try await send(entry, id, client, ownerNames: ownerNames)
-                    }
+                    try await send(entry, id, client, ownerNames: ownerNames)
                     sent += 1
                 } catch SyncError.conflict {
                     ledger.conflict(id)
-                    conflicts += 1
-                } catch SyncError.tooLarge {
+                    problem = .conflict
+                } catch let error as SyncError where error == .tooLarge || error == .rejected {
                     ledger.reject(id)
-                    oversized += 1
-                } catch SyncError.rejected {
-                    ledger.reject(id)
-                    rejected += 1
+                    ledger.checked(id)
+                    if problem != .conflict { problem = error }
+                } catch let error as SyncError where error == .editing || error == .notFound {
+                    // An editor just opened, or another device just deleted it. The next pass sorts it out.
+                    problem = problem ?? error
                 }
                 persist()
             }
-            if conflicts > 0 { throw SyncError.conflict }
-            if oversized > 0 { throw SyncError.tooLarge }
-            if rejected > 0 { throw SyncError.rejected }
+            if let problem { throw problem }
             return sent == 1 ? "Meeting uploaded." : "Uploaded \(sent) meetings."
         }
     }
@@ -386,17 +406,52 @@ final class MeetingSyncController {
         return entry
     }
 
-    /// Sends the meeting as it is now, over `version` or the last one agreed with
-    /// the server.
-    private func send(
-        _ entry: Meeting, _ id: UUID, _ client: ServerConnection, ownerNames: Set<String>, over version: Int? = nil
+    /// Any meeting with this ID, whether or not it can be synced.
+    private func stored(_ id: UUID) throws -> Meeting? {
+        try context.fetch(FetchDescriptor<Meeting>(predicate: #Predicate { $0.uuid == id })).first
+    }
+
+    /// Sends the meeting as it is now. If the server moved on, takes its changes first,
+    /// unless both sides changed the same thing.
+    private func send(_ entry: Meeting, _ id: UUID, _ client: ServerConnection, ownerNames: Set<String>) async throws {
+        if let deleted = ledger.deletedElsewhere[id] {
+            // The person chose to keep it, so this replaces the deletion.
+            return try await put(entry, id, client, ownerNames: ownerNames, version: deleted)
+        }
+        if ledger.versions[id] == nil {
+            do { return try await put(entry, id, client, ownerNames: ownerNames, version: 0) } catch SyncError.conflict {}
+        }
+        // Another device can save between reading and writing. Start over a few times
+        // before calling that a conflict.
+        for _ in 0..<3 {
+            try requireIdle()
+            let remote = try await client.meeting(id)
+            try requireIdle()
+            guard let entry = try eligible(id) else { throw SyncError.notFound }
+            if remote.version != ledger.versions[id] || ledger.fingerprint(id) == nil {
+                _ = try merge(remote, into: entry, ownerNames: ownerNames)
+            }
+            do {
+                return try await put(entry, id, client, ownerNames: ownerNames, over: remote, version: remote.version)
+            } catch SyncError.conflict {}
+        }
+        throw SyncError.conflict
+    }
+
+    private func put(
+        _ entry: Meeting, _ id: UUID, _ client: ServerConnection, ownerNames: Set<String>, over remote: ServerMeeting? = nil,
+        version: Int
     ) async throws {
-        guard let snapshot = entry.readOnlyExport(ownerNames: ownerNames) else { throw SyncError.storage }
+        guard let local = entry.readOnlyExport(ownerNames: ownerNames) else { throw SyncError.storage }
         // Backfill or autosave may have left an ID only in memory.
         // Never create a remote copy until this snapshot is durable.
         do { try context.save() } catch { throw SyncError.storage }
-        let saved = try await client.upload(snapshot, version: version ?? ledger.versions[id] ?? 0)
-        try ledger.accepted(id, version: saved, content: snapshot)
+        let content = try remote.map { try ledger.outgoing(local, over: $0.meeting) } ?? local
+        let saved = try await client.upload(content, version: version)
+        guard !ledger.deletedDuringUpload(id, version: saved) else { return persist() }
+        try ledger.accepted(id, version: saved, content: content, local: local)
+        // It may have been edited during the upload.
+        if let now = try eligible(id)?.readOnlyExport(ownerNames: ownerNames), try ledger.hasEdits(now) == true { ledger.check(id) }
         persist()
     }
 
@@ -415,10 +470,10 @@ final class MeetingSyncController {
 
     // MARK: Changes made elsewhere
 
-    /// Brings in edits an assistant or another device made to meetings that this
-    /// device already shares with the server. Never adds a meeting or sends one.
+    /// Brings in edits an assistant or another device made. With automatic sync on, also
+    /// adds meetings that this device doesn't have and removes ones deleted elsewhere.
     func pull(everything: Bool) async {
-        guard pullsAutomatically, !ledger.versions.isEmpty else { return }
+        guard pullsAutomatically, enabled || !ledger.versions.isEmpty else { return }
         await perform(quietly: true) { client in
             _ = try await pull(client, everything: everything)
             return ""
@@ -426,26 +481,56 @@ final class MeetingSyncController {
     }
 
     /// The list is newest first, so its first page covers nearly every edit.
-    /// Returns how many meetings changed here.
-    private func pull(_ client: ServerConnection, everything: Bool) async throws -> Int {
+    /// Returns how many meetings arrived and how many changed here.
+    private func pull(_ client: ServerConnection, everything requested: Bool) async throws -> (added: Int, updated: Int) {
+        let everything = requested || unfinished
         let ownerNames = SpeakerLabeling.ownerNames(context: context)
+        if enabled {
+            if everything || ledger.serverDeletes == nil {
+                ledger.serverDeletes = try await client.currentConfiguration().deletions == true
+                persist()
+            }
+            if ledger.serverDeletes == true { try await applyDeletions(client, everything: everything, ownerNames: ownerNames) }
+        }
+        var added = 0
         var updated = 0
         var start = 0
-        // Meetings from an earlier app need one download each to learn what the
-        // server holds. Spread them out instead of keeping sync busy.
+        // Meetings that are on both sides without a record of when they last matched need
+        // one download each. That happens after reconnecting or updating from an earlier
+        // app. Spread them out instead of keeping sync busy.
         var unknown = 25
         while true {
             try requireIdle()
             let list = try await client.meetings(offset: start, limit: 100)
             for row in list.meetings {
                 let id = row.uuid
-                guard let version = ledger.versions[id], !ledger.conflicts.contains(id), !editing.contains(id) else { continue }
-                let newer = row.version > version
-                guard newer || (row.version == version && ledger.fingerprint(id) == nil && unknown > 0) else { continue }
-                guard try eligible(id) != nil else { continue }
-                if !newer { unknown -= 1 }
+                guard !editing.contains(id), unreadable[id] != row.version else { continue }
                 try requireIdle()
                 do {
+                    guard try stored(id) != nil else {
+                        guard enabled, ledger.canDownload(id) else { continue }
+                        let remote = try await client.meeting(id)
+                        try requireIdle()
+                        guard try stored(id) == nil, ledger.canDownload(id) else { continue }
+                        try download(remote, ownerNames: ownerNames)
+                        added += 1
+                        continue
+                    }
+                    if let deleted = ledger.deletedElsewhere[id] {
+                        guard row.version > deleted else { continue }
+                        ledger.restoredElsewhere(id)
+                    }
+                    guard !ledger.conflicts.contains(id), try eligible(id) != nil else { continue }
+                    let known = ledger.versions[id]
+                    if let known {
+                        guard row.version > known || (row.version == known && ledger.fingerprint(id) == nil) else { continue }
+                    } else {
+                        guard enabled, !ledger.pending.contains(id), !ledger.rejected.contains(id) else { continue }
+                    }
+                    if known == nil || known == row.version {
+                        unknown -= 1
+                        guard unknown >= 0 else { continue }
+                    }
                     let remote = try await client.meeting(id)
                     // Recording or deleting may have started meanwhile.
                     try requireIdle()
@@ -454,16 +539,185 @@ final class MeetingSyncController {
                 } catch SyncError.conflict {
                     ledger.conflict(id)
                     persist()
-                } catch let error as SyncError where [.notFound, .invalidResponse, .tooLarge, .editing].contains(error) {
+                } catch let error as SyncError where [.invalidResponse, .tooLarge].contains(error) {
+                    unreadable[id] = row.version
+                } catch let error as SyncError where [.notFound, .editing, .duplicate].contains(error) {
                     continue
                 } catch is DecodingError {
-                    continue
+                    unreadable[id] = row.version
                 }
             }
             start += list.meetings.count
-            guard everything, !list.meetings.isEmpty, start < list.total else { return updated }
+            guard everything, !list.meetings.isEmpty, start < list.total else { break }
+        }
+        unfinished = unknown < 0
+        return (added, updated)
+    }
+
+    private func download(_ remote: ServerMeeting, ownerNames: Set<String>) throws {
+        // Saving can notify observers that read the ledger, so work on a copy.
+        var next = ledger
+        try remote.download(in: context, ledger: &next, ownerNames: ownerNames)
+        ledger = next
+        persist()
+    }
+
+    // MARK: Edits made here
+
+    /// Uploads meetings that changed on this device since they last matched the server.
+    /// Compares them here first, so it contacts the server only if there is something to send.
+    func sendEdits() async {
+        guard enabled, connection != nil, !needsSignIn, !busy, idle else { return }
+        let ownerNames = SpeakerLabeling.ownerNames(context: context)
+        var changed: [UUID] = []
+        for id in ledger.unchecked.union(open.intersection(ledger.versions.keys)) where !editing.contains(id) {
+            guard idle else { return }
+            guard !ledger.conflicts.contains(id), ledger.deletedElsewhere[id] == nil else { continue }
+            guard let local = (try? eligible(id))?.readOnlyExport(ownerNames: ownerNames) else {
+                ledger.checked(id)
+                continue
+            }
+            // Without a record to compare with, the next download decides.
+            guard let edited = try? ledger.hasEdits(local) else { continue }
+            if edited { changed.append(id) } else { ledger.checked(id) }
+            // Long transcripts take a moment. Keep the app responsive between them.
+            await Task.yield()
+        }
+        persist()
+        await upload(changed, quietly: true)
+    }
+
+    func hold(_ id: UUID) { editing.insert(id) }
+
+    func release(_ id: UUID) {
+        editing.remove(id)
+        changedHere(id)
+    }
+
+    func opened(_ id: UUID) {
+        open.insert(id)
+        updateLedger { $0.check(id) }
+    }
+
+    func closed(_ id: UUID) {
+        guard open.remove(id) != nil else { return }
+        if closing.remove(id) != nil { Task { await pull(everything: false) } }
+        changedHere(id)
+    }
+
+    private func changedHere(_ id: UUID) {
+        guard needsUnlock || ledger.versions[id] != nil else { return }
+        updateLedger { $0.check(id) }
+        Task { await sendEdits() }
+    }
+
+    // MARK: Deleting
+
+    /// Whether deleting this meeting here also deletes it from the server and the
+    /// account's other devices. The person sees this before they confirm.
+    func deletesEverywhere(_ id: UUID?) -> Bool {
+        guard let id else { return false }
+        return needsUnlock ? savedLedger()?.deletesEverywhere(id) == true : ledger.deletesEverywhere(id)
+    }
+
+    /// Call after deleting a meeting because the person asked.
+    func deleted(_ id: UUID?) {
+        guard let id else { return }
+        open.remove(id)
+        editing.remove(id)
+        closing.remove(id)
+        updateLedger { $0.deletedHere(id) }
+        Task { await sendDeletions() }
+    }
+
+    private func sendDeletions() async {
+        guard enabled, !ledger.deletions.isEmpty else { return }
+        var returning = false
+        await perform(quietly: true) { client in
+            for (id, version) in ledger.deletions {
+                try requireIdle()
+                do {
+                    try await client.delete(id, version: version)
+                } catch SyncError.notFound {
+                    // It's already gone.
+                } catch SyncError.conflict {
+                    returning = true
+                }
+                ledger.forget(id)
+                persist()
+            }
+            return ""
+        }
+        if returning {
+            issue =
+                "A meeting you deleted has newer changes from another device, so it’s coming back. Delete it again if you don’t need it."
         }
     }
+
+    private func applyDeletions(_ client: ServerConnection, everything: Bool, ownerNames: Set<String>) async throws {
+        var start = 0
+        while true {
+            try requireIdle()
+            let list = try await client.deletedMeetings(offset: start, limit: 100)
+            try requireIdle()
+            for row in list.deleted {
+                let id = row.uuid
+                guard let entry = try stored(id) else {
+                    if ledger.forget(id) { persist() }
+                    continue
+                }
+                guard entry.isSyncEligible, !editing.contains(id),
+                    let local = entry.readOnlyExport(ownerNames: ownerNames)
+                else { continue }
+                switch try ledger.effect(ofDeletionAt: row.version, on: local) {
+                case .none: continue
+                case .ask:
+                    guard ledger.deletedElsewhere[id] != row.version else { continue }
+                    ledger.keepDespiteDeletion(id, version: row.version)
+                case .remove:
+                    guard !open.contains(id) else {
+                        closing.insert(id)
+                        continue
+                    }
+                    try remove(entry)
+                    ledger.forget(id)
+                }
+                persist()
+            }
+            start += list.deleted.count
+            guard everything, !list.deleted.isEmpty, start < list.total else { return }
+        }
+    }
+
+    private func remove(_ entry: Meeting) throws {
+        let model = entry.persistentModelID
+        do {
+            try context.save()
+            try MeetingDeletion.delete(meetingID: model, container: context.container)
+        } catch { throw SyncError.storage }
+        #if os(macOS)
+            capture.meetingWasDeleted(model)
+        #endif
+    }
+
+    // MARK: Earlier meetings
+
+    /// Whether this finished meeting is only on this device and nothing will send it.
+    func isOnlyHere(_ meeting: Meeting) -> Bool {
+        guard let id = meeting.uuid, meeting.isSyncEligible else { return false }
+        return ledger.canEnqueue(id)
+    }
+
+    /// Queues meetings from before this device connected. Unlike a manual selection, they
+    /// stay queued until they arrive.
+    func uploadEarlier(_ ids: [UUID]) async {
+        guard enabled else { return }
+        ledger.enqueue(ids)
+        persist()
+        await retry()
+    }
+
+    // MARK: Checking and choosing versions
 
     /// Checks one meeting because the person asked.
     func update(_ id: UUID) async {
@@ -500,8 +754,8 @@ final class MeetingSyncController {
             let remote = try await client.meeting(id)
             try requireIdle()
             guard let entry = try eligible(id) else { throw SyncError.notFound }
-            try await send(
-                entry, id, client, ownerNames: SpeakerLabeling.ownerNames(context: context), over: remote.version)
+            try await put(
+                entry, id, client, ownerNames: SpeakerLabeling.ownerNames(context: context), over: remote, version: remote.version)
             return "The server now has this device’s version."
         }
     }
@@ -510,13 +764,14 @@ final class MeetingSyncController {
         await perform { client in
             page = try await client.meetings(offset: start, query: query)
             offset = start
-            let updated = pullsAutomatically ? try await pull(client, everything: true) : 0
-            return switch updated {
-            case 0: "Server history refreshed."
-            case 1: "Server history refreshed. Updated 1 meeting on this device."
-            default: "Server history refreshed. Updated \(updated) meetings on this device."
-            }
+            guard pullsAutomatically else { return "Server history refreshed." }
+            let (added, updated) = try await pull(client, everything: true)
+            var message = "Server history refreshed."
+            if added > 0 { message += " Added \(added) to this device." }
+            if updated > 0 { message += " Updated \(updated) on this device." }
+            return message
         }
+        await sendEdits()
     }
 
     func refreshVoices() async {
@@ -849,10 +1104,10 @@ final class MeetingSyncController {
         await perform { client in
             let result = try await client.meeting(id)
             guard idle else { throw SyncError.busy }
-            let imported = try result.meeting.importIfAbsent(in: context, asCopy: asCopy)
-            if !asCopy {
-                try ledger.accepted(imported, version: result.version, content: result.meeting)
-                persist()
+            if asCopy {
+                _ = try result.meeting.importIfAbsent(in: context, asCopy: true)
+            } else {
+                try download(result, ownerNames: SpeakerLabeling.ownerNames(context: context))
             }
             return asCopy ? "Added a separate server copy to your library." : "Added to your library."
         }

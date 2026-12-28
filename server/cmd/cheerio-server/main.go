@@ -180,6 +180,8 @@ func routes(c config, provider *oidc.Provider, repo api.Repository) (http.Handle
 		"people": true,
 		// Apps that see this share voiceprints and stop uploading recordings.
 		"voiceprints": true,
+		// Apps delete a meeting everywhere only if the server keeps track of it.
+		"deletions": true,
 	}
 	if c.iphoneClient != "" {
 		nativeConfig["iphoneClientId"] = c.iphoneClient

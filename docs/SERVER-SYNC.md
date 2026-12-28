@@ -11,13 +11,12 @@ The desktop download includes no hosted service or default server address.
 
 The [iPhone development build](IPHONE.md) uses Settings → Cheerio Server.
 The operator must enable a separate [iPhone registration](../server/README.md#identity).
-**Automatic sync** defaults to on for new iPhone connections. On a Mac the same
-setting is **Upload new finished meetings**, which defaults to on for connections
-made after 26.12.4. You can switch either off before signing in or later.
-Existing connections retain their setting.
+**Automatic sync** keeps meetings the same on every device signed in to one account.
+It defaults to on for new connections, except on a Mac that connected with 26.12.4 or earlier.
+You can switch it off before signing in or later. Existing connections retain their setting.
 The cloud button on a meeting lets you upload it manually.
-Use the same account and team on both devices. Browse Server in Meetings and
-download a meeting to create a local text copy. Audio stays on the recording device.
+Use the same account and team on every device. Meetings on the server then arrive in each
+library by themselves, as text. Audio stays on the recording device.
 
 ## Moving from 26.11.1
 
@@ -37,7 +36,7 @@ download a meeting to create a local text copy. Audio stays on the recording dev
   `cheerio:mcp`) can only call `list_cheerio_meetings` and `get_cheerio_meeting`
   for the signed-in account. It cannot read local data, write or access voices.
   An operator can enable a [separate edit scope](../server/README.md#configuration) that adds `update_cheerio_meeting`.
-  Those edits change the server copy. The apps [bring them in](#changes-made-on-the-server) while idle. App versions without that
+  Those edits change the server copy. The apps [bring them in](#changes-made-on-other-devices-or-the-server) while idle. App versions without that
   keep their own copy and show a conflict on upload.
   Review any assistant’s data policy. Custom processing is up to the deployment.
   There is no callback translation, job submission or customer publication.
@@ -46,7 +45,7 @@ download a meeting to create a local text copy. Audio stays on the recording dev
 
 Use **Settings → Sync** on a Mac with a compatible Cheerio server.
 The app accepts the HTTPS origin or its `/cheerio/` path. It has no default server.
-No network call or sign-in is necessary for recording, processing or export. Confirm the server and account. **Upload new finished meetings** covers meetings you start from then on. To send earlier meetings, choose them and confirm **Upload selected**. Manual sends are one-time. Reselect them after a failure.
+No network call or sign-in is necessary for recording, processing or export. Confirm the server and account. **Automatic sync** uploads meetings you start from then on, and downloads the ones already on the server. **Upload earlier meetings** sends every finished meeting that is only on this device, once you confirm. Those stay queued until they arrive. You can also choose individual meetings and confirm **Upload selected**. Those sends are one-time. Reselect them after a failure.
 
 ## Deployment contract
 
@@ -104,19 +103,21 @@ merges the newer version and retries once. If they overlap, it stops with a conf
 Listing history never advances the local write version. Only an upload, an import or a
 completed merge does.
 
-### Changes made on the server
+### Changes made on other devices or the server
 
-The app lists server versions at launch, about every two minutes while idle and on refresh. It downloads
-a meeting only if this device already shares it and the server's version is newer.
+The app lists server versions at launch, about every two minutes while idle and on refresh.
 Most checks read the 100 newest meetings. Launch, refresh and an hourly check read all of them.
-On a Mac this works with automatic uploads off, because it sends nothing. On an iPhone it
-follows **Automatic sync**, and the meeting menu has a manual check.
+With **Automatic sync** on, the app adds meetings this device doesn't have, unless you
+deleted them here. It also updates the ones it has. With it off, a Mac still updates
+meetings it already shares, because that sends nothing. On an iPhone the meeting menu has a manual check.
+A meeting on both sides without a record of sharing it, such as after reconnecting, is
+compared first. If the copies differ, the app asks.
 
 The ledger keeps a short digest of each field from the last version both sides agreed on, never the text.
 Comparing it with both copies shows who changed what:
 
 - Changed only on the server: the app takes it.
-- Changed only here: the app keeps it, and it stays unsent until you upload.
+- Changed only here: the app keeps it. With automatic sync on, it uploads the change.
 - Changed on both sides, or a transcript changed on one side and its speaker names on
   the other: nothing is replaced. The meeting offers **Use server version**, **Keep this
   version** and a separate copy to compare.
@@ -126,7 +127,29 @@ Audio, the calendar link and hidden duplicate lines are never touched. A server 
 action item into a follow-up but can't make one actionable. New items arrive as follow-ups.
 A meeting synced by an earlier app version has no digest. The app records one
 from the server if the version hasn't moved. If it has and the copies differ, the app asks.
-Deleting a meeting on either side still doesn't affect the other.
+
+### Edits made here
+
+With automatic sync on, an edit to a shared meeting uploads when you close the meeting, or
+within about two minutes while it stays open and Cheerio is idle. The app reads the server's copy first
+and combines the two. A device can't know whose tasks a downloaded meeting holds, so
+it leaves the server's record of that alone unless you change it.
+
+### Deletions
+
+Discovery includes `"deletions": true` on servers that keep track of deleted meetings. With such a
+server and automatic sync on, deleting a shared meeting deletes it from the server and from
+the account's other devices, including any audio there. The confirmation says so.
+Otherwise a deletion stays on the device, and automatic sync won't download that meeting again.
+
+- A deletion made offline waits in the queue. Turning automatic sync off keeps it local.
+- The app names the last version it saw. If the server has a newer one, it keeps the
+  meeting, and the meeting returns to this device with those changes.
+- Another device removes its copy only if that copy has no unsent edits and no conflict. Otherwise
+  the meeting offers **Keep it on all devices** and **Delete it here too**. A meeting
+  that is open closes first.
+- A meeting that is only missing from the server, such as after restoring a backup, is
+  never deleted here. Audio retention never affects the server or other devices.
 
 Use `GET /cheerio/api/me` to verify subject and team. The Mac sends the
 verified identifiers as percent-encoded UTF-8 in `X-Cheerio-Subject` and
@@ -135,13 +158,13 @@ through any proxy. The server checks them against the authenticated account
 before accessing data. A mismatch returns 403 and pauses sync. PUT to
 `/cheerio/api/meetings/{uuid}` with `meeting` and `version` (zero on create,
 then the confirmed version). GET the same path to retrieve it. List the caller’s
-history at `GET /cheerio/api/meetings` with offset and limit. There is no
-delete propagation. Local retention never affects the server.
+history at `GET /cheerio/api/meetings` with offset and limit. DELETE the same path with
+the confirmed `version` in the query. List deletions at `GET /cheerio/api/meetings/deleted`.
 
 `MeetingExport` carries UUID, title, UTC times, names, labeled segments, notes,
 summary and actions. The request is limited to 8 MiB. No calendar identifiers,
 meeting audio, file paths, directive sessions or stored voice models are included. Imports insert a new SwiftData
-meeting without audio and never trigger automatic uploads. A comparison
+meeting without audio. Only a later edit uploads. A comparison
 copy gets a new UUID. Remote actions enter as follow-ups. Review the text before
 acting on it or making it available to a connected assistant.
 
@@ -212,12 +235,14 @@ came from another model stays unnamed until both devices run a matching version.
 2. With no server configured, record and finish a meeting. Sign in and check
    that the server is empty. Enable uploads and finish another meeting offline.
    Restore connectivity and retry. Check one server copy and no audio.
-3. Select one earlier meeting and send it. Sign in on another test Mac, download
-   the meeting and check the transcript, labels, notes and follow-ups.
-4. Change the notes on one Mac and upload. Within a few minutes the other must show them.
-   Then change the title on one and the notes on the other, and upload both. Both edits must
-   reach both Macs. Finally change the same notes on both. The second upload must show a conflict on
+3. Choose **Upload earlier meetings**. Sign in on another test Mac. Both meetings must arrive by
+   themselves. Check the transcript, labels, notes and follow-ups.
+4. Change the notes on one Mac and close the meeting. Within a few minutes the other must show them.
+   Then change the title on one and the notes on the other while both are offline. Both edits must
+   reach both Macs. Finally change the same notes on both. One of them must show a conflict on
    the meeting and replace nothing. Try each choice. Verify a different server account cannot read it.
+   Delete a meeting on one Mac. It must leave the other, even while open there. Then edit a meeting
+   offline on one Mac and delete it on the other. The edited copy must stay and offer both choices.
 5. On one Mac record a test voice. Discard it before consent and check the roster
    is unchanged. Repeat with consent, choose it from the other account and check
    local recognition. Check that `TeamVoices/` holds a `.voiceprint` file and no audio.

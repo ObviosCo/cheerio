@@ -26,7 +26,7 @@ const DateLayout = "2006-01-02T15:04:05Z"
 
 func date(t time.Time) string { return t.UTC().Format(DateLayout) }
 
-const meetingSearch = ` WHERE team=$1 AND owner_subject=$2 AND ($3='' OR strpos(lower(search_text), lower($3)) > 0)`
+const meetingSearch = ` WHERE team=$1 AND owner_subject=$2 AND content IS NOT NULL AND ($3='' OR strpos(lower(search_text), lower($3)) > 0)`
 
 func (s *Postgres) ListMeetings(ctx context.Context, who Actor, q string, offset, limit int64) (MeetingList, error) {
 	// Count and page share a snapshot even if a meeting syncs concurrently.
@@ -59,10 +59,13 @@ func (s *Postgres) ListMeetings(ctx context.Context, who Actor, q string, offset
 const ownerMeeting = ` WHERE team=$1 AND owner_subject=$2 AND uuid=$3::uuid`
 
 func (s *Postgres) GetMeeting(ctx context.Context, who Actor, uuid string) (MeetingRecord, error) {
-	return readMeeting(s.pool.QueryRow(ctx, "SELECT content, version, updated_at FROM cheerio_meetings"+ownerMeeting,
+	return readMeeting(s.pool.QueryRow(ctx, "SELECT content, version, updated_at FROM cheerio_meetings"+ownerMeeting+" AND content IS NOT NULL",
 		who.Team, who.Subject, uuid), nil)
 }
 
+// PutMeeting creates a meeting at version zero. Any later change needs the
+// current version. That includes restoring a deleted meeting, so an old device
+// can never bring one back by accident.
 func (s *Postgres) PutMeeting(ctx context.Context, who Actor, m Meeting, version int64) (MeetingRecord, error) {
 	payload, err := json.Marshal(m)
 	if err != nil {
@@ -101,7 +104,7 @@ func (s *Postgres) PutMeeting(ctx context.Context, who Actor, m Meeting, version
 	// Lock before comparing versions. Retries of the stored content succeed
 	// with its existing version and timestamp, including duplicate creates.
 	var same bool
-	current, err := readMeeting(tx.QueryRow(ctx, `SELECT content, version, updated_at, content=$4::jsonb
+	current, err := readMeeting(tx.QueryRow(ctx, `SELECT content, version, updated_at, content IS NOT DISTINCT FROM $4::jsonb
 		FROM cheerio_meetings`+ownerMeeting+` FOR UPDATE`, who.Team, who.Subject, m.UUID, payload), &same)
 	if err != nil {
 		return MeetingRecord{}, err
@@ -135,6 +138,10 @@ func readMeeting(row pgx.Row, same *bool) (MeetingRecord, error) {
 			err = ErrNotFound
 		}
 		return MeetingRecord{}, err
+	}
+	// Only PutMeeting reads a deleted meeting, for its version.
+	if payload == nil {
+		return m, nil
 	}
 	if err := json.Unmarshal(payload, &m.Meeting); err != nil {
 		return MeetingRecord{}, err
