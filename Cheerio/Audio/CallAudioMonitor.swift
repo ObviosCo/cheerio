@@ -15,9 +15,15 @@ enum CallAudioMonitor {
         guard let processes = processObjects() else { return nil }
         var activity = CallAudioActivity(isUsingMicrophone: false, isPlayingAudio: false)
         for process in processes {
+            // Skipped rather than unknown when there's no bundle ID: plenty of system
+            // processes have none, and one of them would otherwise hide every call.
             guard let identifier = bundleID(of: process), CallApps.contains(bundleID: identifier) else { continue }
-            if isRunning(kAudioProcessPropertyIsRunningInput, process) { activity.isUsingMicrophone = true }
-            if isRunning(kAudioProcessPropertyIsRunningOutput, process) { activity.isPlayingAudio = true }
+            // Also what a process that just exited does. The next read won't list it.
+            guard let input = isRunning(kAudioProcessPropertyIsRunningInput, process),
+                let output = isRunning(kAudioProcessPropertyIsRunningOutput, process)
+            else { return nil }
+            if input { activity.isUsingMicrophone = true }
+            if output { activity.isPlayingAudio = true }
         }
         return activity
     }
@@ -50,10 +56,11 @@ enum CallAudioMonitor {
         return value?.takeRetainedValue() as String?
     }
 
-    private static func isRunning(_ selector: AudioObjectPropertySelector, _ process: AudioObjectID) -> Bool {
+    private static func isRunning(_ selector: AudioObjectPropertySelector, _ process: AudioObjectID) -> Bool? {
         var address = globalAddress(selector)
         var value: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
-        return AudioObjectGetPropertyData(process, &address, 0, nil, &size, &value) == noErr && value != 0
+        guard AudioObjectGetPropertyData(process, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value != 0
     }
 }

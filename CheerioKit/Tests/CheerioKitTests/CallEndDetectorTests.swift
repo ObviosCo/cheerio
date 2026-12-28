@@ -105,6 +105,29 @@ import Testing
         #expect(detector.deadline == at(174))
     }
 
+    @Test func speechAfterALongSilenceCancelsTheCountdown() {
+        var detector = detectorInCall()
+        run(&detector, Self.outputOnly, 62...242)
+        #expect(detector.deadline == at(302))
+        run(&detector, Self.outputOnly, 244...260, heardOthers: 242)
+        #expect(detector.deadline == at(302))
+        run(&detector, Self.outputOnly, 262...262, heardOthers: 261)
+        #expect(detector.phase == .inCall)
+        run(&detector, Self.outputOnly, 264...440, heardOthers: 261)
+        #expect(detector.phase == .inCall)
+        run(&detector, Self.outputOnly, 442...442, heardOthers: 261)
+        #expect(detector.deadline == at(502))
+    }
+
+    @Test func aVideoPlayedAfterHangingUpDoesNotCancelTheCountdown() {
+        var detector = detectorInCall()
+        run(&detector, Self.silent, 62...72)
+        run(&detector, Self.outputOnly, 74...130, heardOthers: 74)
+        #expect(detector.deadline == at(132))
+        run(&detector, Self.outputOnly, 132...132, heardOthers: 131)
+        #expect(detector.phase == .ended)
+    }
+
     @Test func keepRecordingLastsUntilAnotherCallEnds() {
         var detector = detectorInCall()
         run(&detector, Self.silent, 62...80)

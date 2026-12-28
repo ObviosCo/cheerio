@@ -720,7 +720,10 @@ final class CaptureSession {
         // tail are the only states a segment is ever real progress on; anything
         // else is exactly the update this guard exists to drop.
         guard state == .recording || state == .finishing else { return }
-        if update.channel == .them { lastHeardOthersAt = .now }
+        // A blank result isn't somebody talking.
+        if update.channel == .them, !update.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            lastHeardOthersAt = .now
+        }
         if update.isFinal {
             volatileLine = nil
             liveLines.append(update)

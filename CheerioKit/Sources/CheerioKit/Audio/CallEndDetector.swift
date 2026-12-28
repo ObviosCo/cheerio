@@ -100,6 +100,13 @@ public struct CallEndDetector: Equatable, Sendable {
                 microphoneReleasedAt = nil
                 outputStoppedAt = nil
                 phase = .inCall
+            } else if outputStoppedAt == nil, activity.isPlayingAudio, let lastHeardOthers,
+                lastHeardOthers > deadline.addingTimeInterval(-Self.countdown)
+            {
+                // Quiet was the only evidence, and it's over: someone muted is still
+                // listening. Not when the output had stopped, because then this is
+                // more likely a video played after hanging up.
+                phase = .inCall
             } else if now >= deadline {
                 phase = .ended
             }
