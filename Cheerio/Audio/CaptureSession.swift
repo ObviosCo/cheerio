@@ -341,6 +341,18 @@ final class CaptureSession {
     /// instead of trusting one sleep.
     private var holdTask: Task<Void, Never>?
 
+    /// When this recording stops because its call ended, for the countdown readouts.
+    /// Nil unless that countdown is running.
+    private(set) var callEndDeadline: Date?
+    /// `CheerioKit` decides when a call is over (tested there). This session feeds it
+    /// and acts on the answer. Unobserved because it changes every couple of seconds
+    /// and views only need ``callEndDeadline``.
+    @ObservationIgnored private var callEndDetector = CallEndDetector()
+    @ObservationIgnored private var callWatchTask: Task<Void, Never>?
+    /// When the system-audio channel last produced words, partial ones included.
+    @ObservationIgnored private var lastHeardOthersAt: Date?
+    private static let callWatchInterval: Duration = .seconds(2)
+
     func start(
         title: String,
         calendarEventID: String?,
@@ -501,6 +513,58 @@ final class CaptureSession {
         // to its fire time, can lose that race. See
         // `NotificationService.recordingDidStart()` for the rest of the reasoning.
         NotificationService.shared.recordingDidStart()
+        // A directive is you talking to your agent, so no call's end is its end.
+        if kind != .directive { startCallWatch(context: context) }
+    }
+
+    /// Stops the recording once the call it covers has ended, so that it doesn't run
+    /// on after you hang up.
+    private func startCallWatch(context: ModelContext) {
+        callEndDetector = CallEndDetector()
+        lastHeardOthersAt = nil
+        callWatchTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.callWatchInterval)
+                // Off the main actor: each read is a round trip to the audio server.
+                let activity = await Task.detached(priority: .utility) { CallAudioMonitor.currentActivity() }.value
+                guard !Task.isCancelled, let self, self.state == .recording else { return }
+                self.updateCallWatch(activity, context: context)
+            }
+        }
+    }
+
+    private func updateCallWatch(_ activity: CallAudioActivity?, context: ModelContext) {
+        // Read every time, so turning the switch off also calls off a countdown.
+        guard CallEndSettings.stopsRecording() else {
+            keepRecordingAfterCall()
+            return
+        }
+        guard let activity else { return }
+        callEndDetector.observe(activity, lastHeardOthers: lastHeardOthersAt, at: .now)
+        let wasEnding = callEndDeadline != nil
+        if callEndDeadline != callEndDetector.deadline { callEndDeadline = callEndDetector.deadline }
+
+        if callEndDetector.phase == .ended {
+            log.notice("The call ended; stopping the recording")
+            NotificationService.shared.withdrawCallEnded()
+            // Its own task, because `stop` cancels the one this runs in and would
+            // otherwise hand the processing pipeline a cancelled context.
+            Task { await self.stop(context: context) }
+        } else if !wasEnding, callEndDeadline != nil, let meeting {
+            log.notice("The call looks over; stopping soon unless it resumes")
+            NotificationService.shared.notifyCallEnded(title: meeting.title, meetingID: meeting.stableID)
+        } else if wasEnding, callEndDeadline == nil {
+            log.notice("The call resumed; still recording")
+            NotificationService.shared.withdrawCallEnded()
+        }
+    }
+
+    /// Calls off the countdown. Another call starting and ending can begin a new one.
+    func keepRecordingAfterCall() {
+        callEndDetector.keepRecording()
+        guard callEndDeadline != nil else { return }
+        callEndDeadline = nil
+        NotificationService.shared.withdrawCallEnded()
     }
 
     /// Starts the periodic save that bounds how stale the on-disk row can be:
@@ -656,6 +720,10 @@ final class CaptureSession {
         // tail are the only states a segment is ever real progress on; anything
         // else is exactly the update this guard exists to drop.
         guard state == .recording || state == .finishing else { return }
+        // A blank result isn't somebody talking.
+        if update.channel == .them, !update.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            lastHeardOthersAt = .now
+        }
         if update.isFinal {
             volatileLine = nil
             liveLines.append(update)
@@ -681,6 +749,9 @@ final class CaptureSession {
     func stop(context: ModelContext) async {
         guard state == .recording else { return }
         state = .finishing
+        callWatchTask?.cancel()
+        callWatchTask = nil
+        keepRecordingAfterCall()
 
         micCapture?.stop()
         systemTap?.stop()

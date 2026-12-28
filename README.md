@@ -130,6 +130,11 @@ authorized assistant can then look up those meetings while your Mac is offline.
   with other people starts (never twice for the same occurrence, never while already
   recording), and another one tells you when a finished meeting's notes are ready. Both
   switches live in the Notifications section of Settings → General.
+- **It stops when the call does.** Leave a Google Meet, Zoom, Teams or other call and Cheerio
+  says the call ended, then stops recording a minute later. **Keep Recording** calls that off,
+  and so does rejoining. It goes by whether a call app is using the microphone, so an in-person
+  recording never stops by itself, and a call you left can take longer to notice if the same
+  browser is still playing sound. Turn it off in Settings → General.
 - **Audio retention you control.** Raw audio is written to disk per channel so a transcription
   failure isn't fatal, then purged on your schedule — discard immediately, 24 hours, 3 days,
   7 days, 30 days, or keep forever. The default is 3 days.

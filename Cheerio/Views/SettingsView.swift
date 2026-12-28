@@ -72,6 +72,8 @@ struct GeneralSettingsView: View {
     @AppStorage(NotificationSettings.suggestRecordingKey) private var suggestsRecording = true
     @AppStorage(NotificationSettings.notesReadyKey) private var announcesNotesReady = true
 
+    @AppStorage(CallEndSettings.stopsRecordingKey) private var stopsWhenCallEnds = true
+
     /// Whether macOS is currently refusing to deliver anything, so the toggles can
     /// say why they appear to do nothing.
     @State private var systemDenied = false
@@ -84,6 +86,17 @@ struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Stop recording when a call ends", isOn: $stopsWhenCallEnds)
+                Text(
+                    "Cheerio tells you when you leave a call, then stops a minute later unless you keep recording. In-person recordings run until you stop them."
+                )
+                .font(.caption)
+                .foregroundStyle(Theme.Colors.textSecondary)
+            } header: {
+                Text("While recording")
+            }
+
             Section {
                 Picker("Review before processing", selection: $holdSeconds) {
                     ForEach(ProcessingHoldDuration.allCases) { option in
@@ -130,7 +143,7 @@ struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: Theme.Layout.settingsWidth, height: 424)
+        .frame(width: Theme.Layout.settingsWidth, height: 520)
         .task {
             // A read, never a request: opening Settings must not be a way to trigger
             // the permission prompt out of context.
