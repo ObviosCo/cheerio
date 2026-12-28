@@ -54,6 +54,9 @@ final class MeetingSyncController {
     private var unreadable: [UUID: Int] = [:]
     /// Whether the last pass left meetings for the next one.
     private var unfinished = false
+    /// Whether a deleted meeting is still here because it was in use. Its place in the
+    /// server's list is unknown, so the next pass reads the whole list.
+    private var deletionsWaiting = false
     /// With automatic sync off, the Mac still brings in edits to meetings it shares.
     private var pullsAutomatically: Bool {
         #if os(iOS)
@@ -230,6 +233,7 @@ final class MeetingSyncController {
         closing = []
         unreadable = [:]
         unfinished = false
+        deletionsWaiting = false
         needsUnlock = false
         needsCleanup = true
         page = nil
@@ -571,7 +575,7 @@ final class MeetingSyncController {
         let ownerNames = SpeakerLabeling.ownerNames(context: context)
         var changed: [UUID] = []
         for id in ledger.unchecked.union(open.intersection(ledger.versions.keys)) where !editing.contains(id) {
-            guard !ledger.conflicts.contains(id), !ledger.rejected.contains(id), ledger.deletedElsewhere[id] == nil else { continue }
+            guard ledger.sendsEdits(id) else { continue }
             guard let local = (try? eligible(id))?.readOnlyExport(ownerNames: ownerNames) else {
                 ledger.checked(id)
                 continue
@@ -586,7 +590,9 @@ final class MeetingSyncController {
             guard enabled, connection?.sessionID == session, idle else { return }
         }
         persist()
-        await upload(changed, quietly: true)
+        // Something may also have deleted one elsewhere, or found a conflict. Uploading it
+        // now would bring it back without asking.
+        await upload(changed.filter { ledger.sendsEdits($0) && !editing.contains($0) }, quietly: true)
     }
 
     func hold(_ id: UUID) { editing.insert(id) }
@@ -657,6 +663,8 @@ final class MeetingSyncController {
     }
 
     private func applyDeletions(_ client: ServerConnection, everything: Bool, ownerNames: Set<String>) async throws {
+        let everything = everything || deletionsWaiting
+        var waiting = false
         var start = 0
         while true {
             try requireIdle()
@@ -668,8 +676,11 @@ final class MeetingSyncController {
                     if ledger.forget(id) { persist() }
                     continue
                 }
-                guard entry.isSyncEligible, !editing.contains(id),
-                    let local = entry.readOnlyExport(ownerNames: ownerNames)
+                guard !editing.contains(id) else {
+                    waiting = true
+                    continue
+                }
+                guard entry.isSyncEligible, let local = entry.readOnlyExport(ownerNames: ownerNames)
                 else { continue }
                 switch try ledger.effect(ofDeletionAt: row.version, on: local) {
                 case .none: continue
@@ -679,6 +690,7 @@ final class MeetingSyncController {
                 case .remove:
                     guard !open.contains(id) else {
                         closing.insert(id)
+                        waiting = true
                         continue
                     }
                     try remove(entry)
@@ -687,8 +699,9 @@ final class MeetingSyncController {
                 persist()
             }
             start += list.deleted.count
-            guard everything, !list.deleted.isEmpty, start < list.total else { return }
+            guard everything, !list.deleted.isEmpty, start < list.total else { break }
         }
+        deletionsWaiting = waiting
     }
 
     private func remove(_ entry: Meeting) throws {

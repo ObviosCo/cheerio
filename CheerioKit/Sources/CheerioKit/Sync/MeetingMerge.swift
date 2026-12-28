@@ -15,6 +15,9 @@ public struct MeetingFingerprint: Codable, Sendable, Equatable {
     }
 
     private var digests: [String: String] = [:]
+    // Speakers whose lines counted as yours. Not compared as a field, because each
+    // device decides this for itself. Absent in records from earlier apps.
+    private var ownerSpeakers: Set<String>?
 
     subscript(field: Field) -> String? { digests[field.rawValue] }
 
@@ -28,6 +31,17 @@ public struct MeetingFingerprint: Codable, Sendable, Equatable {
         try set(.actionTrust, meeting.actionItems.map { [$0.isOwner ? "owner" : "other", $0.disposition.rawValue] })
         try set(.lines, segments.map { Line(channel: $0.channel, start: $0.startTime, end: $0.endTime, text: $0.text) })
         try set(.speakers, segments.map(\.displayLabel))
+        ownerSpeakers = Set(try segments.filter(\.isOwner).map(Self.speaker))
+    }
+
+    /// Whether this line's speaker was you. Nil if there's no record.
+    func isOwner(_ line: MeetingExport.Segment) throws -> Bool? {
+        guard let ownerSpeakers else { return nil }
+        return ownerSpeakers.contains(try Self.speaker(line))
+    }
+
+    private static func speaker(_ line: MeetingExport.Segment) throws -> String {
+        try digest([line.channel.rawValue, line.displayLabel])
     }
 
     private struct Line: Encodable {
@@ -38,8 +52,12 @@ public struct MeetingFingerprint: Codable, Sendable, Equatable {
     }
 
     private mutating func set(_ field: Field, _ value: some Encodable) throws {
+        digests[field.rawValue] = try Self.digest(value)
+    }
+
+    private static func digest(_ value: some Encodable) throws -> String {
         let hash = SHA256.hash(data: try MeetingExport.makeJSONEncoder().encode(value))
-        digests[field.rawValue] = Data(hash.prefix(16)).base64EncodedString()
+        return Data(hash.prefix(16)).base64EncodedString()
     }
 
     /// These fields as they are in `other`.
@@ -121,8 +139,11 @@ extension MeetingSyncLedger {
         let keepsItems = keepsTrust && !changed.contains(.actionItems) && !differing.contains(.actionItems)
         var segments = local.segments
         if !changed.contains(.lines), !differing.contains(.lines) {
-            segments = zip(local.segments.inMergeOrder, remote.segments.inMergeOrder).map { line, old in
-                line.displayLabel == old.displayLabel ? old : line
+            segments = try zip(local.segments.inMergeOrder, remote.segments.inMergeOrder).map { line, old in
+                guard line.displayLabel == old.displayLabel else { return line }
+                // The same name can stop being yours, such as after choosing Not me for a voice.
+                let wasOwner = isSettled(local.uuid) ? try known.isOwner(line) : nil
+                return wasOwner == nil || wasOwner == line.isOwner ? old : line
             }
         }
         var items = local.actionItems

@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -11,15 +10,22 @@ import (
 // DeleteMeeting erases the actor's meeting and leaves a record of the deletion
 // with the next version. It needs the current version, so it can never discard
 // an edit that the deleting device hasn't seen. Deleting again succeeds.
+//
+// A meeting that isn't here also gets a record. Its first upload may still be on
+// the way, and must not arrive after the deletion.
 func (s *Postgres) DeleteMeeting(ctx context.Context, who Actor, uuid string, version int64) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// This waits for an upload in progress, so the row below is always there.
+		if _, err := tx.Exec(ctx, `INSERT INTO cheerio_meetings (team, owner_subject, uuid, version)
+			VALUES ($1, $2, $3::uuid, $4::bigint + 1) ON CONFLICT (team, owner_subject, uuid) DO NOTHING`,
+			who.Team, who.Subject, uuid, version); err != nil {
+			return err
+		}
 		var current int64
 		var deleted bool
 		err := tx.QueryRow(ctx, "SELECT version, content IS NULL FROM cheerio_meetings"+ownerMeeting+" FOR UPDATE",
 			who.Team, who.Subject, uuid).Scan(&current, &deleted)
 		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			return ErrNotFound
 		case err != nil:
 			return err
 		case deleted:

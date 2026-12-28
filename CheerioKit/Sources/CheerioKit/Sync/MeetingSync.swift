@@ -27,9 +27,11 @@ public struct MeetingSyncLedger: Codable, Sendable {
 
     /// Shared meetings that may have edits to send.
     public var unchecked: Set<UUID> {
-        (uncheckedIDs ?? Set(versions.keys)).filter {
-            versions[$0] != nil && !conflicts.contains($0) && !rejected.contains($0) && deletedElsewhere[$0] == nil
-        }
+        (uncheckedIDs ?? Set(versions.keys)).filter(sendsEdits)
+    }
+    /// Whether edits to this meeting go to the server without the person choosing to.
+    public func sendsEdits(_ id: UUID) -> Bool {
+        versions[id] != nil && !conflicts.contains(id) && !rejected.contains(id) && deletedElsewhere[id] == nil
     }
     /// Deleted here and waiting to be deleted on the server, with the last version seen here.
     public var deletions: [UUID: Int] { deletionVersions ?? [:] }

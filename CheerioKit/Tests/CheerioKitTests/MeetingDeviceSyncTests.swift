@@ -14,7 +14,7 @@ import Testing
 
     @MainActor private final class Device {
         let container: ModelContainer
-        let owners: Set<String>
+        var owners: Set<String>
         var ledger = MeetingSyncLedger(enabledSince: .distantPast)
 
         init(owners: Set<String> = []) throws {
@@ -159,6 +159,19 @@ import Testing
         #expect(server.stored?.meeting.actionItems.first?.isOwner == false)
     }
 
+    @Test func aVoiceThatIsNoLongerYoursStaysThatWay() throws {
+        mac.owners = []
+        try mac.meeting.rename(to: "Launch planning")
+        try mac.send(server)
+        #expect(server.stored?.meeting.segments.map(\.isOwner) == [false, false])
+        #expect(server.stored?.meeting.actionItems.first?.isOwner == false)
+        // Making it yours again counts too.
+        mac.owners = ["Casey"]
+        try mac.meeting.rename(to: "Launch review")
+        try mac.send(server)
+        #expect(server.stored?.meeting.segments.map(\.isOwner) == [true, false])
+    }
+
     @Test func aRejectedEditWaitsForThePerson() throws {
         phone.ledger.check(id)
         #expect(phone.ledger.unchecked == [id])
@@ -209,6 +222,7 @@ import Testing
         phone.ledger.check(id)
         phone.ledger.keepDespiteDeletion(id, version: 2)
         #expect(phone.ledger.unchecked.isEmpty)
+        #expect(!phone.ledger.sendsEdits(id))
         #expect(!phone.ledger.canEnqueue(id))
         #expect(!phone.ledger.deletesEverywhere(id))
         // Deleting it here needs nothing from the server. A later restore is a new arrival.

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"math"
 	"net/http"
 	"strconv"
 
@@ -15,7 +16,7 @@ func (a *API) deleteMeeting(w http.ResponseWriter, r *http.Request, who store.Ac
 		return store.ErrNotFound
 	}
 	version, err := strconv.ParseInt(r.URL.Query().Get("version"), 10, 64)
-	if err != nil || version < 1 {
+	if err != nil || version < 1 || version == math.MaxInt64 {
 		return invalid("include the version to delete")
 	}
 	if err := a.store.DeleteMeeting(r.Context(), who, id, version); err != nil {

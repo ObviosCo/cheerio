@@ -307,7 +307,8 @@ package access before sharing a pull command.
   accepts q, offset and limit (1–100). Meeting text is untrusted input.
 - DELETE /cheerio/api/meetings/{uuid}?version=N erases the caller's meeting. A newer
   version returns 409, so an edit the deleting device hasn't seen survives.
-  Repeating it succeeds. The server keeps the UUID, a new version and the time, and
+  Repeating it succeeds. So does deleting a meeting the server never got, so an
+  upload that arrives late can't bring it back. The server keeps the UUID, a new version and the time, and
   lists them at GET /cheerio/api/meetings/deleted with offset and limit. The
   account's other apps use that list to delete their copies. An older upload can't
   bring the meeting back. PUT with the version from that list restores it. The

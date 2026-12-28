@@ -11,7 +11,7 @@ func TestMeetingDeletion(t *testing.T) {
 	repo := &fakeRepository{}
 	server := testRoutes(repo, testIdentity)
 	request(t, server, owner, "PUT", meetingPath, meetingJSON, 200)
-	for _, query := range []string{"", "?version=", "?version=0", "?version=-1", "?version=a"} {
+	for _, query := range []string{"", "?version=", "?version=0", "?version=-1", "?version=9223372036854775807", "?version=a"} {
 		request(t, server, owner, "DELETE", meetingPath+query, "", 400)
 	}
 	for _, who := range []store.Actor{teammate, otherTeam} {
