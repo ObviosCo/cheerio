@@ -41,3 +41,30 @@ struct MeetingConflictView: View {
         }
     }
 }
+
+/// Shown on a meeting that another device deleted while this one had edits the
+/// server never got, or no record of sharing it.
+struct MeetingDeletedElsewhereView: View {
+    let id: UUID
+    let sync: MeetingSyncController
+    /// Asks the person to confirm, then deletes the meeting here.
+    let delete: () -> Void
+    @State private var message = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("This meeting was deleted on another device", systemImage: "trash").font(.headline)
+            Text("It’s still here because this copy may have changes the others never got.")
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Keep it on all devices") {
+                Task {
+                    await sync.uploadSelected([id])
+                    message = sync.status
+                }
+            }
+            .disabled(sync.busy || !sync.idle || sync.needsSignIn || sync.account == nil)
+            Button("Delete it here too…", role: .destructive, action: delete)
+            if !message.isEmpty { Text(message).font(.footnote).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+}

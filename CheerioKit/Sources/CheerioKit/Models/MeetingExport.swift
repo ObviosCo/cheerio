@@ -98,6 +98,20 @@ public struct MeetingExport: Codable, Sendable, Equatable {
             }
     }
 
+    /// The same meeting with other action items and lines.
+    init(_ other: MeetingExport, actionItems: [ActionItem], segments: [Segment]) {
+        self.uuid = other.uuid
+        self.title = other.title
+        self.kind = other.kind
+        self.startedAt = other.startedAt
+        self.endedAt = other.endedAt
+        self.participantNames = other.participantNames
+        self.roughNotes = other.roughNotes
+        self.enhancedNotes = other.enhancedNotes
+        self.actionItems = actionItems
+        self.segments = segments
+    }
+
     /// The `JSONEncoder` every consumer must use — ISO 8601 dates explicitly, not
     /// whatever `Codable`'s `.deferredToDate` default would emit (seconds since 2001,
     /// meaningless outside this process). Output is deterministic (sorted keys, no

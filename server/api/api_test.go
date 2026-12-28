@@ -78,6 +78,7 @@ func TestAllRoutesRequireVerifiedIdentity(t *testing.T) {
 		for _, who := range []store.Actor{{}, {Subject: owner.Subject}, {Team: owner.Team}} {
 			for _, route := range []struct{ method, path string }{
 				{"GET", "me"}, {"GET", "meetings"}, {"GET", meetingPath}, {"PUT", meetingPath},
+				{"DELETE", meetingPath + "?version=1"}, {"GET", "meetings/deleted"},
 				{"GET", "voices"}, {"GET", "voices/" + testUUID}, {"PUT", "voices/me"}, {"DELETE", "voices/me"},
 				{"GET", "voiceprints"}, {"PUT", "voiceprints/me"}, {"PUT", "guests/" + testUUID + "/voiceprint"},
 				{"GET", "people"}, {"GET", "people/me"}, {"PUT", "people/me"}, {"DELETE", "people/me"},

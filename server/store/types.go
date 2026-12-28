@@ -68,6 +68,19 @@ type MeetingList struct {
 	Total    int64            `json:"total"`
 }
 
+// Deletion says that the owner deleted a meeting. Nothing else about it remains.
+// Sending the meeting again with this version restores it.
+type Deletion struct {
+	UUID      string `json:"uuid"`
+	Version   int64  `json:"version"`
+	DeletedAt string `json:"deletedAt"`
+}
+
+type DeletionList struct {
+	Deleted []Deletion `json:"deleted"`
+	Total   int64      `json:"total"`
+}
+
 // Person is how an account identifies itself to its team. VoiceID is set only
 // while that account also shares a voice, as a recording or a voiceprint.
 type Person struct {

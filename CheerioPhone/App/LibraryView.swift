@@ -105,6 +105,7 @@ extension MeetingSyncController {
         if meeting.pendingProcessingPlan != nil { return "Processing pending" }
         guard let id = meeting.uuid else { return "On iPhone" }
         if ledger.conflicts.contains(id) { return "Conflict" }
+        if ledger.deletedElsewhere[id] != nil { return "Deleted on another device" }
         if ledger.rejected.contains(id) { return "Upload failed" }
         if ledger.pending.contains(id) { return "Upload queued" }
         return ledger.versions[id] == nil ? "On iPhone" : "Server copy available"

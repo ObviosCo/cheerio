@@ -36,6 +36,18 @@ public struct MeetingPage: Decodable, Sendable {
     public let total: Int
 }
 
+/// Meetings that the account's owner deleted. Only an entry here means that. A meeting
+/// that is merely missing from the server says nothing about this device's copy.
+public struct DeletedMeetingPage: Decodable, Sendable {
+    public struct Row: Decodable, Sendable {
+        public let uuid: UUID
+        public let version: Int
+    }
+
+    public let deleted: [Row]
+    public let total: Int
+}
+
 /// Verified account and server credentials. The host app owns secure storage,
 /// browser consent and the idle gate. Never log or export the encoded session.
 public struct ServerConnection: Codable, Sendable {
@@ -195,6 +207,21 @@ public struct ServerConnection: Codable, Sendable {
             try encoder.encode(result.meeting) == encoder.encode(meeting)
         else { throw SyncError.invalidResponse }
         return result.version
+    }
+
+    public func deletedMeetings(offset: Int, limit: Int) async throws -> DeletedMeetingPage {
+        var page = try dataRequest("meetings/deleted")
+        page.url?.append(queryItems: [
+            URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "limit", value: String(limit)),
+        ])
+        return try await json(page)
+    }
+
+    /// Deletes only the version this device knows. The server refuses if there is a newer one.
+    public func delete(_ id: UUID, version: Int) async throws {
+        var request = try dataRequest("meetings/" + id.uuidString, method: "DELETE")
+        request.url?.append(queryItems: [URLQueryItem(name: "version", value: String(version))])
+        _ = try await ServerHTTP.send(request, for: .data, maximum: 0)
     }
 
     /// Only to make a voiceprint from. Never save it.

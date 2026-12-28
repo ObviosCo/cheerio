@@ -135,13 +135,12 @@ struct PhoneRoot: View {
             if new == .active {
                 capture.foreground()
                 sync.restore()
-                Task {
-                    await sync.retry()
-                    await sync.pull(everything: true)
-                }
+                Task { await sync.synchronize(everything: true) }
             } else {
                 capture.save()
                 capture.stopSpeech()
+                // iOS allows a few seconds, which is enough for a small edit. The rest waits.
+                Task { await sync.sendEdits() }
             }
         }
         .onOpenURL { url in if url == RecordingActivity.link { capture.openRecorder() } }

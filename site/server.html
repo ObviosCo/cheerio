@@ -45,7 +45,7 @@
         </div>
         <div>
           <h2 class="sub-title">Your server stores text</h2>
-          <p>Only finished meetings you choose go to your account. Another Mac can download them. An assistant needs its own permission to read them.</p>
+          <p>With automatic sync on, finished meetings stay the same on every device signed in to your account. Or choose which ones to send. An assistant needs its own permission to read them.</p>
         </div>
       </div>
       <nav class="button-row small" aria-label="On this page">
@@ -62,13 +62,13 @@
       <h2 class="section-title">Connect a Mac</h2>
       <p>You can record, transcribe and write notes without an account. Leave the address blank if you only use this Mac.</p>
       <p class="muted"><a href="download.html">Cheerio for Mac</a> added Sync in 26.12.1. Use 26.12.4 or later so Cheerio stays open after you sign in, and for the setup link and providers that need explicit consent to keep you signed in. If your session expires, sign in again.</p>
-      <p>A Cheerio server stores copies of finished meetings you choose to upload. You can read them on another Mac signed in to the same account. Ask the person who runs your server for its HTTPS address and an invitation. If you’re setting one up, start with the <a href="#operate">operator guide</a>.</p>
+      <p>A Cheerio server stores copies of your finished meetings, so your other devices signed in to the same account can have them too. Ask the person who runs your server for its HTTPS address and an invitation. If you’re setting one up, start with the <a href="#operate">operator guide</a>.</p>
       <p class="notice small">Use an address you trust. Your operator manages storage and backups. Check who can administer the database and how long copies are kept before uploading.</p>
       <ol class="stack stack--4 server-steps">
         <li>Open <strong>Settings&nbsp;→ Sync</strong>. Enter the server address, for example <code>https://meetings.example.org</code>. The same address ending in <code>/cheerio/</code> works too.</li>
         <li>Choose <strong>Sign in</strong>. Check the identity provider in the browser before continuing. Confirm the account, team and server shown back in Cheerio.</li>
-        <li><strong>Upload new finished meetings</strong> sends ordinary meetings you start while it’s on. It starts on when you connect, or off in version 26.12.4 and earlier. Change it under <strong>This Mac</strong>. To send an earlier meeting or a later edit, select it, choose <strong>Upload selected</strong> and confirm.</li>
-        <li>On another Mac, sign in to the same account. Open <strong>Server history</strong> and choose <strong>Download</strong>. If you already have that meeting, choose <strong>Save separate copy</strong> to compare edits.</li>
+        <li><strong>Automatic sync</strong> sends ordinary meetings you start while it’s on, and keeps edits and deletions the same on your devices. It starts on when you connect. Change it under <strong>This Mac</strong>. <strong>Upload earlier meetings</strong> sends the ones from before you connected. Earlier versions call the switch <strong>Upload new finished meetings</strong>, and it only sends new meetings.</li>
+        <li>On another Mac, sign in to the same account. Your meetings arrive by themselves. With automatic sync off, or in an earlier version, open <strong>Server history</strong> and choose <strong>Download</strong>.</li>
       </ol>
     </div>
   </section>
@@ -77,12 +77,12 @@
     <div class="wrap wrap--narrow stack stack--4">
       <h2 class="section-title">What gets sent?</h2>
       <p>An export contains the meeting ID, title, times, participant names, speaker labels, transcript, notes, summary and action items. Meeting audio, calendar IDs, directives and voice samples stay on your Mac.</p>
-      <p class="muted">Teammates don’t gain access to your meetings. Check the operator’s storage, backup and retention policies before uploading. Local deletion and audio retention settings have no effect on server copies.</p>
+      <p class="muted">Teammates don’t gain access to your meetings. Check the operator’s storage, backup and retention policies before uploading. With automatic sync on, deleting a meeting deletes it from the server and your other devices, if your version of Cheerio and the server support that. The confirmation tells you. Audio retention settings have no effect on server copies.</p>
       <h3 class="sub-title">People are a separate choice</h3>
       <p class="muted">In People, share your name so your team and your other devices know you. Sharing your voice is a separate step. Record 5–60 seconds, or use the recording you made for Participants, and confirm consent. You can also add clients by name, and share their voice if they agree. Your team gets a voiceprint: numbers that recognize a person and can’t be played. The recording never leaves your device. When you stop sharing, the server deletes the voiceprint and other devices remove it at their next refresh. Earlier versions, including 26.12.8 for Mac, share the recording itself instead.</p>
       <h3 class="sub-title">If the connection drops</h3>
       <p class="muted">Keep recording locally. Pending automatic uploads retry while the Mac app is idle, using your latest edits. Reselect a failed manual upload. If access expires, sign in again with the same account. A conflicting edit stops the upload and leaves both versions intact.</p>
-      <p class="muted">Turning off automatic uploads clears pending transfers. <strong>Disconnect</strong> removes local credentials and downloaded team samples and keeps meetings on both sides. Withdraw your own shared sample first if you want to stop downloads.</p>
+      <p class="muted">Turning off automatic sync clears pending transfers. <strong>Disconnect</strong> removes local credentials and downloaded team samples and keeps meetings on both sides. Withdraw your own shared sample first if you want to stop downloads.</p>
     </div>
   </section>
 

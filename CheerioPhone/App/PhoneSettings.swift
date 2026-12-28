@@ -36,7 +36,7 @@ struct PhoneSettings: View {
                     }
                 } footer: {
                     if sync.account == nil {
-                        Text("Connect to sync new meetings and browse your private library.")
+                        Text("Connect to keep the same meetings on all your devices.")
                     } else {
                         Text(sync.enabled ? "Automatic sync is on." : "Automatic sync is off.")
                     }
@@ -113,6 +113,8 @@ struct ServerView: View {
     @State private var address = ""
     @State private var syncOnConnect = true
     @State private var disconnect = false
+    @State private var uploadingEarlier = false
+    @Query(sort: \Meeting.startedAt, order: .reverse) private var meetings: [Meeting]
     private var trimmedAddress: String { address.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var automaticSync: Binding<Bool> {
@@ -151,13 +153,32 @@ struct ServerView: View {
                     } footer: {
                         if automaticSync.wrappedValue {
                             Text(
-                                "Save notes, names, transcripts and follow-ups from new meetings to your private library, and bring back edits made there. Audio stays on this iPhone."
+                                "Keeps your meetings the same on every device signed in to this account. New meetings, edits and deletions sync both ways. Audio stays on the device that recorded it."
                             )
                             if !sync.ledger.pending.isEmpty {
                                 Text("Turning this off cancels pending uploads.")
                             }
                         } else {
                             Text("Upload individual meetings from their notes. Existing server copies stay in your library.")
+                        }
+                    }
+                }
+                if sync.account != nil && sync.enabled {
+                    let earlier = meetings.filter { sync.isOnlyHere($0) }.compactMap(\.uuid)
+                    if !earlier.isEmpty {
+                        Section {
+                            Button("Upload earlier meetings (\(earlier.count))") { uploadingEarlier = true }.disabled(sync.needsSignIn)
+                        } footer: {
+                            Text("Meetings that are only on this iPhone, such as those from before you connected.")
+                        }
+                        .confirmationDialog(
+                            "Upload earlier meetings (\(earlier.count))?", isPresented: $uploadingEarlier, titleVisibility: .visible
+                        ) {
+                            Button("Upload") { Task { await sync.uploadEarlier(earlier) } }
+                        } message: {
+                            Text(
+                                "Sends notes, names, transcripts and follow-ups to \(sync.serverHost), and from there to your other devices. Audio stays on this iPhone."
+                            )
                         }
                     }
                 }
