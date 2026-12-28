@@ -67,6 +67,16 @@ public struct MeetingFingerprint: Codable, Sendable, Equatable {
         return result
     }
 
+    /// Keeps what was settled `earlier` about whose tasks and lines are whose, where
+    /// `local` has changed it since. Otherwise a merge would pass that change off as sent.
+    func keepingOwnershipEdits(in local: Self, since earlier: Self?) -> Self {
+        guard let earlier else { return self }
+        var result = self
+        if earlier[.actionTrust] != local[.actionTrust] { result = result.replacing([.actionTrust], from: earlier) }
+        if let speakers = earlier.ownerSpeakers, speakers != local.ownerSpeakers { result.ownerSpeakers = speakers }
+        return result
+    }
+
     func differences(from other: Self) -> Set<Field> {
         Set(Field.allCases.filter { self[$0] != other[$0] })
     }
@@ -213,6 +223,7 @@ extension ServerMeeting {
         // the person changed still has to be sent.
         guard let result = entry.readOnlyExport(ownerNames: ownerNames) else { throw SyncError.storage }
         let settled = try MeetingFingerprint(result).replacing(unsent, from: remote)
+            .keepingOwnershipEdits(in: local, since: ledger.isSettled(id) ? ledger.settledFingerprint(id) : nil)
         ledger.accepted(id, version: version, fingerprint: remote, settled: settled)
         if !unsent.isEmpty { ledger.check(id) }
         return !fields.isEmpty

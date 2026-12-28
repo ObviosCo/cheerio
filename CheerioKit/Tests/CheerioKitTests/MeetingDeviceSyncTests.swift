@@ -172,6 +172,22 @@ import Testing
         #expect(server.stored?.meeting.segments.map(\.isOwner) == [true, false])
     }
 
+    @Test func anEditElsewhereDoesNotUndoAVoiceThatIsNoLongerYours() throws {
+        mac.owners = []
+        try mac.meeting.rename(to: "Launch planning")
+        for notes in ["Typed on the phone", "Typed on the phone again"] {
+            try phone.meeting.roughNotes = notes
+            try phone.send(server)
+            try mac.receive(server)
+        }
+        #expect(server.stored?.meeting.segments.map(\.isOwner) == [true, false])
+        try mac.send(server)
+        #expect(server.stored?.meeting.title == "Launch planning")
+        #expect(server.stored?.meeting.roughNotes == "Typed on the phone again")
+        #expect(server.stored?.meeting.segments.map(\.isOwner) == [false, false])
+        #expect(server.stored?.meeting.actionItems.first?.isOwner == false)
+    }
+
     @Test func aRejectedEditWaitsForThePerson() throws {
         phone.ledger.check(id)
         #expect(phone.ledger.unchecked == [id])
