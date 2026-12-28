@@ -576,7 +576,8 @@ final class NotificationService {
         let content = UNMutableNotificationContent()
         content.title = "Call ended"
         content.subtitle = title
-        content.body = "Recording stops in a minute."
+        // No time in it: the permission prompt above can use up most of the minute.
+        content.body = "Recording is about to stop."
         content.categoryIdentifier = Self.callEndedCategoryID
         content.sound = nil
         content.interruptionLevel = .active
