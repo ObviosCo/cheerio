@@ -106,20 +106,33 @@ extension MeetingSyncLedger {
     /// What to upload over `remote`. A download never marks tasks or lines as yours, so
     /// where this device didn't change them, the server's marks stay. Otherwise editing a
     /// title on one device would make your tasks somebody else's on the one that recorded them.
+    ///
+    /// Marks that stay still need a line of yours behind them. If this device corrected the
+    /// last one to somebody else, nothing in the meeting is yours to act on any more.
     public func outgoing(_ local: MeetingExport, over remote: MeetingExport) throws -> MeetingExport {
         let mine = try MeetingFingerprint(local)
         let theirs = try MeetingFingerprint(remote)
         guard let known = settledFingerprint(local.uuid) else { return local }
         let changed = known.differences(from: mine)
         let differing = theirs.differences(from: mine)
-        let keepsItems = !changed.contains(.actionTrust) && !changed.contains(.actionItems) && !differing.contains(.actionItems)
+        // Without a record of how the download looked here, a task that isn't yours only
+        // shows that this device couldn't tell.
+        let keepsTrust = !changed.contains(.actionTrust) || !isSettled(local.uuid)
+        let keepsItems = keepsTrust && !changed.contains(.actionItems) && !differing.contains(.actionItems)
         var segments = local.segments
         if !changed.contains(.lines), !differing.contains(.lines) {
             segments = zip(local.segments.inMergeOrder, remote.segments.inMergeOrder).map { line, old in
                 line.displayLabel == old.displayLabel ? old : line
             }
         }
-        return MeetingExport(local, actionItems: keepsItems ? remote.actionItems : local.actionItems, segments: segments)
+        var items = local.actionItems
+        if keepsItems {
+            let hasOwnerLines = segments.contains(where: \.isOwner)
+            items = remote.actionItems.map { item in
+                hasOwnerLines ? item : ActionItem(text: item.text, owner: item.owner, isOwner: false, disposition: .followUp)
+            }
+        }
+        return MeetingExport(local, actionItems: items, segments: segments)
     }
 }
 

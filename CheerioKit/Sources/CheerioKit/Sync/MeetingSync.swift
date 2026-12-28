@@ -13,8 +13,9 @@ public struct MeetingSyncLedger: Codable, Sendable {
     public var rejected: Set<UUID> { rejectedIDs ?? [] }
     // Absent for anything last synced by an app that couldn't merge.
     private var fingerprints: [UUID: MeetingFingerprint]?
-    // How a meeting looked here right after its last sync, if not exactly like the
-    // server's copy. A download can't mark tasks as yours, for example.
+    // How a meeting looked here right after its last sync. That isn't always exactly like
+    // the server's copy: a download can't mark tasks as yours, for example. Absent for
+    // anything last synced by an app that didn't record it.
     private var settled: [UUID: MeetingFingerprint]?
     // Nil means every shared meeting, such as after an update from an earlier app.
     private var uncheckedIDs: Set<UUID>?
@@ -27,7 +28,7 @@ public struct MeetingSyncLedger: Codable, Sendable {
     /// Shared meetings that may have edits to send.
     public var unchecked: Set<UUID> {
         (uncheckedIDs ?? Set(versions.keys)).filter {
-            versions[$0] != nil && !conflicts.contains($0) && deletedElsewhere[$0] == nil
+            versions[$0] != nil && !conflicts.contains($0) && !rejected.contains($0) && deletedElsewhere[$0] == nil
         }
     }
     /// Deleted here and waiting to be deleted on the server, with the last version seen here.
@@ -209,6 +210,9 @@ public struct MeetingSyncLedger: Codable, Sendable {
 
     public func fingerprint(_ id: UUID) -> MeetingFingerprint? { fingerprints?[id] }
 
+    /// Whether there's a record of how this meeting looked here, not only on the server.
+    func isSettled(_ id: UUID) -> Bool { settled?[id] != nil }
+
     func settledFingerprint(_ id: UUID) -> MeetingFingerprint? { settled?[id] ?? fingerprints?[id] }
 
     /// Only accept a version after a successful upload, import or merge.
@@ -219,7 +223,7 @@ public struct MeetingSyncLedger: Codable, Sendable {
     ) {
         forget(id)
         versions[id] = version
-        if let local, local != fingerprint { settled = (settled ?? [:]).merging([id: local]) { $1 } }
+        if let local { settled = (settled ?? [:]).merging([id: local]) { $1 } }
         var known = fingerprints ?? [:]
         known[id] = fingerprint
         fingerprints = known

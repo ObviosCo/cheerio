@@ -567,12 +567,11 @@ final class MeetingSyncController {
     /// Uploads meetings that changed on this device since they last matched the server.
     /// Compares them here first, so it contacts the server only if there is something to send.
     func sendEdits() async {
-        guard enabled, connection != nil, !needsSignIn, !busy, idle else { return }
+        guard enabled, let session = connection?.sessionID, !needsSignIn, !busy, idle else { return }
         let ownerNames = SpeakerLabeling.ownerNames(context: context)
         var changed: [UUID] = []
         for id in ledger.unchecked.union(open.intersection(ledger.versions.keys)) where !editing.contains(id) {
-            guard idle else { return }
-            guard !ledger.conflicts.contains(id), ledger.deletedElsewhere[id] == nil else { continue }
+            guard !ledger.conflicts.contains(id), !ledger.rejected.contains(id), ledger.deletedElsewhere[id] == nil else { continue }
             guard let local = (try? eligible(id))?.readOnlyExport(ownerNames: ownerNames) else {
                 ledger.checked(id)
                 continue
@@ -582,6 +581,9 @@ final class MeetingSyncController {
             if edited { changed.append(id) } else { ledger.checked(id) }
             // Long transcripts take a moment. Keep the app responsive between them.
             await Task.yield()
+            // The person may have turned sync off or switched accounts meanwhile. Uploading
+            // doesn't check that, because it also sends what they pick by hand.
+            guard enabled, connection?.sessionID == session, idle else { return }
         }
         persist()
         await upload(changed, quietly: true)

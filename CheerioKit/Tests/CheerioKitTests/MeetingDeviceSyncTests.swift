@@ -74,6 +74,16 @@ import Testing
         try phone.receive(server)
     }
 
+    /// The same ledger as an app without automatic edits and deletions saved it.
+    private func earlier(_ ledger: MeetingSyncLedger) throws -> MeetingSyncLedger {
+        let data = try JSONEncoder().encode(ledger)
+        var fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        for key in ["settled", "uncheckedIDs", "deletionVersions", "removedIDs", "deletedElsewhereVersions", "serverDeletes"] {
+            fields.removeValue(forKey: key)
+        }
+        return try JSONDecoder().decode(MeetingSyncLedger.self, from: JSONSerialization.data(withJSONObject: fields))
+    }
+
     @Test func aDownloadIsNotAnEdit() throws {
         #expect(try phone.meeting.title == "Weekly sync")
         #expect(try phone.ledger.hasEdits(phone.export()) == false)
@@ -114,6 +124,51 @@ import Testing
         #expect(try phone.meeting.visibleTranscript.first?.displayLabel == "Robin")
         try phone.send(server)
         #expect(server.uploads == 2)
+    }
+
+    @Test func correctingWhoSpokeOnADownloadTakesTheTaskAway() throws {
+        try #require(try phone.meeting.visibleTranscript.first).assignSpeaker("Robin")
+        try phone.send(server)
+        #expect(server.stored?.meeting.segments.map(\.isOwner) == [false, false])
+        #expect(server.stored?.meeting.actionItems == [ActionItem(text: "Send the plan", isOwner: false, disposition: .followUp)])
+        try mac.receive(server)
+        #expect(try mac.meeting.actionItems.first?.isOwner == false)
+        try mac.send(server)
+        #expect(server.uploads == 2)
+    }
+
+    @Test func correctingAnotherLineOnADownloadKeepsTheTask() throws {
+        try #require(try phone.meeting.visibleTranscript.last).assignSpeaker("Robin")
+        try phone.send(server)
+        #expect(server.stored?.meeting.segments.map(\.displayLabel) == ["Casey", "Robin"])
+        #expect(server.stored?.meeting.actionItems.first?.disposition == .actionable)
+    }
+
+    @Test func aDownloadByAnEarlierAppKeepsTasksYours() throws {
+        phone.ledger = try earlier(phone.ledger)
+        #expect(try phone.ledger.hasEdits(phone.export()) == false)
+        try phone.meeting.rename(to: "Launch planning")
+        try phone.send(server)
+        #expect(server.stored?.meeting.title == "Launch planning")
+        #expect(server.stored?.meeting.actionItems == [ActionItem(text: "Send the plan", isOwner: true, disposition: .actionable)])
+
+        // A correction there still counts.
+        phone.ledger = try earlier(phone.ledger)
+        try #require(try phone.meeting.visibleTranscript.first).assignSpeaker("Robin")
+        try phone.send(server)
+        #expect(server.stored?.meeting.actionItems.first?.isOwner == false)
+    }
+
+    @Test func aRejectedEditWaitsForThePerson() throws {
+        phone.ledger.check(id)
+        #expect(phone.ledger.unchecked == [id])
+        phone.ledger.reject(id)
+        phone.ledger.check(id)
+        #expect(phone.ledger.unchecked.isEmpty)
+        // Uploading it by hand worked.
+        try phone.ledger.accepted(id, version: 2, content: phone.export())
+        phone.ledger.check(id)
+        #expect(phone.ledger.unchecked == [id])
     }
 
     @Test func separateEditsOnBothDevicesConverge() throws {
@@ -207,12 +262,7 @@ import Testing
     }
 
     @Test func aLedgerFromAnEarlierAppChecksEverythingAndRevivesNothing() throws {
-        let data = try JSONEncoder().encode(mac.ledger)
-        var fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        for key in ["settled", "uncheckedIDs", "deletionVersions", "removedIDs", "deletedElsewhereVersions", "serverDeletes"] {
-            fields.removeValue(forKey: key)
-        }
-        var older = try JSONDecoder().decode(MeetingSyncLedger.self, from: JSONSerialization.data(withJSONObject: fields))
+        var older = try earlier(mac.ledger)
         #expect(older.unchecked == [id])
         // That app deleted meetings without telling the server.
         #expect(!older.canDownload(id))
